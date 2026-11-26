@@ -45,6 +45,14 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
 
     // Reauth / Settings
     { action: "access", resource: "settings", description: "Re-authenticate admin for sensitive settings access" },
+
+    // Staff Management (Super Admin only)
+    { action: "view", resource: "staff", description: "View staff members and roles" },
+    { action: "manage", resource: "staff", description: "Manage staff members and invitations" },
+
+    // Admin Settings (Super Admin only)
+    { action: "view", resource: "admin", description: "View administrative settings and configuration" },
+    { action: "manage", resource: "admin", description: "Manage administrative settings and configuration" },
   ];
 
   // 1. Idempotently upsert each permission
@@ -67,7 +75,10 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
   // 2. Profile Definitions & Assigned Canonical Keys
   const profileMappings: Record<string, string[]> = {
     "Super Admin": [
-      // Wildcard / full access handled automatically by Super Admin profile
+      "staff:view",
+      "staff:manage",
+      "admin:view",
+      "admin:manage",
     ],
     "Operations": [
       "dashboard:view",

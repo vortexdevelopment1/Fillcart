@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { AdminAuthService } from "../../src/modules/admin/services/admin-auth.service.js";
 import { StaffService } from "../../src/modules/admin/services/staff.service.js";

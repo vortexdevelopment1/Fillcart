@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../../../database/generated/client/client.js";
+import type { PrismaClient, RiderStatus, RiderAvailability } from "../../../../database/generated/client/client.js";
 import { NotFoundError, handlePrismaTableErrors } from "../../../../errors/app-error.js";
 import type {
   GetRidersQuery,
@@ -15,7 +15,7 @@ export class RidersService {
       const limit = query.limit || 20;
       const skip = (page - 1) * limit;
 
-      const where: any = { isDeleted: false };
+      const where: Record<string, unknown> = { isDeleted: false };
       if (query.status && query.status !== "ALL") {
         where.status = query.status;
       }
@@ -155,7 +155,7 @@ export class RidersService {
       const updated = await tx.rider.update({
         where: { id, updatedAt: rider.updatedAt },
         data: {
-          status: payload.status as any,
+          status: payload.status as RiderStatus,
           statusReason: payload.reason || null,
           statusRemarks: payload.remarks || null,
           statusChangedAt: new Date(),
@@ -198,7 +198,7 @@ export class RidersService {
       const updated = await tx.rider.update({
         where: { id, updatedAt: rider.updatedAt },
         data: {
-          availability: payload.availability as any,
+          availability: payload.availability as RiderAvailability,
         },
       });
 

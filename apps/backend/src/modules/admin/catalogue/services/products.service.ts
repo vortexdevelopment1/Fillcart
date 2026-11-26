@@ -29,8 +29,10 @@ function serializeVariant(v: Record<string, unknown>) {
   };
 }
 
-function serializeProduct(p: any): any {
-  const variants = Array.isArray(p.variants) ? p.variants.map((v: any) => serializeVariant(v)) : [];
+function serializeProduct(p: Record<string, unknown>): Record<string, unknown> {
+  const variants = Array.isArray(p.variants)
+    ? p.variants.map((v) => serializeVariant(v as Record<string, unknown>))
+    : [];
   return {
     ...p,
     variants,

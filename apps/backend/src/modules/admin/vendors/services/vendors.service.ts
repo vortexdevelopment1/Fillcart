@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../../../database/generated/client/client.js";
+import type { PrismaClient, VendorStatus } from "../../../../database/generated/client/client.js";
 import { NotFoundError, handlePrismaTableErrors } from "../../../../errors/app-error.js";
 import type {
   GetVendorsQuery,
@@ -15,7 +15,7 @@ export class VendorsService {
       const limit = query.limit || 20;
       const skip = (page - 1) * limit;
 
-      const where: any = { isDeleted: false };
+      const where: Record<string, unknown> = { isDeleted: false };
       if (query.status && query.status !== "ALL") {
         where.status = query.status;
       }
@@ -149,7 +149,7 @@ export class VendorsService {
       const updated = await tx.vendor.update({
         where: { id, updatedAt: vendor.updatedAt },
         data: {
-          status: payload.status as any,
+          status: payload.status as VendorStatus,
           statusReason: payload.reason || null,
           statusRemarks: payload.remarks || null,
           statusChangedAt: new Date(),

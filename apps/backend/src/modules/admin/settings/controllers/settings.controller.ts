@@ -54,9 +54,10 @@ export class SettingsController {
       let validatedSettings: Record<string, unknown>;
       try {
         validatedSettings = validateGroupSettingsPayload(group, body.settings);
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
         throw new BadRequestError(
-          `Validation failed for settings group '${group}': ${err.message}`,
+          `Validation failed for settings group '${group}': ${message}`,
           ERROR_CODES.BAD_REQUEST
         );
       }

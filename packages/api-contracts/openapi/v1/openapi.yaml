@@ -597,19 +597,6 @@ paths:
           description: Categories reordered
 
   /api/v1/admin/categories/{id}:
-    get:
-      summary: Get Category Details
-      operationId: getAdminCategoryById
-      security:
-        - AdminBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Category details
     put:
       summary: Update Category
       operationId: updateAdminCategory
@@ -700,19 +687,6 @@ paths:
           description: Brand created
 
   /api/v1/admin/brands/{id}:
-    get:
-      summary: Get Brand Details
-      operationId: getAdminBrandById
-      security:
-        - AdminBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Brand details
     put:
       summary: Update Brand
       operationId: updateAdminBrand

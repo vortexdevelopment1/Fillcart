@@ -6,6 +6,16 @@ import type {
   AssignRiderRequest,
 } from "@fillcart/validations";
 
+export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  PLACED: ["ACCEPTED", "CANCELLED"],
+  ACCEPTED: ["PREPARING", "CANCELLED"],
+  PREPARING: ["READY_FOR_PICKUP", "CANCELLED"],
+  READY_FOR_PICKUP: ["OUT_FOR_DELIVERY", "CANCELLED"],
+  OUT_FOR_DELIVERY: ["DELIVERED", "CANCELLED"],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+
 export class OrdersService {
   constructor(private prisma: PrismaClient) {}
 
@@ -15,7 +25,7 @@ export class OrdersService {
       const limit = query.limit || 20;
       const skip = (page - 1) * limit;
 
-      const where: any = { isDeleted: false };
+      const where: Record<string, unknown> = { isDeleted: false };
       if (query.status && query.status !== "ALL") {
         where.status = query.status;
       }
@@ -244,8 +254,9 @@ export class OrdersService {
           refundInitiated: Boolean(payload.triggerRefund),
         };
       });
-    } catch (err: any) {
-      if (err.code === "P2025" || err.message?.includes("P2025")) {
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
+      if (error.code === "P2025" || error.message?.includes("P2025")) {
         throw new ConflictError("Order was modified concurrently. Please refresh.");
       }
       throw err;
@@ -287,7 +298,7 @@ export class OrdersService {
       const activeAssignment = await tx.deliveryAssignment.findFirst({
         where: {
           orderId: id,
-          status: { in: ["ACCEPTED", "ARRIVED_AT_STORE", "PICKED_UP"] },
+          status: { in: ["PENDING_ACCEPTANCE", "ACCEPTED", "ARRIVED_AT_STORE", "PICKED_UP"] },
         },
       });
       if (activeAssignment && activeAssignment.riderId === payload.riderId) {
@@ -299,20 +310,15 @@ export class OrdersService {
         data: {
           orderId: id,
           riderId: payload.riderId,
-          status: "ACCEPTED",
+          status: "PENDING_ACCEPTANCE",
           assignedByMode: "MANUAL",
           assignedByUserId: adminUserId,
         },
       });
 
-      // 5. Update order status if appropriate
-      const newOrderStatus = currentOrder.status === "PLACED" ? "ACCEPTED" : currentOrder.status;
-      const updatedOrder = await tx.order.update({
-        where: { id, updatedAt: currentOrder.updatedAt },
-        data: {
-          status: newOrderStatus,
-        },
-      });
+      // 5. Assigning a rider does not arbitrarily advance merchant order status.
+      // Order status remains currentOrder.status unless state machine permits a transition.
+      const newOrderStatus = currentOrder.status;
 
       // 6. OrderStatusHistory entry
       await tx.orderStatusHistory.create({
@@ -323,7 +329,13 @@ export class OrdersService {
           triggeredByActorType: "USER",
           triggeredByUserId: adminUserId,
           reason: `Rider assigned manually: ${rider.fullName} (${payload.riderId})`,
-          metadata: { notes: payload.notes || null, riderId: payload.riderId },
+          metadata: {
+            action: "ASSIGN_RIDER",
+            riderId: payload.riderId,
+            assignmentId: assignment.id,
+            assignmentStatus: assignment.status,
+            notes: payload.notes || null,
+          },
         },
       });
 
@@ -343,6 +355,7 @@ export class OrdersService {
               assignedRiderId: payload.riderId,
               orderStatus: newOrderStatus,
               assignmentId: assignment.id,
+              assignmentStatus: assignment.status,
             },
           },
         },
@@ -352,8 +365,13 @@ export class OrdersService {
         success: true,
         orderId: id,
         riderId: assignment.riderId,
+        orderStatus: newOrderStatus,
         status: assignment.status,
-        orderStatus: updatedOrder.status,
+        assignment: {
+          id: assignment.id,
+          riderId: assignment.riderId,
+          status: assignment.status,
+        },
       };
     });
   }

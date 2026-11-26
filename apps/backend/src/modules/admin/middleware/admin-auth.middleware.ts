@@ -224,9 +224,13 @@ export function requirePermission(actionOrResource: string, resourceOrAction?: s
     }
   };
 
-  (middleware as any).permissionKey = requiredKey;
-  (middleware as any).isPermissionMiddleware = true;
-  return middleware;
+  const permMiddleware = middleware as RequestHandler & {
+    permissionKey?: string;
+    isPermissionMiddleware?: boolean;
+  };
+  permMiddleware.permissionKey = requiredKey;
+  permMiddleware.isPermissionMiddleware = true;
+  return permMiddleware;
 }
 
 /**

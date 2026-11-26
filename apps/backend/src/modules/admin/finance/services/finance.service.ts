@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../../../database/generated/client/client.js";
+import type { PrismaClient, CouponType } from "../../../../database/generated/client/client.js";
 import { NotFoundError, ConflictError, handlePrismaTableErrors } from "../../../../errors/app-error.js";
 import type {
   CreateCommissionRuleRequest,
@@ -132,8 +132,9 @@ export class FinanceService {
           status: updated.status,
         };
       });
-    } catch (err: any) {
-      if (err.code === "P2025" || err.message?.includes("P2025")) {
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
+      if (error.code === "P2025" || error.message?.includes("P2025")) {
         throw new ConflictError("Settlement batch was modified concurrently. Please refresh.");
       }
       throw err;
@@ -219,7 +220,7 @@ export class FinanceService {
       const coupon = await this.prisma.coupon.create({
         data: {
           code: payload.code.toUpperCase(),
-          type: type as any,
+          type: type as CouponType,
           valuePaisaOrPct: value,
           minOrderValuePaisa: BigInt((payload.minOrderAmount || 0) * 100),
           maxDiscountPaisa: payload.maxDiscount ? BigInt(payload.maxDiscount * 100) : null,

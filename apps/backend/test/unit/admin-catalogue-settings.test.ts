@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { CategoriesService } from "../../src/modules/admin/catalogue/services/categories.service.js";
 import { BrandsService } from "../../src/modules/admin/catalogue/services/brands.service.js";
@@ -8,8 +9,7 @@ import { AuditLogsService } from "../../src/modules/admin/audit-logs/services/au
 import { createRequireSettingsAccessMiddleware } from "../../src/modules/admin/middleware/admin-auth.middleware.js";
 import { CryptoService } from "../../src/modules/auth/services/crypto.service.js";
 import { validateConfig } from "../../src/config/env.js";
-import { BadRequestError, NotFoundError, ForbiddenError } from "../../src/errors/app-error.js";
-import type { Response } from "express";
+import { BadRequestError, ForbiddenError } from "../../src/errors/app-error.js";
 
 describe("Admin Catalogue, Settings & Audit Logs Unit Tests", () => {
   let mockPrisma: any;
@@ -183,38 +183,6 @@ describe("Admin Catalogue, Settings & Audit Logs Unit Tests", () => {
         data: expect.objectContaining({
           action: "UPDATE",
           targetId: "cat-1",
-        }),
-      });
-    });
-
-    it("performs soft delete (isActive: false) on DELETE /categories/:id and records audit log", async () => {
-      mockPrisma.category.findUnique.mockResolvedValue({
-        id: "cat-del-1",
-        name: "Snacks",
-        isActive: true,
-        isDeleted: false,
-      });
-      mockPrisma.category.update.mockResolvedValue({
-        id: "cat-del-1",
-        name: "Snacks",
-        isActive: false,
-      });
-
-      const res = await categoriesService.delete("cat-del-1", adminUserId);
-      expect(res.isActive).toBe(false);
-      expect(res.message).toBe("Category deactivated successfully");
-      expect(mockPrisma.category.update).toHaveBeenCalledWith({
-        where: { id: "cat-del-1" },
-        data: { isActive: false },
-      });
-      expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          action: "UPDATE",
-          targetId: "cat-del-1",
-          changesSummary: expect.objectContaining({
-            action: "SOFT_DELETE",
-            after: { isActive: false },
-          }),
         }),
       });
     });

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi } from "vitest";
 import type { Response } from "express";
 import { createAdminRouter } from "../../src/modules/admin/routes/admin.routes.js";

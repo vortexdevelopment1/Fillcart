@@ -152,7 +152,7 @@ export const AdminNotificationsModal: React.FC<AdminNotificationsModalProps> = (
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-ink/50 backdrop-blur-sm animate-fade-in font-sans">
       <div
-        className="w-full max-w-2xl bg-white rounded-[24px] border border-primary/10 shadow-floating overflow-hidden flex flex-col h-[580px] max-h-[90vh] animate-scale-up"
+        className="w-full max-w-2xl bg-white rounded-[24px] border border-primary/10 shadow-floating overflow-hidden flex flex-col h-[580px] min-h-[500px] max-h-[90vh] animate-scale-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ──────── Modal Header ──────── */}

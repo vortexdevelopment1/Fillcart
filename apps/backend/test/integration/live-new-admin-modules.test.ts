@@ -510,7 +510,21 @@ describe("Live Admin Modules End-to-End Flows (Real PostgreSQL DB)", () => {
   });
 
   it("Flow H: verification review document and applicant decision", async () => {
-    // 1. Review document
+    // 0. Applicant decision before document review must return 409 Conflict
+    const resPremature = await request(app)
+      .post(`/api/v1/admin/verification/applicants/${testVendorId}/decision`)
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({ decision: "APPROVED", notes: "Trying without doc approval" });
+    expect(resPremature.status).toBe(409);
+
+    // 0b. Rejecting without reason/notes must return 400
+    const resRejectNoReason = await request(app)
+      .post(`/api/v1/admin/verification/applicants/${testVendorId}/decision`)
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({ decision: "REJECTED" });
+    expect(resRejectNoReason.status).toBe(400);
+
+    // 1. Review document to APPROVED
     const resDoc = await request(app)
       .patch(`/api/v1/admin/verification/documents/${testDocId}/review`)
       .set("Authorization", `Bearer ${superAdminToken}`)
@@ -519,7 +533,7 @@ describe("Live Admin Modules End-to-End Flows (Real PostgreSQL DB)", () => {
     expect(resDoc.status).toBe(200);
     expect(resDoc.body.status).toBe("APPROVED");
 
-    // 2. Applicant decision
+    // 2. Applicant decision now succeeds with 200
     const resDecision = await request(app)
       .post(`/api/v1/admin/verification/applicants/${testVendorId}/decision`)
       .set("Authorization", `Bearer ${superAdminToken}`)
@@ -527,6 +541,209 @@ describe("Live Admin Modules End-to-End Flows (Real PostgreSQL DB)", () => {
 
     expect(resDecision.status).toBe(200);
     expect(resDecision.body.success).toBe(true);
+    expect(resDecision.body.verificationStatus).toBe("APPROVED");
+  });
+
+  it("Flow H1 (Requirement 3): old rejected document plus new approved document allows applicant approval", async () => {
+    const u = await prisma.user.create({
+      data: {
+        id: crypto.randomUUID(),
+        emailNormalized: `vendor_h1_${Date.now()}@fillcart.internal`,
+        displayEmail: `vendor_h1_${Date.now()}@fillcart.internal`,
+        fullName: "H1 Vendor Owner",
+        accountType: "VENDOR_APPLICANT",
+        status: "ACTIVE",
+      },
+    });
+    const v = await prisma.vendor.create({
+      data: {
+        userId: u.id,
+        businessName: "H1 Test Store",
+        ownerName: "H1 Vendor Owner",
+        businessCategory: "GROCERY",
+        city: "Bengaluru",
+        shopAddress: "123 Test Street",
+        status: "PENDING_ONBOARDING",
+        verificationStatus: "PENDING",
+      },
+    });
+
+    const dt = await prisma.documentType.findFirstOrThrow({
+      where: { appliesTo: "VENDOR", requirementLevel: "REQUIRED" },
+    });
+
+    // Older rejected document
+    await prisma.document.create({
+      data: {
+        entityType: "VENDOR",
+        vendorId: v.id,
+        documentTypeId: dt.id,
+        documentNumberMasked: "29XXXXX0001Z1",
+        status: "REJECTED",
+        rejectReason: "Blurry scan",
+        createdAt: new Date(Date.now() - 86400000),
+      },
+    });
+
+    // Newer approved document (re-uploaded by vendor and approved)
+    await prisma.document.create({
+      data: {
+        entityType: "VENDOR",
+        vendorId: v.id,
+        documentTypeId: dt.id,
+        documentNumberMasked: "29XXXXX0001Z2",
+        status: "APPROVED",
+        createdAt: new Date(),
+      },
+    });
+
+    const res = await request(app)
+      .post(`/api/v1/admin/verification/applicants/${v.id}/decision`)
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({ decision: "APPROVED", notes: "New doc approved, older rejected doc overridden" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.status).toBe("ACTIVE");
+    expect(res.body.verificationStatus).toBe("APPROVED");
+  });
+
+  it("Flow H2 (Requirement 3): old approved document plus new pending document refuses applicant approval (409)", async () => {
+    const u = await prisma.user.create({
+      data: {
+        id: crypto.randomUUID(),
+        emailNormalized: `vendor_h2_${Date.now()}@fillcart.internal`,
+        displayEmail: `vendor_h2_${Date.now()}@fillcart.internal`,
+        fullName: "H2 Vendor Owner",
+        accountType: "VENDOR_APPLICANT",
+        status: "ACTIVE",
+      },
+    });
+    const v = await prisma.vendor.create({
+      data: {
+        userId: u.id,
+        businessName: "H2 Test Store",
+        ownerName: "H2 Vendor Owner",
+        businessCategory: "GROCERY",
+        city: "Bengaluru",
+        shopAddress: "124 Test Street",
+        status: "PENDING_ONBOARDING",
+        verificationStatus: "PENDING",
+      },
+    });
+
+    const dt = await prisma.documentType.findFirstOrThrow({
+      where: { appliesTo: "VENDOR", requirementLevel: "REQUIRED" },
+    });
+
+    // Older approved document
+    await prisma.document.create({
+      data: {
+        entityType: "VENDOR",
+        vendorId: v.id,
+        documentTypeId: dt.id,
+        documentNumberMasked: "29XXXXX0002Z1",
+        status: "APPROVED",
+        createdAt: new Date(Date.now() - 86400000),
+      },
+    });
+
+    // Newer pending document (e.g. modified certificate re-submitted)
+    await prisma.document.create({
+      data: {
+        entityType: "VENDOR",
+        vendorId: v.id,
+        documentTypeId: dt.id,
+        documentNumberMasked: "29XXXXX0002Z2",
+        status: "PENDING",
+        createdAt: new Date(),
+      },
+    });
+
+    const res = await request(app)
+      .post(`/api/v1/admin/verification/applicants/${v.id}/decision`)
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({ decision: "APPROVED", notes: "Trying to approve while latest doc is pending" });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("STATE_CONFLICT");
+    expect(res.body.error.message).toMatch(/is not approved/i);
+  });
+
+  it("Flow H3 (Requirement 3): required document approved plus optional document pending allows applicant approval (200)", async () => {
+    const u = await prisma.user.create({
+      data: {
+        id: crypto.randomUUID(),
+        emailNormalized: `vendor_h3_${Date.now()}@fillcart.internal`,
+        displayEmail: `vendor_h3_${Date.now()}@fillcart.internal`,
+        fullName: "H3 Vendor Owner",
+        accountType: "VENDOR_APPLICANT",
+        status: "ACTIVE",
+      },
+    });
+    const v = await prisma.vendor.create({
+      data: {
+        userId: u.id,
+        businessName: "H3 Test Store",
+        ownerName: "H3 Vendor Owner",
+        businessCategory: "GROCERY",
+        city: "Bengaluru",
+        shopAddress: "125 Test Street",
+        status: "PENDING_ONBOARDING",
+        verificationStatus: "PENDING",
+      },
+    });
+
+    const requiredDt = await prisma.documentType.findFirstOrThrow({
+      where: { appliesTo: "VENDOR", requirementLevel: "REQUIRED" },
+    });
+
+    let optionalDt = await prisma.documentType.findFirst({
+      where: { appliesTo: "VENDOR", requirementLevel: "OPTIONAL" },
+    });
+    if (!optionalDt) {
+      optionalDt = await prisma.documentType.create({
+        data: {
+          code: `OPT_${Date.now()}`,
+          name: "Optional Halal/Organic Certification",
+          purpose: "Optional merchant badge",
+          appliesTo: "VENDOR",
+          requirementLevel: "OPTIONAL",
+        },
+      });
+    }
+
+    // Required document is APPROVED
+    await prisma.document.create({
+      data: {
+        entityType: "VENDOR",
+        vendorId: v.id,
+        documentTypeId: requiredDt.id,
+        documentNumberMasked: "29XXXXX0003Z1",
+        status: "APPROVED",
+      },
+    });
+
+    // Optional document is PENDING
+    await prisma.document.create({
+      data: {
+        entityType: "VENDOR",
+        vendorId: v.id,
+        documentTypeId: optionalDt.id,
+        documentNumberMasked: "OPT-999-PENDING",
+        status: "PENDING",
+      },
+    });
+
+    const res = await request(app)
+      .post(`/api/v1/admin/verification/applicants/${v.id}/decision`)
+      .set("Authorization", `Bearer ${superAdminToken}`)
+      .send({ decision: "APPROVED", notes: "Approved despite optional doc being pending" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.status).toBe("ACTIVE");
+    expect(res.body.verificationStatus).toBe("APPROVED");
   });
 
   // =========================================================================
