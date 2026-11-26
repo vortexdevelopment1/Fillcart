@@ -153,3 +153,38 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
     }
   }
 }
+
+// Standalone runner for safe shared/local execution (creates only system permissions/profiles, zero user assignments)
+async function runStandalone(): Promise<void> {
+  const { loadEnv, validateConfig } = await import("../../src/config/env.js");
+  const { getPrismaClient } = await import("../../src/database/client/prisma.js");
+
+  loadEnv();
+  const dbUrl = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+  if (!dbUrl) {
+    throw new Error("Missing DATABASE_URL / MIGRATION_DATABASE_URL");
+  }
+
+  const config = validateConfig({ ...process.env, DATABASE_URL: dbUrl });
+  const prisma = getPrismaClient(config);
+
+  try {
+    await seedAdminModulesPermissions(prisma);
+    console.log("[Seed] Admin modules permissions and profiles synced successfully.");
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  (process.argv[1].endsWith("admin-modules.seed.ts") ||
+    process.argv[1].endsWith("admin-modules.seed.js"));
+
+if (isDirectRun) {
+  runStandalone().catch((err) => {
+    console.error("[Seed] Error executing admin modules seed:", err);
+    process.exit(1);
+  });
+}
+
