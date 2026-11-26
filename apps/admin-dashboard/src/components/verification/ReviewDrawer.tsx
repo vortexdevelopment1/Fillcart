@@ -13,8 +13,8 @@ interface ReviewDrawerProps {
   onApproveDoc: (applicantId: string, docId: string) => void;
   onRejectDoc: (applicantId: string, docId: string, reason: string, remarks?: string) => void;
   onApproveAll: (applicantId: string) => void;
-  onRequestReupload: (applicantId: string, reason?: string) => void;
-  onRejectApplication: (applicantId: string, reason?: string) => void;
+  onRequestReupload: (applicantId: string) => void;
+  onRejectApplication: (applicantId: string) => void;
   onApproveApplication?: (applicantId: string) => void;
   onApproveStep?: (applicantId: string) => void;
   onUpdateVehicleType?: (
@@ -283,50 +283,27 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
 
           {/* Sticky Footer Actions */}
           <div className="p-3 sm:p-[14px_24px] bg-white border-t border-primary/10 flex flex-col min-[600px]:flex-row items-center gap-2 sm:gap-2.5 flex-shrink-0">
-            {onApproveApplication && applicant.status !== 'Approved' && (
-              <button
-                type="button"
-                onClick={() => onApproveApplication(applicant.id)}
-                className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-[#16A34A] text-white font-medium hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-[#16A34A] whitespace-nowrap text-center shadow-xs"
-              >
-                Approve application
-              </button>
-            )}
             <button
               type="button"
               onClick={() => onApproveAll(applicant.id)}
               className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center shadow-xs"
             >
-              Approve all docs
+              Approve all
             </button>
             <button
               type="button"
-              onClick={() => {
-                const reason = window.prompt(
-                  'Please enter the reason for re-upload request:',
-                  'Document image is blurred or details do not match'
-                );
-                if (reason) onRequestReupload(applicant.id, reason);
-              }}
+              onClick={() => onRequestReupload(applicant.id)}
               className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-white border border-primary/25 text-primary hover:bg-neutral active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center"
             >
               Request re-upload
             </button>
-            {applicant.status !== 'Rejected' && (
-              <button
-                type="button"
-                onClick={() => {
-                  const reason = window.prompt(
-                    'Please enter rejection reason:',
-                    'Document verification criteria not met'
-                  );
-                  if (reason) onRejectApplication(applicant.id, reason);
-                }}
-                className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-rose-600 text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-rose-500 whitespace-nowrap text-center"
-              >
-                Reject application
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => onRejectApplication(applicant.id)}
+              className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center"
+            >
+              Reject application
+            </button>
           </div>
         </div>
       </div>
