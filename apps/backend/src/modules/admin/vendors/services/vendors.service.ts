@@ -550,16 +550,28 @@ export class VendorsService {
         variantId: ib.variantId,
         productId: ib.variant.productId,
         name: ib.variant.product.name,
+        productName: ib.variant.product.name,
         variantName: ib.variant.variantName,
         sku: ib.variant.sku,
         category: ib.variant.product.category?.name || "General",
         price: `₹${(Number(ib.variant.salePricePaisa) / 100).toFixed(2)}`,
         pricePaisa: Number(ib.variant.salePricePaisa),
         stock: ib.quantityOnHand,
+        quantityOnHand: ib.quantityOnHand,
         storeName: ib.store.storeName,
         isActive: ib.isActive,
         status: ib.isActive ? "Active" : "Inactive",
         updatedAt: ib.updatedAt.toISOString(),
+        variant: {
+          id: ib.variantId,
+          variantName: ib.variant.variantName,
+          sku: ib.variant.sku,
+          salePricePaisa: Number(ib.variant.salePricePaisa),
+          product: {
+            id: ib.variant.productId,
+            name: ib.variant.product.name,
+          },
+        },
       }));
 
       const pagination = {

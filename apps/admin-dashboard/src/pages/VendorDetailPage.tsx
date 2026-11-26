@@ -673,6 +673,11 @@ export const VendorDetailPage: React.FC = () => {
                     productsList.map((item) => {
                       const v = item.variant || {};
                       const p = v.product || {};
+                      const productName = item.name || item.productName || p.name || 'Product';
+                      const variantName = item.variantName || v.variantName || '';
+                      const sku = item.sku || v.sku || '-';
+                      const priceDisplay = item.price || (item.pricePaisa ? `₹${(item.pricePaisa / 100).toFixed(2)}` : (v.salePricePaisa ? `₹${(v.salePricePaisa / 100).toFixed(2)}` : '₹0'));
+                      const stockDisplay = item.stock ?? item.quantityOnHand ?? 0;
                       const isActive = item.isActive;
                       return (
                         <tr
@@ -680,14 +685,12 @@ export const VendorDetailPage: React.FC = () => {
                           className="border-b border-primary/5 hover:bg-neutral/20 transition-colors last:border-b-0"
                         >
                           <td className="py-3 px-4 text-ink font-medium">
-                            <div>{p.name || 'Product'}</div>
-                            <div className="text-[10px] text-ink/50">{v.variantName}</div>
+                            <div>{productName}</div>
+                            {variantName && <div className="text-[10px] text-ink/50">{variantName}</div>}
                           </td>
-                          <td className="py-3 px-4 text-ink/65 font-mono text-[11px]">{v.sku || '-'}</td>
-                          <td className="py-3 px-4 text-ink font-medium">
-                            ₹{v.salePricePaisa ? (v.salePricePaisa / 100).toFixed(0) : '0'}
-                          </td>
-                          <td className="py-3 px-4 text-ink font-medium">{item.quantityOnHand ?? 0}</td>
+                          <td className="py-3 px-4 text-ink/65 font-mono text-[11px]">{sku}</td>
+                          <td className="py-3 px-4 text-ink font-medium">{priceDisplay}</td>
+                          <td className="py-3 px-4 text-ink font-medium">{stockDisplay}</td>
                           <td className="py-3 px-4">
                             <span
                               className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium ${
