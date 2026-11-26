@@ -44,8 +44,8 @@ export function mapBackendVendorToManagement(v: any): ManagementVendor {
     storeName: v.businessName,
     ownerName: v.ownerName,
     initials,
-    phone: v.user?.phone || '',
-    email: v.user?.displayEmail || v.user?.emailNormalized || '',
+    phone: v.phone || v.user?.phone || '',
+    email: v.email || v.user?.displayEmail || v.user?.emailNormalized || '',
     businessCategory: v.businessCategory,
     city: v.city,
     shopAddress: v.shopAddress,
@@ -84,8 +84,8 @@ export const vendorsService = {
   getVendors: async (params?: VendorListParams): Promise<{ vendors: ManagementVendor[]; meta: any }> => {
     try {
       const res = await adminClient.get('/vendors', { params });
-      const rawVendors = res.data?.data?.vendors || [];
-      const meta = res.data?.data?.meta || { total: rawVendors.length, page: 1, limit: 50 };
+      const rawVendors = res.data?.vendors || res.data?.items || res.data?.data?.vendors || [];
+      const meta = res.data?.pagination || res.data?.meta || res.data?.data?.meta || { total: rawVendors.length, page: 1, limit: 50 };
       return {
         vendors: rawVendors.map(mapBackendVendorToManagement),
         meta,
@@ -101,11 +101,11 @@ export const vendorsService = {
   ): Promise<{ vendor: ManagementVendor; stats: { productsCount: number; ordersCount: number } }> => {
     try {
       const res = await adminClient.get(`/vendors/${id}`);
-      const raw = res.data?.data?.vendor || {};
-      const stats = res.data?.data?.stats || { productsCount: 0, ordersCount: 0 };
+      const raw = res.data?.vendor || res.data?.data?.vendor || res.data || {};
+      const stats = res.data?.stats || res.data?.data?.stats || { productsCount: 0, ordersCount: 0 };
       const mapped = mapBackendVendorToManagement(raw);
-      mapped.productsCount = stats.productsCount;
-      mapped.ordersCount = stats.ordersCount;
+      mapped.productsCount = stats.productsCount ?? mapped.productsCount;
+      mapped.ordersCount = stats.ordersCount ?? mapped.ordersCount;
       return { vendor: mapped, stats };
     } catch (err) {
       throw parseApiError(err);

@@ -73,14 +73,18 @@ export class VendorsService {
         createdAt: v.createdAt.toISOString(),
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        vendors: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -558,14 +562,18 @@ export class VendorsService {
         updatedAt: ib.updatedAt.toISOString(),
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        vendors: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -686,14 +694,18 @@ export class VendorsService {
         createdAt: o.createdAt.toISOString(),
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        vendors: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -740,14 +752,18 @@ export class VendorsService {
         createdAt: p.createdAt.toISOString(),
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        vendors: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -789,14 +805,18 @@ export class VendorsService {
         createdAt: a.createdAt.toISOString(),
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        vendors: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);

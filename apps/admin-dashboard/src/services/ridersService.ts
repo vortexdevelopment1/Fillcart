@@ -45,8 +45,8 @@ export function mapBackendRiderToManagement(r: any): ManagementRider {
     id: r.id,
     name: r.fullName,
     initials,
-    phone: r.user?.phone || r.phone || '',
-    email: r.user?.displayEmail || r.user?.emailNormalized || '',
+    phone: r.phone || r.user?.phone || '',
+    email: r.email || r.user?.displayEmail || r.user?.emailNormalized || '',
     city: r.city,
     address: r.address,
     vehicleType: (primaryVehicle?.vehicleType as any) || 'Motorcycle',
@@ -90,8 +90,8 @@ export const ridersService = {
   getRiders: async (params?: RiderListParams): Promise<{ riders: ManagementRider[]; meta: any }> => {
     try {
       const res = await adminClient.get('/riders', { params });
-      const rawRiders = res.data?.data?.riders || [];
-      const meta = res.data?.data?.meta || { total: rawRiders.length, page: 1, limit: 50 };
+      const rawRiders = res.data?.riders || res.data?.items || res.data?.data?.riders || [];
+      const meta = res.data?.pagination || res.data?.meta || res.data?.data?.meta || { total: rawRiders.length, page: 1, limit: 50 };
       return {
         riders: rawRiders.map(mapBackendRiderToManagement),
         meta,
@@ -105,7 +105,8 @@ export const ridersService = {
   getRiderDetails: async (id: string): Promise<ManagementRider> => {
     try {
       const res = await adminClient.get(`/riders/${id}`);
-      return mapBackendRiderToManagement(res.data?.data?.rider);
+      const raw = res.data?.rider || res.data?.data?.rider || res.data || {};
+      return mapBackendRiderToManagement(raw);
     } catch (err) {
       throw parseApiError(err);
     }

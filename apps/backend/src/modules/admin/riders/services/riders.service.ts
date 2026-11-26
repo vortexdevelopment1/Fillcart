@@ -84,14 +84,18 @@ export class RidersService {
         };
       });
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        riders: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -523,14 +527,18 @@ export class RidersService {
         completedAt: da.completedAt ? da.completedAt.toISOString() : null,
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        riders: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -577,14 +585,18 @@ export class RidersService {
         createdAt: p.createdAt.toISOString(),
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        riders: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -669,14 +681,18 @@ export class RidersService {
         createdAt: a.createdAt.toISOString(),
       }));
 
+      const pagination = {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      };
+
       return {
         items: formatted,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 1,
-        },
+        riders: formatted,
+        pagination,
+        meta: pagination,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
