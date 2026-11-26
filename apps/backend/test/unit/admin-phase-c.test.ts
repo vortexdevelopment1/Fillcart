@@ -84,7 +84,7 @@ describe("Phase C: Complete Permission Coverage & RBAC Isolation", () => {
   it("walks the Express admin route table and verifies 100% of routes have requirePermission middleware (except authenticated self-profile /me and dynamically-scoped /search)", () => {
     expect(discoveredRoutes.length).toBeGreaterThanOrEqual(40);
 
-    // /me (GET & PATCH) are authenticated self-records with no staff:view/manage requirement.
+    // /me (GET) is an authenticated self-record with no staff:view requirement.
     // /search is dynamically scoped across caller permissions (vendors:view, riders:view, orders:view, products:view, staff:view).
     const exemptPaths = ["/me", "/search"];
     const unprotectedRoutes = discoveredRoutes

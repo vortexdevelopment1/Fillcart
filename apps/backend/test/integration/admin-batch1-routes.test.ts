@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import crypto from "node:crypto";
 import { createApp } from "../../src/app.js";
@@ -207,12 +207,12 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       aud: "admin-backend",
       exp: Math.floor(Date.now() / 1000) + 900,
     });
-  });
+  }, 30000);
 
   // ---------------------------------------------------------------------------
-  // A. GET & PATCH /api/v1/admin/me
+  // A. GET /api/v1/admin/me
   // ---------------------------------------------------------------------------
-  describe("GET & PATCH /api/v1/admin/me", () => {
+  describe("GET /api/v1/admin/me", () => {
     it("GET /me returns 200 with authenticated Super Admin profile details", async () => {
       const res = await request(app)
         .get("/api/v1/admin/me")
@@ -264,36 +264,6 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       expect(res.status).toBe(401);
     });
 
-    it("PATCH /me returns 409 Conflict explaining fullName is in Central Auth User table and phone is immutable", async () => {
-      const res = await request(app)
-        .patch("/api/v1/admin/me")
-        .set("Authorization", `Bearer ${superAdminToken}`)
-        .send({
-          fullName: "Attempted Name Change",
-        });
-
-      expect(res.status).toBe(409);
-      expect(res.body.error.message).toContain("Central Auth User table");
-      expect(res.body.error.message).toContain("20261118045231_init_central_auth");
-
-      // Verify DB was NOT mutated
-      const dbUser = await prisma.user.findUnique({
-        where: { id: superAdminUserId },
-      });
-      expect(dbUser?.fullName).toBe("Super Admin Batch 1");
-    });
-
-    it("PATCH /me returns 400 on invalid payload (empty fullName)", async () => {
-      const res = await request(app)
-        .patch("/api/v1/admin/me")
-        .set("Authorization", `Bearer ${superAdminToken}`)
-        .send({
-          fullName: "", // invalid: empty
-        });
-
-      expect(res.status).toBe(400);
-    });
-
     it("PATCH /staff/:id/status returns 404 when target staff user does not exist", async () => {
       const nonExistentId = crypto.randomUUID();
       const res = await request(app)
@@ -324,13 +294,14 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
     });
 
     it("scopes search results by permissions: Support admin gets no staff results", async () => {
-      // 1. Create a staff user to match search query
+      // 1. Create a staff user with a unique name to match search query
+      const uniqueStaffName = `ScopedStaff_${Date.now()}`;
       const staffSearchUser = await prisma.user.create({
         data: {
           id: crypto.randomUUID(),
           emailNormalized: `scoped_staff_${Date.now()}@fillcart.internal`,
           displayEmail: `ScopedStaff_${Date.now()}@fillcart.internal`,
-          fullName: "SearchScopedStaffAdmin",
+          fullName: uniqueStaffName,
           accountType: "ADMIN",
           status: "ACTIVE",
           roleId: adminRole.id,
@@ -339,14 +310,14 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
 
       // Super Admin has staff:view permission -> returns the staff user
       const superRes = await request(app)
-        .get("/api/v1/admin/search?q=SearchScopedStaffAdmin")
+        .get(`/api/v1/admin/search?q=${uniqueStaffName}`)
         .set("Authorization", `Bearer ${superAdminToken}`);
       expect(superRes.status).toBe(200);
       expect(superRes.body.results.some((r: any) => r.category === "Staff" && r.id === staffSearchUser.id)).toBe(true);
 
       // Support Admin lacks staff:view permission -> returns zero staff results
       const supportRes = await request(app)
-        .get("/api/v1/admin/search?q=SearchScopedStaffAdmin")
+        .get(`/api/v1/admin/search?q=${uniqueStaffName}`)
         .set("Authorization", `Bearer ${supportAdminToken}`);
       expect(supportRes.status).toBe(200);
       const staffResults = supportRes.body.results.filter((r: any) => r.category === "Staff");
@@ -396,9 +367,9 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       expect(dbTicket).not.toBeNull();
       expect(dbTicket?.subject).toBe("Test Logistics Incident");
 
-      // Verify audit log (AuthAuditLog with targetType: SupportTicket)
-      const audit = await prisma.authAuditLog.findFirst({
-        where: { targetId: createdTicketId, action: "SUPPORT_TICKET_CREATED", targetType: "SupportTicket" },
+      // Verify audit log (AdminAuditLog with targetType: SUPPORT_TICKET)
+      const audit = await prisma.adminAuditLog.findFirst({
+        where: { targetId: createdTicketId, action: "CREATE", targetType: "SUPPORT_TICKET" },
       });
       expect(audit).not.toBeNull();
     });
@@ -606,5 +577,42 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
 
       expect(res.status).toBe(403);
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // F. Settings Lockout: POST /api/v1/admin/auth/verify-settings-access
+  // ---------------------------------------------------------------------------
+  describe("Settings Re-Authentication Lockout: POST /api/v1/admin/auth/verify-settings-access", () => {
+    it("returns 403 with code SETTINGS_ACCESS_LOCKED when 5 failed verification attempts occur", async () => {
+      const rateLimitKey = `settings-attempt:${superAdminUserId}`;
+      for (let i = 0; i < 5; i++) {
+        await prisma.rateLimitRecord.create({
+          data: {
+            id: crypto.randomUUID(),
+            key: rateLimitKey,
+            timestamp: new Date(),
+          },
+        });
+      }
+
+      const res = await request(app)
+        .post("/api/v1/admin/auth/verify-settings-access")
+        .set("Authorization", `Bearer ${superAdminToken}`)
+        .send({
+          password: "any-dummy-password",
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("SETTINGS_ACCESS_LOCKED");
+
+      // Clean up rate limit records
+      await prisma.rateLimitRecord.deleteMany({
+        where: { key: rateLimitKey },
+      });
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
   });
 });

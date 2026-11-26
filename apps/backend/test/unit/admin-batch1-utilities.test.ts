@@ -70,9 +70,9 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // 1. StaffService: getMe & updateMe
+  // 1. StaffService: getMe
   // ---------------------------------------------------------------------------
-  describe("StaffService: getMe and updateMe", () => {
+  describe("StaffService: getMe", () => {
     it("getMe returns authenticated admin profile details with permissions", async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         id: adminId,
@@ -114,38 +114,6 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
       mockPrisma.user.findUnique.mockResolvedValue(null);
       const staffService = new StaffService(mockPrisma, mockCryptoService);
       await expect(staffService.getMe("unknown-id")).rejects.toThrow(NotFoundError);
-    });
-
-    it("updateMe throws ConflictError explaining fullName is in Central Auth and phone is immutable", async () => {
-      mockPrisma.user.findUnique.mockResolvedValue({
-        id: adminId,
-        fullName: "Existing Name",
-        displayEmail: "admin@fillcart.internal",
-      });
-
-      const staffService = new StaffService(mockPrisma, mockCryptoService);
-      await expect(
-        staffService.updateMe(
-          adminId,
-          { fullName: "New Name" },
-          "127.0.0.1",
-          "TestAgent"
-        )
-      ).rejects.toThrow(ConflictError);
-      expect(mockPrisma.user.update).not.toHaveBeenCalled();
-    });
-
-    it("updateMe throws NotFoundError if admin user does not exist", async () => {
-      mockPrisma.user.findUnique.mockResolvedValue(null);
-      const staffService = new StaffService(mockPrisma, mockCryptoService);
-      await expect(
-        staffService.updateMe(
-          "non-existent-admin",
-          { fullName: "New Name" },
-          "127.0.0.1",
-          "TestAgent"
-        )
-      ).rejects.toThrow(NotFoundError);
     });
   });
 
@@ -250,11 +218,11 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
       expect(res.id).toBe("tkt-123");
       expect(res.status).toBe("OPEN");
       expect(mockPrisma.supportTicket.create).toHaveBeenCalled();
-      expect(mockPrisma.authAuditLog.create).toHaveBeenCalledWith({
+      expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          actorId: adminId,
-          action: "SUPPORT_TICKET_CREATED",
-          targetType: "SupportTicket",
+          adminUserId: adminId,
+          action: "CREATE",
+          targetType: "SUPPORT_TICKET",
           targetId: "tkt-123",
         }),
       });

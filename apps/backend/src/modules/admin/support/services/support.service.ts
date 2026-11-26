@@ -210,28 +210,19 @@ export class SupportService {
         },
       });
 
-      // Note: AuditTargetType enum in schema.prisma lacks a 'SUPPORT_TICKET' or 'TICKET' value.
-      // Per strict rules, existing enums must not be changed. Instead of misclassifying as STAFF,
-      // ticket creation is recorded in AuthAuditLog with targetType: "SupportTicket".
-      await tx.authAuditLog.create({
-        data: {
-          id: crypto.randomUUID(),
-          actorType: "USER",
-          actorId: adminUserId,
-          actorUserId: adminUserId,
-          targetType: "SupportTicket",
-          targetId: ticket.id,
-          targetUserId: adminUserId,
-          action: "SUPPORT_TICKET_CREATED",
-          ipAddress: ipAddress ?? null,
-          userAgent: userAgent ?? null,
-          metadata: {
-            ticketNumber,
-            subject: data.subject,
-            category: data.category,
-            priority: data.priority,
-          },
+      await recordAdminAudit(tx, {
+        adminUserId,
+        action: "CREATE",
+        targetType: "SUPPORT_TICKET",
+        targetId: ticket.id,
+        changesSummary: {
+          ticketNumber,
+          subject: data.subject,
+          category: data.category,
+          priority: data.priority,
         },
+        ipAddress,
+        userAgent,
       });
 
       return {

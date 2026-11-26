@@ -14,7 +14,6 @@ import type {
   GetStaffQuery,
   InviteStaffRequest,
   UpdateStaffStatusRequest,
-  UpdateAdminProfileRequest,
 } from "@fillcart/validations";
 
 export class StaffService {
@@ -399,29 +398,5 @@ export class StaffService {
       directPermissions,
       status: user.status,
     };
-  }
-
-  /**
-   * Update profile fields (fullName, phone) of the authenticated admin.
-   */
-  public async updateMe(
-    adminUserId: string,
-    data: UpdateAdminProfileRequest,
-    ipAddress?: string,
-    userAgent?: string
-  ): Promise<Record<string, unknown>> {
-    const existing = await this.prisma.user.findUnique({
-      where: { id: adminUserId },
-    });
-
-    if (!existing) {
-      throw new NotFoundError("Admin user not found");
-    }
-
-    // Profile mutation is BLOCKED: fullName is stored in the Central Auth User table (20261118045231_init_central_auth)
-    // and phone is the immutable login identity. Admin modules cannot mutate Central Auth identity tables.
-    throw new ConflictError(
-      "Profile mutation is BLOCKED: fullName is stored in the Central Auth User table (20261118045231_init_central_auth) and phone is the immutable login identity. User identity mutations must be performed via Central Auth."
-    );
   }
 }

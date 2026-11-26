@@ -12,6 +12,7 @@ import { CryptoService } from "../../src/modules/auth/services/crypto.service.js
 import { PasswordService } from "../../src/modules/auth/services/password.service.js";
 import { validateConfig } from "../../src/config/env.js";
 import { ForbiddenError, UnauthorizedError, BadRequestError } from "../../src/errors/app-error.js";
+import { ERROR_CODES } from "../../src/constants/error-codes.js";
 import type { Response } from "express";
 
 describe("Super Admin Backend Phase 1 Unit Tests", () => {
@@ -373,12 +374,16 @@ describe("Super Admin Backend Phase 1 Unit Tests", () => {
     it("locks out user after 5 failed attempts in 60s and logs lockout audit log", async () => {
       mockPrisma.rateLimitRecord.count.mockResolvedValue(5);
 
-      await expect(
-        adminAuthService.verifySettingsAccess({
+      try {
+        await adminAuthService.verifySettingsAccess({
           userId: adminUserId,
           password: validPassword,
-        })
-      ).rejects.toThrow(ForbiddenError);
+        });
+        expect.unreachable("Should have thrown ForbiddenError");
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(ForbiddenError);
+        expect(err.code).toBe(ERROR_CODES.SETTINGS_ACCESS_LOCKED);
+      }
 
       expect(mockPrisma.authAuditLog.create).toHaveBeenCalledWith(
         expect.objectContaining({

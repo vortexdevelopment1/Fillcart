@@ -400,6 +400,7 @@ enum AuditTargetType {
   SETTING
   FINANCE
   DOCUMENT
+  SUPPORT_TICKET
 }
 
 enum AdminAuditAction {

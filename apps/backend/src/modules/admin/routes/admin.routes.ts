@@ -36,7 +36,6 @@ import {
   getStaffQuerySchema,
   inviteStaffSchema,
   updateStaffStatusSchema,
-  updateAdminProfileSchema,
   globalSearchQuerySchema,
 } from "@fillcart/validations";
 
@@ -73,13 +72,6 @@ export function createAdminRouter(deps: AdminRouterDependencies): Router {
   router.get(
     "/me",
     deps.staffController.getMe
-  );
-
-  // PATCH /api/v1/admin/me
-  router.patch(
-    "/me",
-    validateRequest({ body: updateAdminProfileSchema }),
-    deps.staffController.updateMe
   );
 
   // Global Unified Search (/search) - Scoped by caller's entity view permissions
