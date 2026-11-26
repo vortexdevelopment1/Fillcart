@@ -476,36 +476,60 @@ export const PersonFormModal: React.FC<PersonFormModalProps> = ({
 
             {/* Shared Contact & City Fields */}
             <div>
-              <label className="text-ink/75 font-medium block mb-1">Mobile Phone (10 digits) *</label>
+              <label className="text-ink/75 font-medium block mb-1">
+                Mobile Phone (10 digits) {item ? '(Read-only)' : '*'}
+              </label>
               <input
                 type="text"
                 required
+                disabled={Boolean(item)}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="e.g. 9826012345"
-                className="w-full px-3 py-2 rounded-[10px] border border-primary/15 focus:outline-none focus:ring-2 focus:ring-secondary text-ink"
+                title={item ? 'Mobile number is login identity and cannot be edited' : ''}
+                className={`w-full px-3 py-2 rounded-[10px] border border-primary/15 focus:outline-none focus:ring-2 focus:ring-secondary text-ink ${
+                  item ? 'bg-neutral text-ink/50 cursor-not-allowed' : ''
+                }`}
               />
-              {errors.phone && (
-                <span className="text-[10px] text-ink mt-0.5 block underline font-medium">
-                  {errors.phone}
+              {item ? (
+                <span className="text-[10px] text-ink/50 block mt-0.5">
+                  Mobile number is login identity and cannot be edited.
                 </span>
+              ) : (
+                errors.phone && (
+                  <span className="text-[10px] text-ink mt-0.5 block underline font-medium">
+                    {errors.phone}
+                  </span>
+                )
               )}
             </div>
 
             <div>
-              <label className="text-ink/75 font-medium block mb-1">Email Address *</label>
+              <label className="text-ink/75 font-medium block mb-1">
+                Email Address {item ? '(Blocked)' : '*'}
+              </label>
               <input
                 type="email"
                 required
+                disabled={Boolean(item)}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="contact@fillcart.in"
-                className="w-full px-3 py-2 rounded-[10px] border border-primary/15 focus:outline-none focus:ring-2 focus:ring-secondary text-ink"
+                title={item ? 'Email edit is BLOCKED (User is a Central Auth table)' : ''}
+                className={`w-full px-3 py-2 rounded-[10px] border border-primary/15 focus:outline-none focus:ring-2 focus:ring-secondary text-ink ${
+                  item ? 'bg-neutral text-ink/50 cursor-not-allowed' : ''
+                }`}
               />
-              {errors.email && (
-                <span className="text-[10px] text-ink mt-0.5 block underline font-medium">
-                  {errors.email}
+              {item ? (
+                <span className="text-[10px] text-ink/50 block mt-0.5">
+                  Email edit is BLOCKED (User is a Central Auth table).
                 </span>
+              ) : (
+                errors.email && (
+                  <span className="text-[10px] text-ink mt-0.5 block underline font-medium">
+                    {errors.email}
+                  </span>
+                )
               )}
             </div>
 
@@ -528,9 +552,8 @@ export const PersonFormModal: React.FC<PersonFormModalProps> = ({
           </div>
 
           {!item && (
-            <div className="p-2.5 rounded-[10px] bg-neutral border border-primary/10 text-[11px] text-primary">
-              New accounts automatically start as <strong>Pending Verification</strong> and{' '}
-              <strong>Inactive</strong>, and are routed to Document Verification.
+            <div className="p-3 rounded-[12px] bg-accent-amber/15 border border-accent-amber/30 text-[11px] text-ink leading-relaxed">
+              <strong>Notice:</strong> Direct creation is blocked. User onboarding requires Central Auth user provisioning.
             </div>
           )}
 
@@ -545,7 +568,8 @@ export const PersonFormModal: React.FC<PersonFormModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={!isFormValid}
+              disabled={!item || !isFormValid}
+              title={!item ? 'Direct creation blocked. User onboarding requires Central Auth.' : undefined}
               className="px-5 py-2 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-xs"
             >
               {item ? 'Save Changes' : `Add ${type === 'vendor' ? 'Vendor' : 'Rider'}`}

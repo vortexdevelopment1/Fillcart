@@ -1,11 +1,11 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useVerification } from '../context/VerificationContext';
-import { createVendorDocuments, VerificationDocument } from '../data/verification';
+import { ManagementVendor, VendorProduct, TimelineEvent } from '../data/mockManagementData';
+import { vendorsService } from '../services/vendorsService';
 import { PersonFormModal } from '../components/management/PersonFormModal';
 import { ConfirmActionModal, ActionType } from '../components/management/ConfirmActionModal';
 import { Lightbox } from '../components/verification/Lightbox';
-import { DocumentCard } from '../components/verification/DocumentCard';
 import { SearchInput } from '../components/common/SearchInput';
 import {
   ArrowLeft,
@@ -26,9 +26,13 @@ import {
   ShoppingBag,
   Clock,
   ShieldCheck,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
 
-const VALID_TABS = ['overview', 'documents', 'products', 'payouts', 'activity'] as const;
+const VALID_TABS = ['overview', 'documents', 'products', 'orders', 'payouts', 'activity'] as const;
 type TabType = typeof VALID_TABS[number];
 
 export const VendorDetailPage: React.FC = () => {
@@ -37,24 +41,48 @@ export const VendorDetailPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabListRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLButtonElement>(null);
+  const { showToast } = useVerification();
 
-  const {
-    vendors,
-    applicants,
-    suspendPerson,
-    reactivatePerson,
-    setInactive,
-    setActive,
-    editPerson,
-    approveDocument,
-    rejectDocument,
-    showToast,
-  } = useVerification();
+  // ──────────── REAL BACKEND STATE ────────────
+  const [vendor, setVendor] = useState<ManagementVendor | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Find vendor from state
-  const vendor = useMemo(() => {
-    return vendors.find((v) => v.id === vendorId);
-  }, [vendors, vendorId]);
+  // Tab specific data
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [docsLoading, setDocsLoading] = useState(false);
+
+  const [productsList, setProductsList] = useState<any[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+
+  const [ordersList, setOrdersList] = useState<any[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+
+  const [payoutsList, setPayoutsList] = useState<any[]>([]);
+  const [payoutsLoading, setPayoutsLoading] = useState(false);
+
+  const [activityList, setActivityList] = useState<any[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+
+  // Load Vendor Details
+  const fetchVendorDetails = useCallback(async () => {
+    if (!vendorId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await vendorsService.getVendorDetails(vendorId);
+      setVendor(res.vendor);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load vendor details');
+    } finally {
+      setLoading(false);
+    }
+  }, [vendorId]);
+
+  useEffect(() => {
+    fetchVendorDetails();
+  }, [fetchVendorDetails]);
 
   // Tab State via URL query parameter ?tab=...
   const tabParam = (searchParams.get('tab') || 'overview').toLowerCase();
@@ -75,109 +103,141 @@ export const VendorDetailPage: React.FC = () => {
     }
   }, [activeTab]);
 
+  // Fetch tab-specific data when tab changes
+  useEffect(() => {
+    if (!vendorId) return;
+
+    if (activeTab === 'documents') {
+      setDocsLoading(true);
+      vendorsService
+        .getVendorDocuments(vendorId)
+        .then(setDocuments)
+        .catch((err) => showToast(err?.message || 'Failed to load documents'))
+        .finally(() => setDocsLoading(false));
+    } else if (activeTab === 'products') {
+      setProductsLoading(true);
+      vendorsService
+        .getVendorProducts(vendorId, { search: productSearch || undefined })
+        .then((res) => setProductsList(res.listings))
+        .catch((err) => showToast(err?.message || 'Failed to load products'))
+        .finally(() => setProductsLoading(false));
+    } else if (activeTab === 'orders') {
+      setOrdersLoading(true);
+      vendorsService
+        .getVendorOrders(vendorId)
+        .then((res) => setOrdersList(res.orders))
+        .catch((err) => showToast(err?.message || 'Failed to load orders'))
+        .finally(() => setOrdersLoading(false));
+    } else if (activeTab === 'payouts') {
+      setPayoutsLoading(true);
+      vendorsService
+        .getVendorPayouts(vendorId)
+        .then((res) => setPayoutsList(res.payouts))
+        .catch((err) => showToast(err?.message || 'Failed to load payouts'))
+        .finally(() => setPayoutsLoading(false));
+    } else if (activeTab === 'activity') {
+      setActivityLoading(true);
+      vendorsService
+        .getVendorActivity(vendorId)
+        .then((res) => setActivityList(res.activity))
+        .catch((err) => showToast(err?.message || 'Failed to load activity'))
+        .finally(() => setActivityLoading(false));
+    }
+  }, [activeTab, vendorId, productSearch, showToast]);
+
   // Modals state
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ActionType | null>(null);
   const [lightboxDoc, setLightboxDoc] = useState<string | null>(null);
 
-  // Products tab search
-  const [productSearch, setProductSearch] = useState('');
-
-  // Applicant documents
-  const matchedApplicant = useMemo(() => {
-    if (!vendor) return null;
-    return applicants.find(
-      (a) => a.entityId === vendor.id || a.name === vendor.storeName
-    );
-  }, [applicants, vendor]);
-
-  const applicantDocs = useMemo(() => {
-    if (!vendor) return [];
-    return matchedApplicant?.documents && matchedApplicant.documents.length > 0
-      ? matchedApplicant.documents
-      : createVendorDocuments(vendor.id, vendor.businessCategory);
-  }, [matchedApplicant, vendor]);
-
-  const handleApproveDoc = (docId: string) => {
-    if (matchedApplicant) {
-      approveDocument(matchedApplicant.id, docId);
-      showToast('Document approved successfully');
+  // Toggle store-level product listing
+  const handleToggleProductStatus = async (variantId: string, currentActive: boolean) => {
+    if (!vendorId) return;
+    try {
+      const updated = await vendorsService.updateProductListingStatus(vendorId, variantId, !currentActive);
+      setProductsList((prev) =>
+        prev.map((item) => (item.variantId === variantId ? { ...item, isActive: updated.isActive } : item))
+      );
+      showToast(`Product listing ${!currentActive ? 'activated' : 'deactivated'} for this store`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to toggle product status');
     }
   };
-
-  const handleRejectDoc = (docId: string, reason: string, remarks?: string) => {
-    if (matchedApplicant) {
-      rejectDocument(matchedApplicant.id, docId, reason, remarks);
-      showToast('Document rejected');
-    }
-  };
-
-  const applicableDocs = useMemo(
-    () => applicantDocs.filter((d) => !d.isNotApplicable),
-    [applicantDocs]
-  );
-  const approvedDocsCount = useMemo(
-    () => applicableDocs.filter((d) => d.status === 'Approved').length,
-    [applicableDocs]
-  );
-  const progressPercent = Math.round(
-    (approvedDocsCount / (applicableDocs.length || 1)) * 100
-  );
-
-  // Products filtering
-  const filteredProducts = useMemo(() => {
-    if (!vendor) return [];
-    if (!productSearch.trim()) return vendor.products;
-    const q = productSearch.toLowerCase().trim();
-    return vendor.products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        p.price.toLowerCase().includes(q)
-    );
-  }, [vendor, productSearch]);
 
   // 7-day chart calculations
   const chartData = vendor?.salesLast7Days || [3500, 4200, 4900, 5100, 6800, 7500, 6200];
   const maxVal = Math.max(...chartData, 1);
   const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  // Handle action confirmation
-  const handleConfirmAction = (reason?: string, remarks?: string) => {
+  // Handle action confirmation (Suspend / Reactivate / Inactive / Active)
+  const handleConfirmAction = async (reason?: string, remarks?: string) => {
     if (!vendor || !confirmAction) return;
 
-    if (confirmAction === 'suspend') {
-      suspendPerson('vendor', vendor.id, reason || 'Policy violation', remarks);
-    } else if (confirmAction === 'reactivate') {
-      reactivatePerson('vendor', vendor.id, remarks);
-    } else if (confirmAction === 'set_inactive') {
-      setInactive('vendor', vendor.id, reason);
-    } else if (confirmAction === 'set_active') {
-      setActive('vendor', vendor.id);
+    try {
+      if (confirmAction === 'suspend') {
+        await vendorsService.updateVendorStatus(vendor.id, 'Suspended', reason || 'Policy violation', remarks);
+        showToast('Vendor suspended successfully');
+      } else if (confirmAction === 'reactivate') {
+        await vendorsService.updateVendorStatus(vendor.id, 'Active', undefined, remarks);
+        showToast('Vendor reactivated successfully');
+      } else if (confirmAction === 'set_inactive') {
+        await vendorsService.updateVendorStatus(vendor.id, 'Inactive', reason);
+        showToast('Vendor marked as inactive');
+      } else if (confirmAction === 'set_active') {
+        await vendorsService.updateVendorStatus(vendor.id, 'Active');
+        showToast('Vendor marked as active');
+      }
+      await fetchVendorDetails();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update vendor status');
+    } finally {
+      setConfirmAction(null);
     }
-
-    setConfirmAction(null);
   };
 
-  // Back navigation preserving history
+  const handleEditSubmit = async (formData: any) => {
+    if (!vendor) return;
+    try {
+      await vendorsService.updateVendor(vendor.id, {
+        businessName: formData.storeName,
+        ownerName: formData.ownerName,
+        businessCategory: formData.businessCategory,
+        city: formData.city,
+        shopAddress: formData.shopAddress,
+        gstin: formData.gstin,
+      });
+      showToast('Vendor details updated successfully');
+      setIsEditOpen(false);
+      await fetchVendorDetails();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save changes');
+    }
+  };
+
   const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate('/vendors');
-    }
+    navigate('/vendors');
   };
 
-  // If vendor is not found, render clean Not Found state
-  if (!vendor) {
+  if (loading) {
+    return (
+      <div className="w-full flex flex-col items-center justify-center py-24 gap-3">
+        <div className="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs text-ink/60 font-sans">Loading vendor details...</span>
+      </div>
+    );
+  }
+
+  if (error || !vendor) {
     return (
       <div className="w-full flex flex-col items-center justify-center py-20 px-4 text-center">
         <div className="w-16 h-16 rounded-[20px] bg-neutral text-primary flex items-center justify-center mb-4">
           <Store className="w-8 h-8" />
         </div>
-        <h2 className="font-heading text-2xl text-ink font-normal mb-2">Vendor Not Found</h2>
+        <h2 className="font-heading text-2xl text-ink font-normal mb-2">
+          {error ? 'Error Loading Vendor' : 'Vendor Not Found'}
+        </h2>
         <p className="font-sans text-xs text-ink/60 max-w-md mb-6">
-          The vendor with ID <span className="font-semibold text-ink">{vendorId}</span> could not be found or may have been removed.
+          {error || `The vendor with ID ${vendorId} could not be found.`}
         </p>
         <button
           type="button"
@@ -248,180 +308,128 @@ export const VendorDetailPage: React.FC = () => {
         </span>
       </div>
 
-      {/* ──────────── HERO HEADER CARD ──────────── */}
-      <div className="w-full rounded-[24px] bg-white border border-primary/10 shadow-sm p-4 sm:p-6 flex flex-col gap-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Avatar + Title + Badges + Subtitle */}
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <div className="w-14 h-14 rounded-[18px] bg-secondary text-white font-sans text-base font-semibold flex items-center justify-center flex-shrink-0 shadow-xs">
-              {vendor.initials}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-heading text-xl sm:text-2xl text-ink font-normal leading-tight break-words">
-                  {vendor.storeName}
-                </h2>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-sans font-medium leading-tight ${accBadgeClass}`}
-                >
-                  {vendor.status}
-                </span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-sans font-medium leading-tight ${verBadgeClass}`}
-                >
-                  {vendor.verificationStatus}
-                </span>
-              </div>
-              <p className="font-sans text-xs text-ink/60 mt-1 flex items-center gap-2 flex-wrap break-words">
-                <span>{vendor.ownerName}</span>
-                <span>•</span>
-                <span>{vendor.businessCategory}</span>
-                <span>•</span>
-                <span>{vendor.city}</span>
-                <span>•</span>
-                <span>{vendor.phone}</span>
-              </p>
-            </div>
+      {/* ──────────── HERO SUMMARY BANNER ──────────── */}
+      <div className="w-full p-4 sm:p-5 rounded-[22px] bg-white border border-primary/10 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Left: Avatar + Title info */}
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-[18px] bg-neutral text-primary flex items-center justify-center font-heading text-xl sm:text-2xl flex-shrink-0 border border-primary/10">
+            {vendor.initials}
           </div>
 
-          {/* Primary Action Buttons */}
-          <div className="flex items-center gap-2 flex-wrap self-start lg:self-center">
-            {/* Suspend / Reactivate */}
-            {vendor.status === 'Suspended' ? (
-              <button
-                type="button"
-                onClick={() => setConfirmAction('reactivate')}
-                className="min-h-[40px] px-4 rounded-full text-xs font-sans bg-white border border-black text-ink hover:bg-neutral transition-all font-medium focus:outline-none focus:ring-2 focus:ring-secondary"
-              >
-                Reactivate
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmAction('suspend')}
-                className="min-h-[40px] px-4 rounded-full text-xs font-sans bg-white border border-black text-ink hover:bg-neutral transition-all font-medium focus:outline-none focus:ring-2 focus:ring-secondary"
-              >
-                Suspend
-              </button>
-            )}
+          <div className="flex flex-col min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="font-heading text-xl sm:text-2xl text-ink font-normal truncate">
+                {vendor.storeName}
+              </h1>
+              {/* Verification & Account Badges */}
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold tracking-wide ${verBadgeClass}`}>
+                {vendor.verificationStatus}
+              </span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-sans font-medium ${accBadgeClass}`}>
+                {vendor.status}
+              </span>
+            </div>
 
-            {/* Set Inactive / Set Active */}
-            {vendor.status === 'Active' ? (
-              <button
-                type="button"
-                onClick={() => setConfirmAction('set_inactive')}
-                className="min-h-[40px] px-4 rounded-full text-xs font-sans bg-white border border-black text-ink hover:bg-neutral transition-all font-medium focus:outline-none focus:ring-2 focus:ring-secondary"
-              >
-                Set Inactive
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={!isVerified}
-                onClick={() => setConfirmAction('set_active')}
-                title={!isVerified ? 'Verify documents first' : undefined}
-                className={`min-h-[40px] px-4 rounded-full text-xs font-sans transition-all font-medium ${
-                  isVerified
-                    ? 'bg-white border border-black text-ink hover:bg-neutral'
-                    : 'bg-neutral text-ink/35 border border-primary/10 cursor-not-allowed'
-                }`}
-              >
-                Set Active
-              </button>
-            )}
-
-            {/* Edit Vendor (PRIMARY) */}
-            <button
-              type="button"
-              onClick={() => setIsEditOpen(true)}
-              className="min-h-[40px] px-5 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 transition-all shadow-xs flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-secondary"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-              Edit Vendor
-            </button>
+            <div className="flex items-center gap-2 text-xs font-sans text-ink/65 mt-1 flex-wrap">
+              <span className="font-medium text-ink">{vendor.ownerName}</span>
+              <span>•</span>
+              <span>{vendor.businessCategory}</span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <MapPin className="w-3 h-3 text-ink/40" />
+                {vendor.city}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Status Banners */}
-        {vendor.status === 'Suspended' && (
-          <div className="p-3.5 rounded-[16px] bg-primary text-white text-xs font-sans space-y-1 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-white">
-                Account Suspended on {vendor.statusDate || '12 Nov 2026'} by {vendor.statusAdmin || 'Admin'}
-              </span>
-              <span className="text-[10px] text-white/60">Disciplinary Block</span>
-            </div>
-            <p className="text-white/80">
-              Reason: <strong>{vendor.statusReason || 'Policy violation'}</strong>
-              {vendor.statusRemarks ? ` — ${vendor.statusRemarks}` : ''}
-            </p>
-          </div>
-        )}
+        {/* Right: Actions */}
+        <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsEditOpen(true)}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-primary/15 bg-white text-xs font-sans font-medium text-ink hover:bg-neutral flex items-center gap-1.5 transition-colors focus:ring-2 focus:ring-secondary shadow-xs"
+          >
+            <Edit2 className="w-3.5 h-3.5 text-ink/70" />
+            Edit Profile
+          </button>
 
-        {vendor.status === 'Inactive' && (
-          <div className="p-3.5 rounded-[16px] bg-neutral/80 border border-primary/15 text-xs font-sans space-y-0.5">
-            <span className="font-medium text-ink">
-              Account Inactive since {vendor.statusDate || 'Recently'}
-            </span>
-            <p className="text-ink/65 text-[11px]">
-              Reason: {vendor.statusReason || 'Under review / Temporarily closed'}
-              {vendor.statusRemarks ? ` — ${vendor.statusRemarks}` : ''}
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* ──────────── TAB NAVIGATION STRIP (Horizontally scrollable with no scrollbar) ──────────── */}
-      <div
-        ref={tabListRef}
-        className="w-full border-b border-primary/10 flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar bg-neutral/30 px-2 sm:px-4 rounded-[18px]"
-        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-      >
-        {[
-          { id: 'overview', label: 'Overview' },
-          { id: 'documents', label: `Documents (${approvedDocsCount}/${applicableDocs.length})` },
-          { id: 'products', label: `Products (${vendor.products.length})` },
-          { id: 'payouts', label: 'Payouts' },
-          { id: 'activity', label: `Activity (${vendor.activity.length})` },
-        ].map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
+          {vendor.status === 'Active' && (
             <button
-              key={tab.id}
-              ref={isActive ? activeTabRef : null}
               type="button"
-              onClick={() => handleTabChange(tab.id as TabType)}
-              className={`min-h-[40px] py-2.5 px-3 sm:px-4 text-xs font-sans whitespace-nowrap transition-colors relative font-medium border-b-2 flex-shrink-0 ${
-                isActive
-                  ? 'border-primary text-primary font-semibold'
-                  : 'border-transparent text-ink/60 hover:text-ink'
-              }`}
+              onClick={() => setConfirmAction('suspend')}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-primary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
             >
-              {tab.label}
+              Suspend Store
             </button>
-          );
-        })}
+          )}
+
+          {vendor.status === 'Suspended' && (
+            <button
+              type="button"
+              onClick={() => setConfirmAction('reactivate')}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-secondary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
+            >
+              Reactivate Store
+            </button>
+          )}
+
+          {vendor.status === 'Inactive' && (
+            <button
+              type="button"
+              onClick={() => setConfirmAction('set_active')}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-secondary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
+            >
+              Activate Store
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* ──────────── TAB CONTENT ──────────── */}
+      {/* ──────────── TAB NAVIGATION (PILL STYLE) ──────────── */}
+      <div className="w-full overflow-x-auto pb-1" ref={tabListRef}>
+        <div className="inline-flex items-center gap-1.5 p-1 rounded-full bg-white border border-primary/10 shadow-xs min-w-max">
+          {VALID_TABS.map((tab) => {
+            const isActive = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                ref={isActive ? activeTabRef : null}
+                type="button"
+                onClick={() => handleTabChange(tab)}
+                className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-sans font-medium capitalize transition-all duration-150 ${
+                  isActive
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-ink/65 hover:text-ink hover:bg-neutral'
+                }`}
+              >
+                {tab}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ──────────── TAB PANELS ──────────── */}
       <div className="w-full">
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
-          <div className="w-full flex flex-col lg:grid lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_350px] gap-5 items-start">
-            {/* ──────────── LEFT (WIDER) COLUMN: Detail Field Cards Grouped Into Sections ──────────── */}
-            <div className="w-full flex flex-col gap-4 order-2 lg:order-1">
-              {/* Section 1: Store & Owner Info */}
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 items-start">
+            {/* LEFT COLUMN: Organized Information Sections */}
+            <div className="space-y-4">
+              {/* Section 1: Business Identity */}
               <div className="p-4 sm:p-5 rounded-[20px] bg-white border border-primary/10 shadow-xs space-y-3">
                 <div className="flex items-center gap-2 pb-1.5 border-b border-primary/10">
-                  <Store className="w-4 h-4 text-primary" />
+                  <Building2 className="w-4 h-4 text-primary" />
                   <h3 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
-                    Store & Owner Information
+                    Business Identity
                   </h3>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {renderFieldCard('Store Name', vendor.storeName)}
-                  {renderFieldCard('Owner Name', vendor.ownerName)}
-                  {renderFieldCard('Category', vendor.businessCategory)}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {renderFieldCard('Store / Business Name', vendor.storeName)}
+                  {renderFieldCard('Registered Category', vendor.businessCategory)}
+                  {renderFieldCard('Primary Contact Person (Owner)', vendor.ownerName)}
+                  {renderFieldCard('Assigned Store Code', `STR-${vendor.id.slice(0, 8).toUpperCase()}`)}
                 </div>
               </div>
 
@@ -430,31 +438,30 @@ export const VendorDetailPage: React.FC = () => {
                 <div className="flex items-center gap-2 pb-1.5 border-b border-primary/10">
                   <Phone className="w-4 h-4 text-primary" />
                   <h3 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
-                    Contact Details
+                    Contact & Communication
                   </h3>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {renderFieldCard('Mobile Phone', vendor.phone)}
-                  {renderFieldCard('Email Address', <span className="break-all">{vendor.email}</span>)}
-                  {renderFieldCard('Operating City', vendor.city)}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {renderFieldCard(
+                    'Phone Number (Login ID)',
+                    <span className="font-mono">{vendor.phone || 'Not available'}</span>
+                  )}
+                  {renderFieldCard('Email Address', vendor.email || 'Not available')}
                 </div>
               </div>
 
-              {/* Section 3: Business & Legal (GSTIN, FSSAI) */}
+              {/* Section 3: Tax & Legal Compliance */}
               <div className="p-4 sm:p-5 rounded-[20px] bg-white border border-primary/10 shadow-xs space-y-3">
                 <div className="flex items-center gap-2 pb-1.5 border-b border-primary/10">
-                  <Building2 className="w-4 h-4 text-primary" />
+                  <FileText className="w-4 h-4 text-primary" />
                   <h3 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
-                    Business & Compliance
+                    Tax & Business Compliance
                   </h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {renderFieldCard('GSTIN', vendor.gstin || 'Not registered')}
-                  {renderFieldCard(
-                    'FSSAI / Licence Number',
-                    vendor.licenceNumber || 'Category compliance verified'
-                  )}
-                  {renderFieldCard('Verification Status', vendor.verificationStatus)}
+                  {renderFieldCard('Business Verification', vendor.verificationStatus)}
+                  {renderFieldCard('Account Status', vendor.status)}
                 </div>
               </div>
 
@@ -467,11 +474,7 @@ export const VendorDetailPage: React.FC = () => {
                   </h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {renderFieldCard(
-                    'Shop Address',
-                    `${vendor.shopAddress}, ${vendor.city}`,
-                    true
-                  )}
+                  {renderFieldCard('Shop Address', `${vendor.shopAddress}, ${vendor.city}`, true)}
                   {renderFieldCard('City', vendor.city)}
                   {renderFieldCard('Country', 'India')}
                 </div>
@@ -490,17 +493,12 @@ export const VendorDetailPage: React.FC = () => {
                     'Masked Bank Account',
                     `${vendor.bankDetails.accountMasked} (${vendor.bankDetails.bankName})`
                   )}
-                  {renderFieldCard('Last Settlement', `${vendor.lastPayout} (Processed)`)}
-                  {renderFieldCard(
-                    'Pending Payout',
-                    `${vendor.pendingPayout} (Scheduled upcoming Monday)`,
-                    true
-                  )}
+                  {renderFieldCard('IFSC Code', vendor.bankDetails.ifsc)}
                 </div>
               </div>
             </div>
 
-            {/* ──────────── RIGHT COLUMN: Summary/Stat Cards (Desktop: Stacked | Tablet & Mobile: 2-col Grid on Top) ──────────── */}
+            {/* RIGHT COLUMN: Summary/Stat Cards */}
             <div className="w-full flex flex-col gap-3.5 order-1 lg:order-2">
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-3 w-full">
                 {renderStatCard(
@@ -516,9 +514,9 @@ export const VendorDetailPage: React.FC = () => {
                   <Calendar className="w-4 h-4 text-primary" />
                 )}
                 {renderStatCard(
-                  'Total Products',
+                  'Store Listings',
                   vendor.productsCount,
-                  'Active catalogue items',
+                  'Active variant balance rows',
                   <Package className="w-4 h-4 text-primary" />
                 )}
                 {renderStatCard(
@@ -535,56 +533,82 @@ export const VendorDetailPage: React.FC = () => {
         {/* TAB 2: DOCUMENTS */}
         {activeTab === 'documents' && (
           <div className="space-y-4">
-            {/* Progress Strip */}
             <div className="p-4 sm:p-5 rounded-[20px] bg-white border border-primary/10 shadow-xs flex items-center justify-between gap-4 flex-wrap">
-              <div className="flex-1 min-w-[220px]">
-                <div className="flex items-center justify-between text-xs font-sans mb-2">
-                  <span className="font-medium text-ink">Onboarding Documents Status</span>
-                  <span className="text-ink/60 font-medium">
-                    {approvedDocsCount} of {applicableDocs.length} approved ({progressPercent}%)
-                  </span>
-                </div>
-                <div className="w-full h-[8px] rounded-full bg-neutral overflow-hidden border border-black/[0.04]">
-                  <div
-                    style={{ width: `${progressPercent}%` }}
-                    className="h-full rounded-full bg-secondary transition-all duration-500"
-                  />
-                </div>
+              <div>
+                <h3 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
+                  Verified Onboarding Documents
+                </h3>
+                <p className="text-[11px] font-sans text-ink/55 mt-0.5">
+                  Secure masked document references stored in backend registry
+                </p>
               </div>
-
-              <button
-                type="button"
-                onClick={() => navigate(`/document-verification?type=vendor&id=${vendor.id}`)}
-                className="min-h-[40px] px-4 rounded-full bg-primary text-white font-sans text-xs font-medium flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all shadow-xs flex-shrink-0"
-              >
-                Open in Document Verification
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
+              <span className="text-xs font-sans text-ink/70 font-medium">
+                {documents.length} documents on file
+              </span>
             </div>
 
-            {/* Checklist */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {applicantDocs.map((doc) => (
-                <DocumentCard
-                  key={doc.id}
-                  document={doc}
-                  onPreview={(name) => setLightboxDoc(name)}
-                  onApprove={handleApproveDoc}
-                  onReject={handleRejectDoc}
-                />
-              ))}
-            </div>
+            {docsLoading ? (
+              <div className="w-full py-12 flex justify-center bg-white rounded-[20px] border border-primary/10">
+                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              </div>
+            ) : documents.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {documents.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="p-4 rounded-[16px] bg-white border border-primary/10 shadow-xs flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-sans font-semibold text-ink">
+                          {doc.documentType?.name || doc.documentType?.code || 'Document'}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                            doc.status === 'APPROVED'
+                              ? 'bg-primary text-white'
+                              : 'bg-secondary/20 text-primary border border-secondary/40'
+                          }`}
+                        >
+                          {doc.status}
+                        </span>
+                      </div>
+                      <div className="mt-2 text-xs font-mono text-ink/80 bg-neutral/50 p-2 rounded-[8px]">
+                        {doc.documentNumberMasked || 'XXXX-XXXX-XXXX'}
+                      </div>
+                    </div>
+                    {doc.fileAsset?.fileUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxDoc(doc.documentType?.name || 'Document')}
+                        className="mt-3 text-xs text-primary font-medium flex items-center gap-1 hover:underline"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Preview Document
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="w-full py-16 text-center text-ink/50 text-xs bg-white rounded-[20px] border border-primary/10">
+                No documents uploaded for this vendor.
+              </div>
+            )}
           </div>
         )}
 
-        {/* TAB 3: PRODUCTS */}
+        {/* TAB 3: PRODUCTS (STORE-LEVEL PRODUCT LISTINGS) */}
         {activeTab === 'products' && (
           <div className="space-y-4">
             <div className="p-3.5 sm:p-4 rounded-[20px] bg-white border border-primary/10 shadow-xs flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2">
+              <div>
                 <h3 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
-                  Store Catalogue ({vendor.products.length} products)
+                  Store Product Listings ({productsList.length} variants)
                 </h3>
+                <p className="text-[11px] font-sans text-ink/55 mt-0.5">
+                  Activate or deactivate store-level offerings without altering the master catalog Product.
+                </p>
               </div>
 
               {/* Product search input */}
@@ -597,44 +621,77 @@ export const VendorDetailPage: React.FC = () => {
               />
             </div>
 
-            {/* Products Table (Horizontally scrollable on small screens) */}
+            {/* Products Table */}
             <div className="w-full overflow-x-auto border border-primary/10 rounded-[20px] bg-white shadow-xs">
-              <table className="w-full min-w-[500px] text-left text-xs font-sans border-collapse">
+              <table className="w-full min-w-[650px] text-left text-xs font-sans border-collapse">
                 <thead>
                   <tr className="bg-neutral/40 border-b border-primary/10 text-ink/70">
-                    <th className="py-3 px-4 font-medium">Product Name</th>
-                    <th className="py-3 px-4 font-medium">Category</th>
-                    <th className="py-3 px-4 font-medium">Sale Price</th>
-                    <th className="py-3 px-4 font-medium text-right">Status</th>
+                    <th className="py-3 px-4 font-medium">Product & Variant</th>
+                    <th className="py-3 px-4 font-medium">SKU</th>
+                    <th className="py-3 px-4 font-medium">Price</th>
+                    <th className="py-3 px-4 font-medium">Stock (Qty)</th>
+                    <th className="py-3 px-4 font-medium">Listing Status</th>
+                    <th className="py-3 px-4 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredProducts.length > 0 ? (
-                    filteredProducts.map((p) => (
-                      <tr
-                        key={p.id}
-                        className="border-b border-primary/5 hover:bg-neutral/20 transition-colors last:border-b-0"
-                      >
-                        <td className="py-3 px-4 text-ink font-medium break-words">{p.name}</td>
-                        <td className="py-3 px-4 text-ink/65">{p.category}</td>
-                        <td className="py-3 px-4 text-ink font-medium">{p.price}</td>
-                        <td className="py-3 px-4 text-right">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium ${
-                              p.status === 'Active'
-                                ? 'bg-primary text-white'
-                                : 'bg-neutral text-ink/60 border border-primary/10'
-                            }`}
-                          >
-                            {p.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
+                  {productsLoading ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-ink/50">
+                        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                        Loading store product listings...
+                      </td>
+                    </tr>
+                  ) : productsList.length > 0 ? (
+                    productsList.map((item) => {
+                      const v = item.variant || {};
+                      const p = v.product || {};
+                      const isActive = item.isActive;
+                      return (
+                        <tr
+                          key={item.variantId}
+                          className="border-b border-primary/5 hover:bg-neutral/20 transition-colors last:border-b-0"
+                        >
+                          <td className="py-3 px-4 text-ink font-medium">
+                            <div>{p.name || 'Product'}</div>
+                            <div className="text-[10px] text-ink/50">{v.variantName}</div>
+                          </td>
+                          <td className="py-3 px-4 text-ink/65 font-mono text-[11px]">{v.sku || '-'}</td>
+                          <td className="py-3 px-4 text-ink font-medium">
+                            ₹{v.salePricePaisa ? (v.salePricePaisa / 100).toFixed(0) : '0'}
+                          </td>
+                          <td className="py-3 px-4 text-ink font-medium">{item.quantityOnHand ?? 0}</td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium ${
+                                isActive
+                                  ? 'bg-primary text-white'
+                                  : 'bg-neutral text-ink/60 border border-primary/10'
+                              }`}
+                            >
+                              {isActive ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleProductStatus(item.variantId, isActive)}
+                              className={`px-3 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                                isActive
+                                  ? 'border border-primary/20 text-ink hover:bg-neutral'
+                                  : 'bg-secondary text-white hover:opacity-90'
+                              }`}
+                            >
+                              {isActive ? 'Deactivate' : 'Reactivate'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   ) : (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-ink/50 text-xs">
-                        No products found matching your search.
+                      <td colSpan={6} className="py-8 text-center text-ink/50 text-xs">
+                        No product listings found for this store.
                       </td>
                     </tr>
                   )}
@@ -644,119 +701,165 @@ export const VendorDetailPage: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 4: PAYOUTS */}
-        {activeTab === 'payouts' && (
+        {/* TAB 4: ORDERS */}
+        {activeTab === 'orders' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-sans">
-              <div className="p-4 rounded-[18px] bg-white border border-primary/10 shadow-xs">
-                <span className="text-[10px] text-ink/50 block">Masked Bank Account</span>
-                <span className="text-ink font-semibold mt-1 block text-sm font-mono break-all">
-                  {vendor.bankDetails.accountMasked}
-                </span>
-                <span className="text-[10px] text-ink/50 block mt-0.5">
-                  {vendor.bankDetails.bankName}
-                </span>
-              </div>
-              <div className="p-4 rounded-[18px] bg-white border border-primary/10 shadow-xs">
-                <span className="text-[10px] text-ink/50 block">Last Settlement</span>
-                <span className="text-ink font-semibold text-base mt-1 block">
-                  {vendor.lastPayout}
-                </span>
-                <span className="text-[10px] text-ink/50 block mt-0.5">
-                  Processed via NEFT / Automated
-                </span>
-              </div>
-              <div className="p-4 rounded-[18px] bg-secondary text-white border border-secondary shadow-xs">
-                <span className="text-[10px] text-white/75 block">Pending Payout</span>
-                <span className="text-white font-semibold text-base mt-1 block">
-                  {vendor.pendingPayout}
-                </span>
-                <span className="text-[10px] text-white/70 block mt-0.5">
-                  Scheduled for upcoming Monday
-                </span>
-              </div>
+            <div className="p-3.5 sm:p-4 rounded-[20px] bg-white border border-primary/10 shadow-xs flex items-center justify-between gap-3 flex-wrap">
+              <h3 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
+                Orders Dispatched ({ordersList.length} orders)
+              </h3>
             </div>
 
-            {/* 7-Bar Sales Activity Chart */}
-            <div className="p-5 rounded-[20px] border border-primary/10 bg-white shadow-xs space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-heading text-base font-normal text-ink">
-                    Last 7 Days Sales Activity
-                  </h4>
-                  <p className="text-[11px] font-sans text-ink/55 mt-0.5">
-                    Gross order volume routed to {vendor.storeName}
-                  </p>
-                </div>
-                <span className="text-xs font-sans font-semibold text-ink">
-                  Total: ₹{chartData.reduce((acc, curr) => acc + curr, 0).toLocaleString()}
-                </span>
-              </div>
-
-              <div className="pt-4 px-1 sm:px-2 overflow-x-auto min-w-0">
-                <div className="h-36 flex items-end justify-between gap-2 sm:gap-3 min-w-[280px]">
-                  {chartData.map((amount, idx) => {
-                    const isTallest = amount === maxVal && amount > 0;
-                    const heightPercent = Math.max(12, (amount / maxVal) * 100);
-
-                    return (
-                      <div
-                        key={daysOfWeek[idx]}
-                        className="relative flex-1 flex flex-col items-center gap-1.5 h-full justify-end group min-w-0"
+            <div className="w-full overflow-x-auto border border-primary/10 rounded-[20px] bg-white shadow-xs">
+              <table className="w-full min-w-[600px] text-left text-xs font-sans border-collapse">
+                <thead>
+                  <tr className="bg-neutral/40 border-b border-primary/10 text-ink/70">
+                    <th className="py-3 px-4 font-medium">Order Number</th>
+                    <th className="py-3 px-4 font-medium">Customer</th>
+                    <th className="py-3 px-4 font-medium">Items</th>
+                    <th className="py-3 px-4 font-medium">Total (₹)</th>
+                    <th className="py-3 px-4 font-medium">Status</th>
+                    <th className="py-3 px-4 font-medium text-right">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ordersLoading ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-ink/50">
+                        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                        Loading orders...
+                      </td>
+                    </tr>
+                  ) : ordersList.length > 0 ? (
+                    ordersList.map((ord) => (
+                      <tr
+                        key={ord.id}
+                        className="border-b border-primary/5 hover:bg-neutral/20 transition-colors last:border-b-0"
                       >
-                        {/* Hover Tooltip */}
-                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 bg-ink text-white text-[10px] font-sans font-medium px-2 py-0.5 rounded-[6px] shadow-md pointer-events-none whitespace-nowrap z-10">
-                          ₹{amount.toLocaleString()}
-                        </div>
-
-                        {/* Bar */}
-                        <div
-                          style={{ height: `${heightPercent}%` }}
-                          className={`w-full max-w-[34px] rounded-t-[8px] transition-all duration-200 ${
-                            isTallest ? 'bg-primary hover:bg-primary/90' : 'bg-secondary hover:bg-secondary/90'
-                          }`}
-                          title={`${daysOfWeek[idx]}: ₹${amount}`}
-                        />
-
-                        {/* Day Label */}
-                        <span
-                          className={`text-[10px] font-sans transition-colors ${
-                            isTallest ? 'font-semibold text-ink' : 'text-ink/60'
-                          }`}
-                        >
-                          {daysOfWeek[idx]}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                        <td className="py-3 px-4 text-ink font-mono font-medium">{ord.orderNumber}</td>
+                        <td className="py-3 px-4 text-ink/75">
+                          {ord.customerProfile?.fullName || ord.customerProfile?.user?.phone || 'Customer'}
+                        </td>
+                        <td className="py-3 px-4 text-ink/75">{ord.items?.length || 0}</td>
+                        <td className="py-3 px-4 text-ink font-medium">
+                          ₹{ord.totalAmountPaisa ? (ord.totalAmountPaisa / 100).toFixed(0) : '0'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral border border-primary/10">
+                            {ord.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right text-ink/50">
+                          {ord.createdAt ? new Date(ord.createdAt).toLocaleDateString() : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-ink/50 text-xs">
+                        No orders recorded for this store yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
 
-        {/* TAB 5: ACTIVITY */}
+        {/* TAB 5: PAYOUTS */}
+        {activeTab === 'payouts' && (
+          <div className="space-y-4">
+            <div className="p-3.5 sm:p-4 rounded-[20px] bg-white border border-primary/10 shadow-xs flex items-center justify-between gap-3 flex-wrap">
+              <h3 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
+                Payout Settlements ({payoutsList.length})
+              </h3>
+            </div>
+
+            <div className="w-full overflow-x-auto border border-primary/10 rounded-[20px] bg-white shadow-xs">
+              <table className="w-full min-w-[600px] text-left text-xs font-sans border-collapse">
+                <thead>
+                  <tr className="bg-neutral/40 border-b border-primary/10 text-ink/70">
+                    <th className="py-3 px-4 font-medium">Payout ID</th>
+                    <th className="py-3 px-4 font-medium">Amount (₹)</th>
+                    <th className="py-3 px-4 font-medium">Status</th>
+                    <th className="py-3 px-4 font-medium">UTR / Ref</th>
+                    <th className="py-3 px-4 font-medium text-right">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payoutsLoading ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-ink/50">
+                        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                        Loading payouts...
+                      </td>
+                    </tr>
+                  ) : payoutsList.length > 0 ? (
+                    payoutsList.map((p) => (
+                      <tr
+                        key={p.id}
+                        className="border-b border-primary/5 hover:bg-neutral/20 transition-colors last:border-b-0"
+                      >
+                        <td className="py-3 px-4 text-ink font-mono text-[11px]">{p.id.slice(0, 8)}...</td>
+                        <td className="py-3 px-4 text-ink font-medium">
+                          ₹{p.netPayoutPaisa ? (p.netPayoutPaisa / 100).toFixed(0) : '0'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral border border-primary/10">
+                            {p.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-ink/65 text-[11px]">{p.utrNumber || '-'}</td>
+                        <td className="py-3 px-4 text-right text-ink/50">
+                          {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-ink/50 text-xs">
+                        No settlements recorded yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: ACTIVITY (AUDIT LOGS) */}
         {activeTab === 'activity' && (
           <div className="p-5 rounded-[20px] bg-white border border-primary/10 shadow-xs space-y-4">
             <h4 className="font-sans text-xs font-semibold text-ink uppercase tracking-wider">
-              Audit & Status Timeline
+              Admin Audit Log Timeline ({activityList.length} events)
             </h4>
-            <div className="border-l-2 border-primary/10 ml-2.5 pl-4 space-y-4 relative">
-              {vendor.activity.map((ev) => (
-                <div key={ev.id} className="relative text-xs font-sans">
-                  <div className="absolute -left-[23px] top-1 w-2.5 h-2.5 rounded-full bg-primary ring-4 ring-white" />
-                  <p className="font-medium text-ink leading-tight">{ev.action}</p>
-                  {ev.details && (
-                    <p className="text-[11px] text-ink/65 mt-0.5 leading-snug break-words">
-                      {ev.details}
-                    </p>
-                  )}
-                  <span className="text-[10px] text-ink/50 leading-none block mt-1">
-                    {ev.timestamp} · by {ev.admin}
-                  </span>
-                </div>
-              ))}
-            </div>
+            {activityLoading ? (
+              <div className="py-8 text-center">
+                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+              </div>
+            ) : activityList.length > 0 ? (
+              <div className="border-l-2 border-primary/10 ml-2.5 pl-4 space-y-4 relative">
+                {activityList.map((ev) => (
+                  <div key={ev.id} className="relative text-xs font-sans">
+                    <div className="absolute -left-[23px] top-1 w-2.5 h-2.5 rounded-full bg-primary ring-4 ring-white" />
+                    <p className="font-medium text-ink leading-tight">{ev.action}</p>
+                    {ev.details && (
+                      <p className="text-[11px] text-ink/65 mt-0.5 leading-snug break-words">
+                        {typeof ev.details === 'string' ? ev.details : JSON.stringify(ev.details)}
+                      </p>
+                    )}
+                    <span className="text-[10px] text-ink/50 leading-none block mt-1">
+                      {ev.createdAt ? new Date(ev.createdAt).toLocaleString() : ''} · by{' '}
+                      {ev.adminUser?.fullName || 'Admin'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-xs text-ink/50">No audit activity logged yet.</div>
+            )}
           </div>
         )}
       </div>
@@ -768,11 +871,7 @@ export const VendorDetailPage: React.FC = () => {
         type="vendor"
         item={vendor}
         onClose={() => setIsEditOpen(false)}
-        onSubmit={(data) => {
-          editPerson('vendor', vendor.id, data);
-          setIsEditOpen(false);
-          showToast('Vendor details updated successfully');
-        }}
+        onSubmit={handleEditSubmit}
       />
 
       {/* 2. Confirm Action Modal */}
