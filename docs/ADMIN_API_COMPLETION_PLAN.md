@@ -83,7 +83,7 @@ Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "
 | **Vendors** | Toggle Vendor Status (Active / Inactive / Suspended) | `PATCH /api/v1/admin/vendors/:id/status` | `{ status: "ACTIVE" \| "INACTIVE" \| "SUSPENDED", reason?: string }` | `{ success: true, id, status, verificationStatus }` | `vendors:manage` | `Vendor`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
 | **Vendors** | Override Vendor Commission Rate | `PATCH /api/v1/admin/vendors/:id/commission` | `{ commissionRatePct: number, notes?: string }` | `{ success: true, vendorId, ruleId, commissionRatePct }` | `vendors:manage` | `CommissionRule`, `Vendor`, `AdminAuditLog` (`20261124010000`, `20261124040000`) | **`DONE`** |
 | **Vendors** | Export Vendors List to CSV | `GET /api/v1/admin/vendors/export` | `?status=ALL&search=` | Streaming `text/csv` file attachment | `vendors:view` | `Vendor`, `Store`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
-| **Vendor Change Requests** | List Vendor Profile / Address Change Requests | `GET /api/v1/admin/vendors/change-requests` | `?page=1&limit=20&status=PENDING&type=ADDRESS` | `{ items: VendorChangeRequestItem[], pagination }` | `vendors:view` | `VendorChangeRequest`, `Vendor` (New additive migration) | **`MISSING`** |
+| **Vendor Change Requests** | List Vendor Address Change Requests (`ADDRESS` supported; non-ADDRESS types pending product decision) | `GET /api/v1/admin/vendors/change-requests` | `?page=1&limit=20&status=PENDING&type=ADDRESS` | `{ items: VendorChangeRequestItem[], pagination }` | `vendors:view` | `VendorChangeRequest`, `Vendor` (New additive migration) | **`MISSING`** |
 | **Vendor Change Requests** | Get Single Vendor Change Request | `GET /api/v1/admin/vendors/change-requests/:id` | `params: { id }` | Full change request, old address, proposed address, vendor details | `vendors:view` | `VendorChangeRequest`, `Vendor` (New additive migration) | **`MISSING`** |
 | **Vendor Change Requests** | Approve Vendor Change Request | `POST /api/v1/admin/vendors/change-requests/:id/approve` | `{ notes?: string }` | `{ success: true, id, status: "APPROVED", appliedAt }` | `vendors:manage` | `VendorChangeRequest`, `Vendor`, `Store`, `AdminAuditLog` | **`MISSING`** |
 | **Vendor Change Requests** | Reject Vendor Change Request | `POST /api/v1/admin/vendors/change-requests/:id/reject` | `{ reason: string }` | `{ success: true, id, status: "REJECTED", reason }` | `vendors:manage` | `VendorChangeRequest`, `AdminAuditLog` | **`MISSING`** |
@@ -182,7 +182,7 @@ Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "
 | **Operations with Admin**| Planned "Operations with Admin" Tab: Upsert Service Policy Rule | `PUT /api/v1/admin/settings/ops-policies/:key` | `{ policyName?: string, config: Json, effectiveTo?: string }` | Updated policy record | `admin:manage` | `OpsPolicy`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Global: Header** | Global Entity & Shortcut Search Bar (`Ctrl+K` in `GlobalSearch.tsx`) | `GET /api/v1/admin/search` | `?q=query&limit=5` | `{ results: Array<{ id, title, subtitle, category: "Order" \| "Vendor" \| "Rider" \| "Product" \| "Staff", path }> }` | `Scoped (vendors:view, riders:view, orders:view, products:view, staff:view)` | `Order`, `Vendor`, `Rider`, `Product`, `User` (`20261124010000`, `20261124020000`, `20261124030000`) | **`DONE`** |
 | **Global: Profile** | Current Admin Profile Details (`AdminProfileMenu.tsx`) | `GET /api/v1/admin/me` | None | `{ id, fullName, email, phone, roleName, permissions: string[], directPermissions: string[] }` | None (Any Authenticated Admin) | `User`, `AdminProfileAssignment`, `PermissionProfile` (`20261118045231`, `20261124010000`) | **`DONE`** |
-| **Global: Profile** | Edit Personal Admin Profile (Name, phone) | `PATCH /api/v1/admin/me` | `{ fullName?: string }` | `{ success: true, user: { id, fullName } }` | None (Any Authenticated Admin) | `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`BLOCKED`** |
+| **Global: Profile** | Edit Personal Admin Profile (Name only; phone immutable & removed) | `PATCH /api/v1/admin/me` | `{ fullName?: string }` | `{ success: true, user: { id, fullName } }` | None (Any Authenticated Admin) | `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`BLOCKED`** |
 | **Global: Profile** | Admin Password Change Flow | `POST /api/v1/admin/me/change-password` | `{ currentPassword, newPassword }` | `{ success: true }` | `staff:manage` | `Credential` (Central Auth table) | **`BLOCKED`** |
 | **Global: Profile** | Admin Logout & Revoke Session Family | `POST /api/v1/auth/logout` | `{ refreshToken: string }` | `{ success: true }` | None (Bearer Authenticated) | `SessionFamily`, `Session`, `RevocationEntry` (`20261118045231_init_central_auth`) | **`DONE`** |
 | **Global: Alerts** | Fetch Real-Time Admin Operational Notifications | `GET /api/v1/admin/notifications` | None | `{ notifications: AdminNotificationItem[], unreadCount: number }` | `notifications:view` | `Document`, `Product`, `Order`, `SettlementBatch`, `AdminNotificationRead` | **`DONE`** |
@@ -315,16 +315,18 @@ Vendors frequently request modifications to their operational profile (e.g. shop
 * **Mobile Number:** Strictly immutable via self-service change requests. Mobile changes require re-KYC and central identity verification.
 * **Store-Level Products:** Super Admin can deactivate/reactivate specific products at a vendor store level (`PATCH /api/v1/admin/vendors/:id/products/:productId/status`).
 * **Vendor-App Submission Endpoint:** **OUT OF SCOPE** for the admin backend (handled by vendor mobile API). Admin backend only provides governance endpoints to view, review, approve, and reject requests.
+* **Supported Change Request Types:** Only `ADDRESS` change requests are active in this specification. All other potential change types (`BANK_ACCOUNT`, `STORE_HOURS`, `BUSINESS_INFO`) are marked as **pending product decision** (pending product and risk sign-off on banking re-verification and audit requirements).
 
 ### Proposed Table Schema: `VendorChangeRequest`
 ```sql
-CREATE TYPE "VendorChangeRequestType" AS ENUM ('ADDRESS', 'BANK_ACCOUNT', 'STORE_HOURS', 'BUSINESS_INFO');
+-- 'ADDRESS' is active; all other change request types ('BANK_ACCOUNT', 'STORE_HOURS', 'BUSINESS_INFO') are marked as pending product decision
+CREATE TYPE "VendorChangeRequestType" AS ENUM ('ADDRESS');
 CREATE TYPE "VendorChangeRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
 
 CREATE TABLE "VendorChangeRequest" (
     "id" TEXT NOT NULL,
     "vendorId" TEXT NOT NULL,
-    "type" "VendorChangeRequestType" NOT NULL,
+    "type" "VendorChangeRequestType" NOT NULL DEFAULT 'ADDRESS',
     "oldValue" JSONB NOT NULL,
     "newValue" JSONB NOT NULL,
     "status" "VendorChangeRequestStatus" NOT NULL DEFAULT 'PENDING',
@@ -348,9 +350,9 @@ GRANT SELECT, INSERT, UPDATE ON "VendorChangeRequest" TO fillcart_app_user;
 ```
 
 ### Endpoints
-1. `GET /api/v1/admin/vendors/change-requests` (`vendors:view`): Paginated list of change requests with `status` and `type` filters.
+1. `GET /api/v1/admin/vendors/change-requests` (`vendors:view`): Paginated list of change requests with `status` and `type` filters (`type=ADDRESS`; non-ADDRESS types pending product decision).
 2. `GET /api/v1/admin/vendors/change-requests/:id` (`vendors:view`): Single change request with old vs new diff and vendor details.
-3. `POST /api/v1/admin/vendors/change-requests/:id/approve` (`vendors:manage`): Approves the request in a database transaction, atomically applies the updated address/details to the `Vendor` or `Store` table, writes an `AdminAuditLog` row, and records `reviewedBy` and `reviewedAt`.
+3. `POST /api/v1/admin/vendors/change-requests/:id/approve` (`vendors:manage`): Approves the request in a database transaction, atomically applies the updated address to the `Vendor` or `Store` table, writes an `AdminAuditLog` row, and records `reviewedBy` and `reviewedAt`.
 4. `POST /api/v1/admin/vendors/change-requests/:id/reject` (`vendors:manage`): Rejects the request, requires a mandatory `reason` string, records `reviewedBy` and `reviewedAt`, and writes an `AdminAuditLog` row.
 5. `PATCH /api/v1/admin/vendors/:id/products/:productId/status` (`vendors:manage`): Deactivates or reactivates a product for that vendor's store with reason and audit log.
 
@@ -372,12 +374,12 @@ flowchart TD
 
 ### Batch 1: Admin Profile, Global Search, Persistent Utilities & Ops Policies (Current Batch)
 * **Scope:**
-  - `GET /api/v1/admin/me`: Fetch authenticated admin profile, role, and direct permissions.
-  - `PATCH /api/v1/admin/me`: Edit admin profile fields (`fullName`, `phone`). Password change stays BLOCKED.
-  - `GET /api/v1/admin/search`: High-performance multi-entity search across Vendors, Riders, Orders, Products, and Staff.
+  - `GET /api/v1/admin/me`: Fetch authenticated admin profile, role, and direct permissions (accessible by ANY authenticated admin).
+  - `PATCH /api/v1/admin/me`: Marked **`BLOCKED`**. `fullName` is stored on the Central Auth `User` table (`20261118045231_init_central_auth`); `phone` is the immutable login identity and removed from all schemas.
+  - `GET /api/v1/admin/search`: High-performance multi-entity search across Vendors, Riders, Orders, Products, and Staff, dynamically scoped by caller's entity view permissions.
   - Additive Migration for `AdminNotificationRead` and `SupportTicket`.
   - Re-wire `notifications.service.ts` to persist read receipts to `AdminNotificationRead`.
-  - Re-wire `support.service.ts` to persist tickets to `SupportTicket` (`GET /support/tickets` and `POST /support/tickets`).
-  - `GET /api/v1/admin/settings/ops-policies` and `PUT /api/v1/admin/settings/ops-policies/:key` backed by `OpsPolicy`, guarded by `x-settings-grant` elevated token.
+  - Re-wire `support.service.ts` to persist tickets to `SupportTicket` (`GET /support/tickets` and `POST /support/tickets`), auditing via `AuthAuditLog`.
+  - `GET /api/v1/admin/settings/ops-policies` and `PUT /api/v1/admin/settings/ops-policies/:key` backed by `OpsPolicy`, guarded by `x-settings-grant` elevated token with key schema validation (`KNOWN_OPS_POLICY_KEYS`).
 * **Database Migration:** Additive migration only on local DB (`127.0.0.1:5432`). Snapshot proof verifying 19 Central Auth tables remain untouched.
 * **Testing:** 100% test coverage verifying 200, 401, 403, 400, 404, 409 error responses and audit logging.
