@@ -1,6 +1,13 @@
 import type { PrismaClient, Prisma } from "../../../../database/generated/client/client.js";
 import { recordAdminAudit } from "../../utils/audit-logger.js";
-import type { SettingsTabId, UpdateOpsPolicyRequest } from "@fillcart/validations";
+import { BadRequestError } from "../../../../errors/app-error.js";
+import { ERROR_CODES } from "../../../../constants/error-codes.js";
+import {
+  type SettingsTabId,
+  type UpdateOpsPolicyRequest,
+  KNOWN_OPS_POLICY_KEYS,
+  validateOpsPolicyConfig,
+} from "@fillcart/validations";
 
 const SENSITIVE_KEY_REGEX = /api[_-]?key|secret|token|password|webhook|credential|private[_-]?key/i;
 const MASKED_PLACEHOLDER = "••••••••";
@@ -160,6 +167,24 @@ export class SettingsService {
     ipAddress?: string,
     userAgent?: string
   ): Promise<Record<string, unknown>> {
+    if (!KNOWN_OPS_POLICY_KEYS.includes(policyKey as any)) {
+      throw new BadRequestError(
+        `Unknown policy key '${policyKey}'. Allowed policy keys are: ${KNOWN_OPS_POLICY_KEYS.join(", ")}`,
+        ERROR_CODES.BAD_REQUEST
+      );
+    }
+
+    let validatedConfig: Record<string, unknown>;
+    try {
+      validatedConfig = validateOpsPolicyConfig(policyKey, data.config);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new BadRequestError(
+        `Validation failed for policy '${policyKey}': ${message}`,
+        ERROR_CODES.BAD_REQUEST
+      );
+    }
+
     const existing = await this.prisma.opsPolicy.findUnique({
       where: { policyKey },
     });
@@ -170,13 +195,13 @@ export class SettingsService {
         create: {
           policyKey,
           policyName: data.policyName || policyKey,
-          config: data.config as Prisma.InputJsonValue,
+          config: validatedConfig as Prisma.InputJsonValue,
           effectiveTo: data.effectiveTo ? new Date(data.effectiveTo) : null,
           updatedByUserId: adminUserId,
         },
         update: {
           ...(data.policyName ? { policyName: data.policyName } : {}),
-          config: data.config as Prisma.InputJsonValue,
+          config: validatedConfig as Prisma.InputJsonValue,
           ...(data.effectiveTo !== undefined
             ? { effectiveTo: data.effectiveTo ? new Date(data.effectiveTo) : null }
             : {}),

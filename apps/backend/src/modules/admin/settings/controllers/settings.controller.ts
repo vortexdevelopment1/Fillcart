@@ -6,6 +6,8 @@ import { ERROR_CODES } from "../../../../constants/error-codes.js";
 import {
   settingsTabIdSchema,
   validateGroupSettingsPayload,
+  KNOWN_OPS_POLICY_KEYS,
+  validateOpsPolicyConfig,
   type SettingsTabId,
   type UpdateSettingsGroupRequest,
   type UpdateOpsPolicyRequest,
@@ -104,10 +106,31 @@ export class SettingsController {
         throw new BadRequestError("Policy key is required", ERROR_CODES.BAD_REQUEST);
       }
 
+      // 1. Accept only fixed list of known policy keys
+      if (!KNOWN_OPS_POLICY_KEYS.includes(policyKey as any)) {
+        throw new BadRequestError(
+          `Unknown policy key '${policyKey}'. Allowed policy keys are: ${KNOWN_OPS_POLICY_KEYS.join(", ")}`,
+          ERROR_CODES.BAD_REQUEST
+        );
+      }
+
       const body = req.body as UpdateOpsPolicyRequest;
+
+      // 2. Validate value schema per key
+      let validatedConfig: Record<string, unknown>;
+      try {
+        validatedConfig = validateOpsPolicyConfig(policyKey, body.config);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new BadRequestError(
+          `Validation failed for policy '${policyKey}': ${message}`,
+          ERROR_CODES.BAD_REQUEST
+        );
+      }
+
       const result = await this.settingsService.updateOpsPolicy(
         policyKey,
-        body,
+        { ...body, config: validatedConfig },
         req.adminUser.id,
         req.ip,
         req.get("user-agent")

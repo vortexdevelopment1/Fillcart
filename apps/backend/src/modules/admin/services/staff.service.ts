@@ -6,6 +6,7 @@ import {
   BadRequestError,
   NotFoundError,
   ForbiddenError,
+  ConflictError,
 } from "../../../errors/app-error.js";
 import { ERROR_CODES } from "../../../constants/error-codes.js";
 import { recordAdminAudit } from "../utils/audit-logger.js";
@@ -417,35 +418,10 @@ export class StaffService {
       throw new NotFoundError("Admin user not found");
     }
 
-    return await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({
-        where: { id: adminUserId },
-        data: {
-          ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
-          ...(data.phone !== undefined ? { phone: data.phone } : {}),
-        },
-      });
-
-      await recordAdminAudit(tx, {
-        adminUserId,
-        action: "UPDATE",
-        targetType: "STAFF",
-        targetId: adminUserId,
-        changesSummary: {
-          fieldsUpdated: Object.keys(data),
-          before: { fullName: existing.fullName, phone: existing.phone },
-          after: { fullName: updated.fullName, phone: updated.phone },
-        },
-        ipAddress,
-        userAgent,
-      });
-
-      return {
-        id: updated.id,
-        fullName: updated.fullName,
-        email: updated.displayEmail || updated.emailNormalized,
-        phone: updated.phone,
-      };
-    });
+    // Profile mutation is BLOCKED: fullName is stored in the Central Auth User table (20261118045231_init_central_auth)
+    // and phone is the immutable login identity. Admin modules cannot mutate Central Auth identity tables.
+    throw new ConflictError(
+      "Profile mutation is BLOCKED: fullName is stored in the Central Auth User table (20261118045231_init_central_auth) and phone is the immutable login identity. User identity mutations must be performed via Central Auth."
+    );
   }
 }

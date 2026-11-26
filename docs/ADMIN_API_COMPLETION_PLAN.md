@@ -178,18 +178,18 @@ Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "
 | **Settings: Notifications**| View & Edit Notification Gateways (SMS, Email, WhatsApp, Push credentials) | `GET /api/v1/admin/settings?group=notifications`, `PUT /api/v1/admin/settings?group=notifications` | `{ group: "notifications", settings: Record<string, any> }` | Updated settings record (masked secrets) | `admin:view`, `admin:manage` | `SystemSetting`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Settings: Security** | View & Edit Security Governance Settings (Session timeout, max login attempts, 2FA) | `GET /api/v1/admin/settings?group=security`, `PUT /api/v1/admin/settings?group=security` | `{ group: "security", settings: Record<string, any> }` | Updated settings record | `admin:view`, `admin:manage` | `SystemSetting`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Settings: Gate** | Verify Credential with Argon2id & Issue 15-Minute Elevated Session Token | `POST /api/v1/admin/auth/verify-settings-access` | `{ password: string }` | `{ success: true, settingsAccessToken: string, expiresIn: 900 }` | `settings:access` | `Credential`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`DONE`** |
-| **Operations with Admin**| Planned "Operations with Admin" Tab: View Dynamic Service Policies (`OpsPolicy`) | `GET /api/v1/admin/settings/ops-policies` | None | `{ policies: Array<{ id, policyKey, policyName, config, effectiveFrom, effectiveTo }> }` | `admin:view` | `OpsPolicy` (`20261124010000_core_admin_and_catalogue`) | **`MISSING`** |
-| **Operations with Admin**| Planned "Operations with Admin" Tab: Upsert Service Policy Rule | `PUT /api/v1/admin/settings/ops-policies/:key` | `{ policyName: string, config: Json, effectiveFrom?: string, effectiveTo?: string }` | Updated policy record | `admin:manage` | `OpsPolicy`, `AdminAuditLog` (`20261124010000`) | **`MISSING`** |
-| **Global: Header** | Global Entity & Shortcut Search Bar (`Ctrl+K` in `GlobalSearch.tsx`) | `GET /api/v1/admin/search` | `?q=query` | `{ results: Array<{ id, title, subtitle, category: "Order" \| "Vendor" \| "Rider" \| "Product" \| "Staff", path }> }` | `dashboard:view` | `Order`, `Vendor`, `Rider`, `Product`, `User` (`20261124010000`, `20261124020000`, `20261124030000`) | **`MISSING`** |
-| **Global: Profile** | Current Admin Profile Details (`AdminProfileMenu.tsx`) | `GET /api/v1/admin/me` | None | `{ id, fullName, email, phone, roleName, directPermissions: string[] }` | `staff:view` | `User`, `AdminProfileAssignment`, `PermissionProfile` (`20261118045231`, `20261124010000`) | **`MISSING`** |
-| **Global: Profile** | Edit Personal Admin Profile (Name, phone) | `PATCH /api/v1/admin/me` | `{ fullName?: string, phone?: string }` | `{ success: true, user: { id, fullName, phone } }` | `staff:manage` | `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`MISSING`** |
+| **Operations with Admin**| Planned "Operations with Admin" Tab: View Dynamic Service Policies (`OpsPolicy`) | `GET /api/v1/admin/settings/ops-policies` | None | `{ policies: Array<{ id, policyKey, policyName, config, effectiveFrom, effectiveTo, updatedBy, updatedAt }> }` | `admin:view` | `OpsPolicy` (`20261124010000_core_admin_and_catalogue`) | **`DONE`** |
+| **Operations with Admin**| Planned "Operations with Admin" Tab: Upsert Service Policy Rule | `PUT /api/v1/admin/settings/ops-policies/:key` | `{ policyName?: string, config: Json, effectiveTo?: string }` | Updated policy record | `admin:manage` | `OpsPolicy`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
+| **Global: Header** | Global Entity & Shortcut Search Bar (`Ctrl+K` in `GlobalSearch.tsx`) | `GET /api/v1/admin/search` | `?q=query&limit=5` | `{ results: Array<{ id, title, subtitle, category: "Order" \| "Vendor" \| "Rider" \| "Product" \| "Staff", path }> }` | `Scoped (vendors:view, riders:view, orders:view, products:view, staff:view)` | `Order`, `Vendor`, `Rider`, `Product`, `User` (`20261124010000`, `20261124020000`, `20261124030000`) | **`DONE`** |
+| **Global: Profile** | Current Admin Profile Details (`AdminProfileMenu.tsx`) | `GET /api/v1/admin/me` | None | `{ id, fullName, email, phone, roleName, permissions: string[], directPermissions: string[] }` | None (Any Authenticated Admin) | `User`, `AdminProfileAssignment`, `PermissionProfile` (`20261118045231`, `20261124010000`) | **`DONE`** |
+| **Global: Profile** | Edit Personal Admin Profile (Name, phone) | `PATCH /api/v1/admin/me` | `{ fullName?: string }` | `{ success: true, user: { id, fullName } }` | None (Any Authenticated Admin) | `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`BLOCKED`** |
 | **Global: Profile** | Admin Password Change Flow | `POST /api/v1/admin/me/change-password` | `{ currentPassword, newPassword }` | `{ success: true }` | `staff:manage` | `Credential` (Central Auth table) | **`BLOCKED`** |
 | **Global: Profile** | Admin Logout & Revoke Session Family | `POST /api/v1/auth/logout` | `{ refreshToken: string }` | `{ success: true }` | None (Bearer Authenticated) | `SessionFamily`, `Session`, `RevocationEntry` (`20261118045231_init_central_auth`) | **`DONE`** |
-| **Global: Alerts** | Fetch Real-Time Admin Operational Notifications | `GET /api/v1/admin/notifications` | None | `{ notifications: AdminNotificationItem[], unreadCount: number }` | `notifications:view` | `Document`, `Product`, `Order`, `SettlementBatch` (`20261124010000`, `20261124020000`, `20261124030000`, `20261124040000`) | **`DONE`** |
-| **Global: Alerts** | Mark Single Notification Read Action | `PATCH /api/v1/admin/notifications/:id/read` | `params: { id }` | `{ success: true }` | `notifications:manage` | **In-Memory Only** (Requires `AdminNotificationRead` table) | **`PARTIAL`** |
-| **Global: Alerts** | Mark All Notifications Read Action | `POST /api/v1/admin/notifications/mark-all-read` | None | `{ success: true }` | `notifications:manage` | **In-Memory Only** (Requires `AdminNotificationRead` table) | **`PARTIAL`** |
-| **Global: Support** | Load On-Call Contacts & Operational Runbooks | `GET /api/v1/admin/support/contact` | None | `{ contacts, runbooks, recentTickets }` | `support:view` | Static System Config + In-Memory Tickets | **`DONE`** |
-| **Global: Support** | Submit Internal Engineering Support Ticket | `POST /api/v1/admin/support/tickets` | `{ subject, category, priority, description }` | `{ id, ticketNumber, subject, status: "OPEN", createdAt }` | `support:manage` | **In-Memory Array** (Requires `SupportTicket` table) | **`PARTIAL`** |
+| **Global: Alerts** | Fetch Real-Time Admin Operational Notifications | `GET /api/v1/admin/notifications` | None | `{ notifications: AdminNotificationItem[], unreadCount: number }` | `notifications:view` | `Document`, `Product`, `Order`, `SettlementBatch`, `AdminNotificationRead` | **`DONE`** |
+| **Global: Alerts** | Mark Single Notification Read Action | `PATCH /api/v1/admin/notifications/:id/read` | `params: { id }` | `{ success: true }` | `notifications:manage` | `AdminNotificationRead`, `AdminAuditLog` (`20261126020000_batch1_utilities`) | **`DONE`** |
+| **Global: Alerts** | Mark All Notifications Read Action | `POST /api/v1/admin/notifications/mark-all-read` | None | `{ success: true }` | `notifications:manage` | `AdminNotificationRead` (`20261126020000_batch1_utilities`) | **`DONE`** |
+| **Global: Support** | Load On-Call Contacts & Operational Runbooks | `GET /api/v1/admin/support/contact` | None | `{ contacts, runbooks, recentTickets }` | `support:view` | Static System Config + `SupportTicket` (`20261126020000`) | **`DONE`** |
+| **Global: Support** | Submit Internal Engineering Support Ticket | `POST /api/v1/admin/support/tickets` | `{ subject, category, priority, description }` | `{ id, ticketNumber, subject, status: "OPEN", createdAt }` | `support:manage` | `SupportTicket` (`20261126020000_batch1_utilities`), `AuthAuditLog` | **`DONE`** |
 
 ---
 
@@ -211,15 +211,15 @@ Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "
 | **Staff & RBAC Governance** | 12 | 4 | 1 | 5 | 2 |
 | **Audit Logs** | 3 | 1 | 1 | 1 | 0 |
 | **Settings (6 Core Tabs + Gate)** | 7 | 7 | 0 | 0 | 0 |
-| **Operations with Admin (`OpsPolicy`)** | 2 | 0 | 0 | 2 | 0 |
-| **Global Utilities (Search, Profile, Alerts, Support)** | 10 | 3 | 3 | 3 | 1 |
-| **GRAND TOTALS** | **129** | **66** | **13** | **42** | **8** |
+| **Operations with Admin (`OpsPolicy`)** | 2 | 2 | 0 | 0 | 0 |
+| **Global Utilities (Search, Profile, Alerts, Support)** | 10 | 8 | 0 | 0 | 2 |
+| **GRAND TOTALS** | **129** | **73** | **10** | **37** | **9** |
 
 ---
 
-## 2. Detailed Breakdown: 12 PARTIAL Items
+## 2. Detailed Breakdown: 10 PARTIAL Items (2 Resolved in Batch 1)
 
-The audit identified 12 endpoints currently active but missing specific production features or database persistence:
+The audit originally identified 12 endpoints currently active but missing specific production features or database persistence (Items 11 and 12 were resolved in Batch 1 via persistent database migrations):
 
 1. **`GET /api/v1/admin/dashboard/metrics` (24h Orders Activity)**:
    - *Current Behavior:* Returns scalar totals (`ordersToday`, `revenueToday`).
@@ -251,18 +251,16 @@ The audit identified 12 endpoints currently active but missing specific producti
 10. **`GET /api/v1/admin/audit-logs/:id` (Audit Log JSON Diff)**:
     - *Current Behavior:* Audit table lists basic summary records.
     - *What is Missing:* Deep single-record inspection endpoint returning the full before/after JSON diff (`oldValues` vs `newValues`) and request metadata.
-11. **`PATCH /api/v1/admin/notifications/:id/read` & `POST /api/v1/admin/notifications/mark-all-read`**:
-    - *Current Behavior:* Tracked in a transient in-memory `Set<string>`.
-    - *What is Missing:* Database persistence table `AdminNotificationRead` (`adminUserId`, `notificationId`, `readAt`); read states are wiped on process restart.
-12. **`POST /api/v1/admin/support/tickets` (Submit Support Ticket)**:
-    - *Current Behavior:* Generates an ID and audit event, but stores the ticket payload in a transient in-memory array (`inMemoryTickets = []`).
-    - *What is Missing:* Persistent database table `SupportTicket` (`ticketNumber`, `subject`, `category`, `priority`, `description`, `status`, `submittedByUserId`).
+11. **`[RESOLVED IN BATCH 1]` `PATCH /api/v1/admin/notifications/:id/read` & `POST /api/v1/admin/notifications/mark-all-read`**:
+    - *Resolution:* Additive migration `20261126020000_batch1_utilities` created the `AdminNotificationRead` table with compound primary key `(adminUserId, notificationId)`. Read receipts are fully persisted and audited.
+12. **`[RESOLVED IN BATCH 1]` `POST /api/v1/admin/support/tickets` & `GET /api/v1/admin/support/tickets`**:
+    - *Resolution:* Additive migration `20261126020000_batch1_utilities` created the `SupportTicket` table. Tickets are permanently stored in PostgreSQL and audited via `AuthAuditLog` (`targetType: "SupportTicket"`).
 
 ---
 
 ## 3. Full BLOCKED List & Unblocking Roadmap
 
-The following 8 endpoints or capabilities are blocked by architecture boundaries, Central Auth ownership, or missing external credentials:
+The following 9 endpoints or capabilities are blocked by architecture boundaries, Central Auth ownership, or missing external credentials:
 
 1. **S3 / Cloud Storage Credentials (KYC Previews & Presigned Media Uploads)**
    - *Affected Endpoints:*
@@ -299,6 +297,15 @@ The following 8 endpoints or capabilities are blocked by architecture boundaries
    - *Affected Endpoints:* `POST /api/v1/admin/finance/payments/:id/sync`
    - *Reason:* Requires live payment gateway API credentials (Razorpay/Cashfree key/secret) and an active external API reconciliation adapter.
    - *Who Must Unblock:* **Payments Integration Team / Finance Operations**.
+9. **Admin Personal Profile Mutation (`PATCH /api/v1/admin/me`)**
+   - *Affected Endpoints:* `PATCH /api/v1/admin/me`
+   - *Reason:* `fullName` is stored on the `User` model in the Central Auth domain (`20261118045231_init_central_auth`), and `phone` is the immutable login identity. `fillcart_app_user` has strictly read-only access to Central Auth user identity columns. Any identity mutations require dedicated Central Auth profile endpoints.
+   - *Who Must Unblock:* **Central Auth Team**.
+
+### Security & Architecture Verification Notes:
+* **Settings Lockout Isolation**: Failed settings re-authentication attempts (`POST /api/v1/admin/auth/verify-settings-access`) track failed attempts using `RateLimitRecord` with the key prefix `admin_settings_verify:${params.userId}`. When 5 consecutive failures occur within the rate limit window, the service logs an audit row (`SETTINGS_ACCESS_LOCKOUT`) and raises a `ForbiddenError` (code: `ACCOUNT_LOCKED`). This lock restricts **only** the sensitive settings grant route (`x-settings-grant`). It does NOT touch `User.status`, does NOT invalidate Central Auth refresh/access tokens or session families, and never locks the admin out of standard login or other dashboard modules.
+* **Support Ticket Audit Target Type**: Enum `AuditTargetType` in `schema.prisma` contains only `STAFF`, `VENDOR`, `RIDER`, `ORDER`, `CATALOG`, `SETTING`, `FINANCE`, `DOCUMENT`. In strict adherence to rules prohibiting edits to existing migrations or enums, support tickets are audited via `AuthAuditLog` with `targetType: "SupportTicket"` and `action: "SUPPORT_TICKET_CREATED"` instead of being misclassified as `STAFF`.
+* **Operations Policy Key & Value Schemas**: `PUT /api/v1/admin/settings/ops-policies/:key` accepts only known keys from `KNOWN_OPS_POLICY_KEYS` (`surge_pricing`, `rain_mode`, `dispatch_radius`, `auto_cancel_timeout`, `payout_schedule`, `emergency_killswitch`). Each key is strictly validated against its dedicated Zod schema (`opsPolicyValueSchemas`), throwing a 400 `BadRequestError` on unrecognized keys or malformed configurations.
 
 ---
 

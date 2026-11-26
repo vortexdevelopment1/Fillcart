@@ -22,6 +22,14 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
   let supportAdminToken: string;
   let supportAdminUserId: string;
 
+  let operationsAdminToken: string;
+  let operationsAdminUserId: string;
+
+  let financeAdminToken: string;
+  let financeAdminUserId: string;
+
+  let adminRole: { id: string; name: string };
+
   let validSettingsGrant: string;
 
   beforeAll(async () => {
@@ -52,7 +60,7 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
     // Run permissions seed
     await seedAdminModulesPermissions(prisma);
 
-    const adminRole = await prisma.role.upsert({
+    const adminRoleRecord = await prisma.role.upsert({
       where: { name: "ADMIN" },
       update: {},
       create: {
@@ -61,6 +69,7 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
         isSystem: true,
       },
     });
+    adminRole = { id: adminRoleRecord.id, name: adminRoleRecord.name };
 
     // 1. Setup Super Admin
     superAdminUserId = crypto.randomUUID();
@@ -126,7 +135,71 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
     });
     supportAdminToken = supportSession.accessToken;
 
-    // 3. Settings grant token for Super Admin
+    // 3. Setup Operations Admin
+    operationsAdminUserId = crypto.randomUUID();
+    const opsEmail = `ops_b1_${Date.now()}@fillcart.internal`;
+    await prisma.user.create({
+      data: {
+        id: operationsAdminUserId,
+        emailNormalized: opsEmail.toLowerCase(),
+        displayEmail: opsEmail,
+        fullName: "Operations Admin Batch 1",
+        accountType: "ADMIN",
+        status: "ACTIVE",
+        roleId: adminRole.id,
+      },
+    });
+
+    const opsProfile = await prisma.permissionProfile.findUniqueOrThrow({
+      where: { name: "Operations" },
+    });
+    await prisma.adminProfileAssignment.create({
+      data: {
+        userId: operationsAdminUserId,
+        profileId: opsProfile.id,
+        assignedBy: superAdminUserId,
+      },
+    });
+
+    const opsSession = await sessionService.createSession(operationsAdminUserId, {
+      ipAddress: "127.0.0.1",
+      userAgent: "vitest-batch1-ops",
+    });
+    operationsAdminToken = opsSession.accessToken;
+
+    // 4. Setup Finance Admin
+    financeAdminUserId = crypto.randomUUID();
+    const financeEmail = `finance_b1_${Date.now()}@fillcart.internal`;
+    await prisma.user.create({
+      data: {
+        id: financeAdminUserId,
+        emailNormalized: financeEmail.toLowerCase(),
+        displayEmail: financeEmail,
+        fullName: "Finance Admin Batch 1",
+        accountType: "ADMIN",
+        status: "ACTIVE",
+        roleId: adminRole.id,
+      },
+    });
+
+    const financeProfile = await prisma.permissionProfile.findUniqueOrThrow({
+      where: { name: "Finance" },
+    });
+    await prisma.adminProfileAssignment.create({
+      data: {
+        userId: financeAdminUserId,
+        profileId: financeProfile.id,
+        assignedBy: superAdminUserId,
+      },
+    });
+
+    const financeSession = await sessionService.createSession(financeAdminUserId, {
+      ipAddress: "127.0.0.1",
+      userAgent: "vitest-batch1-finance",
+    });
+    financeAdminToken = financeSession.accessToken;
+
+    // 5. Settings grant token for Super Admin
     validSettingsGrant = cryptoService.signJwt({
       userId: superAdminUserId,
       scope: "settings",
@@ -140,7 +213,7 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
   // A. GET & PATCH /api/v1/admin/me
   // ---------------------------------------------------------------------------
   describe("GET & PATCH /api/v1/admin/me", () => {
-    it("GET /me returns 200 with authenticated admin profile details", async () => {
+    it("GET /me returns 200 with authenticated Super Admin profile details", async () => {
       const res = await request(app)
         .get("/api/v1/admin/me")
         .set("Authorization", `Bearer ${superAdminToken}`);
@@ -153,39 +226,64 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       expect(Array.isArray(res.body.data.permissions)).toBe(true);
     });
 
+    it("GET /me returns 200 for Operations admin without requiring staff permissions", async () => {
+      const res = await request(app)
+        .get("/api/v1/admin/me")
+        .set("Authorization", `Bearer ${operationsAdminToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.id).toBe(operationsAdminUserId);
+      expect(res.body.data.roleName).toBe("Operations");
+    });
+
+    it("GET /me returns 200 for Finance admin without requiring staff permissions", async () => {
+      const res = await request(app)
+        .get("/api/v1/admin/me")
+        .set("Authorization", `Bearer ${financeAdminToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.id).toBe(financeAdminUserId);
+      expect(res.body.data.roleName).toBe("Finance");
+    });
+
+    it("GET /me returns 200 for Support admin without requiring staff permissions", async () => {
+      const res = await request(app)
+        .get("/api/v1/admin/me")
+        .set("Authorization", `Bearer ${supportAdminToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.id).toBe(supportAdminUserId);
+      expect(res.body.data.roleName).toBe("Support");
+    });
+
     it("GET /me returns 401 when unauthenticated", async () => {
       const res = await request(app).get("/api/v1/admin/me");
       expect(res.status).toBe(401);
     });
 
-    it("PATCH /me returns 200, updates fullName/phone and writes audit log", async () => {
+    it("PATCH /me returns 409 Conflict explaining fullName is in Central Auth User table and phone is immutable", async () => {
       const res = await request(app)
         .patch("/api/v1/admin/me")
         .set("Authorization", `Bearer ${superAdminToken}`)
         .send({
-          fullName: "Updated Super Admin",
-          phone: "+919876543219",
+          fullName: "Attempted Name Change",
         });
 
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(res.body.user.fullName).toBe("Updated Super Admin");
-      expect(res.body.user.phone).toBe("+919876543219");
+      expect(res.status).toBe(409);
+      expect(res.body.error.message).toContain("Central Auth User table");
+      expect(res.body.error.message).toContain("20261118045231_init_central_auth");
 
-      // Verify audit log row
-      const audit = await prisma.adminAuditLog.findFirst({
-        where: {
-          adminUserId: superAdminUserId,
-          targetType: "STAFF",
-          targetId: superAdminUserId,
-          action: "UPDATE",
-        },
-        orderBy: { createdAt: "desc" },
+      // Verify DB was NOT mutated
+      const dbUser = await prisma.user.findUnique({
+        where: { id: superAdminUserId },
       });
-      expect(audit).not.toBeNull();
+      expect(dbUser?.fullName).toBe("Super Admin Batch 1");
     });
 
-    it("PATCH /me returns 400 on invalid payload", async () => {
+    it("PATCH /me returns 400 on invalid payload (empty fullName)", async () => {
       const res = await request(app)
         .patch("/api/v1/admin/me")
         .set("Authorization", `Bearer ${superAdminToken}`)
@@ -196,16 +294,18 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       expect(res.status).toBe(400);
     });
 
-    it("PATCH /me returns 403 when user lacks staff:manage", async () => {
-      // Support profile does not have staff:manage
+    it("PATCH /staff/:id/status returns 404 when target staff user does not exist", async () => {
+      const nonExistentId = crypto.randomUUID();
       const res = await request(app)
-        .patch("/api/v1/admin/me")
-        .set("Authorization", `Bearer ${supportAdminToken}`)
+        .patch(`/api/v1/admin/staff/${nonExistentId}/status`)
+        .set("Authorization", `Bearer ${superAdminToken}`)
         .send({
-          fullName: "Should Fail",
+          status: "SUSPENDED",
+          reason: "Test non-existent user",
         });
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe("NOT_FOUND");
     });
   });
 
@@ -221,6 +321,36 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.results)).toBe(true);
+    });
+
+    it("scopes search results by permissions: Support admin gets no staff results", async () => {
+      // 1. Create a staff user to match search query
+      const staffSearchUser = await prisma.user.create({
+        data: {
+          id: crypto.randomUUID(),
+          emailNormalized: `scoped_staff_${Date.now()}@fillcart.internal`,
+          displayEmail: `ScopedStaff_${Date.now()}@fillcart.internal`,
+          fullName: "SearchScopedStaffAdmin",
+          accountType: "ADMIN",
+          status: "ACTIVE",
+          roleId: adminRole.id,
+        },
+      });
+
+      // Super Admin has staff:view permission -> returns the staff user
+      const superRes = await request(app)
+        .get("/api/v1/admin/search?q=SearchScopedStaffAdmin")
+        .set("Authorization", `Bearer ${superAdminToken}`);
+      expect(superRes.status).toBe(200);
+      expect(superRes.body.results.some((r: any) => r.category === "Staff" && r.id === staffSearchUser.id)).toBe(true);
+
+      // Support Admin lacks staff:view permission -> returns zero staff results
+      const supportRes = await request(app)
+        .get("/api/v1/admin/search?q=SearchScopedStaffAdmin")
+        .set("Authorization", `Bearer ${supportAdminToken}`);
+      expect(supportRes.status).toBe(200);
+      const staffResults = supportRes.body.results.filter((r: any) => r.category === "Staff");
+      expect(staffResults.length).toBe(0);
     });
 
     it("returns 400 when query string 'q' is missing", async () => {
@@ -266,9 +396,9 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       expect(dbTicket).not.toBeNull();
       expect(dbTicket?.subject).toBe("Test Logistics Incident");
 
-      // Verify audit log
-      const audit = await prisma.adminAuditLog.findFirst({
-        where: { targetId: createdTicketId, action: "CREATE" },
+      // Verify audit log (AuthAuditLog with targetType: SupportTicket)
+      const audit = await prisma.authAuditLog.findFirst({
+        where: { targetId: createdTicketId, action: "SUPPORT_TICKET_CREATED", targetType: "SupportTicket" },
       });
       expect(audit).not.toBeNull();
     });
@@ -401,7 +531,7 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
     });
 
     it("PUT /settings/ops-policies/:key returns 200, upserts OpsPolicy in DB and writes audit row", async () => {
-      const policyKey = "surge_multiplier_batch1";
+      const policyKey = "surge_pricing";
       const res = await request(app)
         .put(`/api/v1/admin/settings/ops-policies/${policyKey}`)
         .set("Authorization", `Bearer ${superAdminToken}`)
@@ -429,16 +559,30 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
       expect(audit).not.toBeNull();
     });
 
-    it("PUT /settings/ops-policies/:key returns 400 on invalid config", async () => {
+    it("PUT /settings/ops-policies/:key returns 400 when policy key is unknown", async () => {
       const res = await request(app)
-        .put("/api/v1/admin/settings/ops-policies/invalid_key")
+        .put("/api/v1/admin/settings/ops-policies/unregistered_custom_key")
         .set("Authorization", `Bearer ${superAdminToken}`)
         .set("x-settings-grant", validSettingsGrant)
         .send({
-          // missing required config object
+          config: { some: "value" },
         });
 
       expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain("Unknown policy key");
+    });
+
+    it("PUT /settings/ops-policies/:key returns 400 on invalid config failing schema validation", async () => {
+      const res = await request(app)
+        .put("/api/v1/admin/settings/ops-policies/surge_pricing")
+        .set("Authorization", `Bearer ${superAdminToken}`)
+        .set("x-settings-grant", validSettingsGrant)
+        .send({
+          config: { baseMultiplier: -5 }, // invalid: baseMultiplier must be >= 1
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain("Validation failed for policy 'surge_pricing'");
     });
 
     it("PUT /settings/ops-policies/:key returns 403 when user lacks admin:manage", async () => {
@@ -453,11 +597,11 @@ describe("Live Batch 1 Routes End-to-End Tests (PostgreSQL DB)", () => {
 
       // Support profile lacks admin:manage
       const res = await request(app)
-        .put("/api/v1/admin/settings/ops-policies/test_key")
+        .put("/api/v1/admin/settings/ops-policies/surge_pricing")
         .set("Authorization", `Bearer ${supportAdminToken}`)
         .set("x-settings-grant", supportSettingsGrant)
         .send({
-          config: { rate: 1 },
+          config: { baseMultiplier: 1.5, maxMultiplier: 2.0 },
         });
 
       expect(res.status).toBe(403);

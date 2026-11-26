@@ -68,27 +68,24 @@ export function createAdminRouter(deps: AdminRouterDependencies): Router {
   // 1. Apply ONE adminAuth middleware across all admin routes
   router.use(deps.adminAuthMiddleware);
 
-  // Authenticated Admin Profile (/me)
+  // Authenticated Admin Profile (/me) - Accessible to ANY authenticated admin for own record
   // GET /api/v1/admin/me
   router.get(
     "/me",
-    requirePermission("staff", "view"),
     deps.staffController.getMe
   );
 
   // PATCH /api/v1/admin/me
   router.patch(
     "/me",
-    requirePermission("staff", "manage"),
     validateRequest({ body: updateAdminProfileSchema }),
     deps.staffController.updateMe
   );
 
-  // Global Unified Search (/search)
+  // Global Unified Search (/search) - Scoped by caller's entity view permissions
   // GET /api/v1/admin/search
   router.get(
     "/search",
-    requirePermission("dashboard", "view"),
     validateRequest({ query: globalSearchQuerySchema }),
     deps.dashboardController.globalSearch
   );

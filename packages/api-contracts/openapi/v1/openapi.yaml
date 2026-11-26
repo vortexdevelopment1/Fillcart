@@ -262,7 +262,7 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
     patch:
       summary: Update Authenticated Admin Profile
-      description: Updates editable profile attributes (fullName, phone) of the current admin.
+      description: Profile update endpoint. Note that phone is immutable and fullName is stored in Central Auth User table.
       operationId: updateAdminProfile
       security:
         - AdminBearerAuth: []
@@ -274,13 +274,14 @@ paths:
               type: object
               properties:
                 fullName: { type: string }
-                phone: { type: string }
       responses:
         "200":
           description: Admin profile updated
         "400":
           $ref: "#/components/responses/ErrorResponse"
         "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
           $ref: "#/components/responses/ErrorResponse"
 
   /api/v1/admin/search:
@@ -1031,6 +1032,13 @@ paths:
           required: true
           schema:
             type: string
+            enum:
+              - surge_pricing
+              - rain_mode
+              - dispatch_radius
+              - auto_cancel_timeout
+              - payout_schedule
+              - emergency_killswitch
       requestBody:
         required: true
         content:

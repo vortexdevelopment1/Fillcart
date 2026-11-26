@@ -76,7 +76,17 @@ export class DashboardService {
     }
   }
 
-  public async globalSearch(query: string, limit: number = 5): Promise<Array<{
+  public async globalSearch(
+    query: string,
+    limit: number = 5,
+    allowedEntities?: {
+      orders?: boolean;
+      vendors?: boolean;
+      riders?: boolean;
+      products?: boolean;
+      staff?: boolean;
+    }
+  ): Promise<Array<{
     id: string;
     title: string;
     subtitle: string;
@@ -86,20 +96,27 @@ export class DashboardService {
     const q = query.trim();
     if (!q) return [];
 
+    const canOrders = allowedEntities ? Boolean(allowedEntities.orders) : true;
+    const canVendors = allowedEntities ? Boolean(allowedEntities.vendors) : true;
+    const canRiders = allowedEntities ? Boolean(allowedEntities.riders) : true;
+    const canProducts = allowedEntities ? Boolean(allowedEntities.products) : true;
+    const canStaff = allowedEntities ? Boolean(allowedEntities.staff) : true;
+
     try {
       const isOrderQuery = q.toUpperCase().startsWith("ORD-");
 
       const [orders, vendors, riders, products, staff] = await Promise.all([
-        this.prisma.order.findMany({
-          where: {
-            orderNumber: { contains: q, mode: "insensitive" },
-          },
-          take: limit,
-          select: { id: true, orderNumber: true, status: true, totalAmountPaisa: true },
-        }),
-        isOrderQuery
-          ? []
-          : this.prisma.vendor.findMany({
+        canOrders
+          ? this.prisma.order.findMany({
+              where: {
+                orderNumber: { contains: q, mode: "insensitive" },
+              },
+              take: limit,
+              select: { id: true, orderNumber: true, status: true, totalAmountPaisa: true },
+            })
+          : Promise.resolve([]),
+        canVendors && !isOrderQuery
+          ? this.prisma.vendor.findMany({
               where: {
                 OR: [
                   { businessName: { contains: q, mode: "insensitive" } },
@@ -108,10 +125,10 @@ export class DashboardService {
               },
               take: limit,
               select: { id: true, businessName: true, status: true, ownerName: true },
-            }),
-        isOrderQuery
-          ? []
-          : this.prisma.rider.findMany({
+            })
+          : Promise.resolve([]),
+        canRiders && !isOrderQuery
+          ? this.prisma.rider.findMany({
               where: {
                 OR: [
                   { fullName: { contains: q, mode: "insensitive" } },
@@ -120,19 +137,19 @@ export class DashboardService {
               },
               take: limit,
               select: { id: true, fullName: true, emergencyContactPhone: true, status: true },
-            }),
-        isOrderQuery
-          ? []
-          : this.prisma.product.findMany({
+            })
+          : Promise.resolve([]),
+        canProducts && !isOrderQuery
+          ? this.prisma.product.findMany({
               where: {
                 name: { contains: q, mode: "insensitive" },
               },
               take: limit,
               select: { id: true, name: true, status: true },
-            }),
-        isOrderQuery
-          ? []
-          : this.prisma.user.findMany({
+            })
+          : Promise.resolve([]),
+        canStaff && !isOrderQuery
+          ? this.prisma.user.findMany({
               where: {
                 accountType: "ADMIN",
                 OR: [
@@ -142,7 +159,8 @@ export class DashboardService {
               },
               take: limit,
               select: { id: true, fullName: true, emailNormalized: true, displayEmail: true },
-            }),
+            })
+          : Promise.resolve([]),
       ]);
 
       const results: Array<{

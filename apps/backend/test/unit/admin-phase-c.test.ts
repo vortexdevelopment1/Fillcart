@@ -81,10 +81,16 @@ describe("Phase C: Complete Permission Coverage & RBAC Isolation", () => {
   const adminRouter = createAdminRouter(mockDeps);
   const discoveredRoutes = walkRouter(adminRouter);
 
-  it("walks the Express admin route table and verifies 100% of routes have requirePermission middleware", () => {
+  it("walks the Express admin route table and verifies 100% of routes have requirePermission middleware (except authenticated self-profile /me and dynamically-scoped /search)", () => {
     expect(discoveredRoutes.length).toBeGreaterThanOrEqual(40);
 
-    const unprotectedRoutes = discoveredRoutes.filter((r) => !r.hasPermissionMiddleware);
+    // /me (GET & PATCH) are authenticated self-records with no staff:view/manage requirement.
+    // /search is dynamically scoped across caller permissions (vendors:view, riders:view, orders:view, products:view, staff:view).
+    const exemptPaths = ["/me", "/search"];
+    const unprotectedRoutes = discoveredRoutes
+      .filter((r) => !exemptPaths.includes(r.path))
+      .filter((r) => !r.hasPermissionMiddleware);
+
     if (unprotectedRoutes.length > 0) {
       console.error("Unprotected admin routes found:", unprotectedRoutes);
     }
@@ -92,7 +98,8 @@ describe("Phase C: Complete Permission Coverage & RBAC Isolation", () => {
   });
 
   it("ensures every permission key follows canonical resource:action or action:resource format", () => {
-    for (const r of discoveredRoutes) {
+    const exemptPaths = ["/me", "/search"];
+    for (const r of discoveredRoutes.filter((r) => !exemptPaths.includes(r.path))) {
       expect(r.permissionKey).toBeDefined();
       expect(r.permissionKey).toContain(":");
       const [part1, part2] = r.permissionKey!.split(":");

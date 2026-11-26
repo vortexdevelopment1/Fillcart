@@ -5,7 +5,7 @@ import { DashboardService } from "../../src/modules/admin/dashboard/services/das
 import { SupportService } from "../../src/modules/admin/support/services/support.service.js";
 import { NotificationsService } from "../../src/modules/admin/notifications/services/notifications.service.js";
 import { SettingsService } from "../../src/modules/admin/settings/services/settings.service.js";
-import { NotFoundError } from "../../src/errors/app-error.js";
+import { NotFoundError, ConflictError, BadRequestError } from "../../src/errors/app-error.js";
 
 describe("Admin Batch 1 Utilities Unit Tests", () => {
   let mockPrisma: any;
@@ -61,6 +61,9 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
       adminAuditLog: {
         create: vi.fn().mockResolvedValue({ id: "audit-1" }),
       },
+      authAuditLog: {
+        create: vi.fn().mockResolvedValue({ id: "auth-audit-1" }),
+      },
     };
 
     mockCryptoService = {};
@@ -113,39 +116,36 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
       await expect(staffService.getMe("unknown-id")).rejects.toThrow(NotFoundError);
     });
 
-    it("updateMe updates profile fullName and phone, and records AdminAuditLog", async () => {
+    it("updateMe throws ConflictError explaining fullName is in Central Auth and phone is immutable", async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         id: adminId,
-        fullName: "Old Name",
-        phone: "+919876500000",
-        displayEmail: "admin@fillcart.internal",
-      });
-
-      mockPrisma.user.update.mockResolvedValue({
-        id: adminId,
-        fullName: "New Name",
-        phone: "+919876599999",
+        fullName: "Existing Name",
         displayEmail: "admin@fillcart.internal",
       });
 
       const staffService = new StaffService(mockPrisma, mockCryptoService);
-      const res = await staffService.updateMe(
-        adminId,
-        { fullName: "New Name", phone: "+919876599999" },
-        "127.0.0.1",
-        "TestAgent"
-      );
+      await expect(
+        staffService.updateMe(
+          adminId,
+          { fullName: "New Name" },
+          "127.0.0.1",
+          "TestAgent"
+        )
+      ).rejects.toThrow(ConflictError);
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
 
-      expect(res.id).toBe(adminId);
-      expect(res.fullName).toBe("New Name");
-      expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          adminUserId: adminId,
-          action: "UPDATE",
-          targetType: "STAFF",
-          targetId: adminId,
-        }),
-      });
+    it("updateMe throws NotFoundError if admin user does not exist", async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(null);
+      const staffService = new StaffService(mockPrisma, mockCryptoService);
+      await expect(
+        staffService.updateMe(
+          "non-existent-admin",
+          { fullName: "New Name" },
+          "127.0.0.1",
+          "TestAgent"
+        )
+      ).rejects.toThrow(NotFoundError);
     });
   });
 
@@ -186,6 +186,33 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
       const results = await dashboardService.globalSearch("   ", 5);
       expect(results).toEqual([]);
     });
+
+    it("restricts search queries to allowedEntities based on caller permissions", async () => {
+      mockPrisma.product.findMany.mockResolvedValue([
+        { id: "prd-1", name: "Organic Apples", status: "ACTIVE" },
+      ]);
+      mockPrisma.user.findMany.mockResolvedValue([
+        { id: "usr-1", fullName: "Admin Staff", emailNormalized: "staff@fillcart.internal", displayEmail: null },
+      ]);
+
+      const dashboardService = new DashboardService(mockPrisma);
+      // Caller has only products:view permission
+      const results = await dashboardService.globalSearch("org", 5, {
+        products: true,
+        orders: false,
+        vendors: false,
+        riders: false,
+        staff: false,
+      });
+
+      expect(results.length).toBe(1);
+      expect(results[0]?.category).toBe("Product");
+      // Staff, Orders, Vendors, Riders should NOT have been queried
+      expect(mockPrisma.user.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.order.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.vendor.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.rider.findMany).not.toHaveBeenCalled();
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -223,11 +250,11 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
       expect(res.id).toBe("tkt-123");
       expect(res.status).toBe("OPEN");
       expect(mockPrisma.supportTicket.create).toHaveBeenCalled();
-      expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith({
+      expect(mockPrisma.authAuditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          adminUserId: adminId,
-          action: "CREATE",
-          targetType: "STAFF",
+          actorId: adminId,
+          action: "SUPPORT_TICKET_CREATED",
+          targetType: "SupportTicket",
           targetId: "tkt-123",
         }),
       });
@@ -329,9 +356,9 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
       mockPrisma.opsPolicy.findUnique.mockResolvedValue(null);
       mockPrisma.opsPolicy.upsert.mockResolvedValue({
         id: "pol-new",
-        policyKey: "rain_surge",
-        policyName: "Rain Surge",
-        config: { multiplier: 2.0 },
+        policyKey: "surge_pricing",
+        policyName: "Surge Pricing",
+        config: { baseMultiplier: 1.25, maxMultiplier: 2.5 },
         effectiveFrom: new Date(),
         effectiveTo: null,
         updatedByUser: {
@@ -345,14 +372,14 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
 
       const settingsService = new SettingsService(mockPrisma);
       const res = await settingsService.updateOpsPolicy(
-        "rain_surge",
-        { policyName: "Rain Surge", config: { multiplier: 2.0 } },
+        "surge_pricing",
+        { policyName: "Surge Pricing", config: { baseMultiplier: 1.25, maxMultiplier: 2.5 } },
         adminId,
         "127.0.0.1",
         "TestAgent"
       );
 
-      expect(res.policyKey).toBe("rain_surge");
+      expect(res.policyKey).toBe("surge_pricing");
       expect(mockPrisma.opsPolicy.upsert).toHaveBeenCalled();
       expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -362,6 +389,32 @@ describe("Admin Batch 1 Utilities Unit Tests", () => {
           targetId: "pol-new",
         }),
       });
+    });
+
+    it("updateOpsPolicy throws BadRequestError on unknown policy key", async () => {
+      const settingsService = new SettingsService(mockPrisma);
+      await expect(
+        settingsService.updateOpsPolicy(
+          "unregistered_unknown_key",
+          { config: { value: 1 } },
+          adminId,
+          "127.0.0.1",
+          "TestAgent"
+        )
+      ).rejects.toThrow(BadRequestError);
+    });
+
+    it("updateOpsPolicy throws BadRequestError when config fails key-specific schema validation", async () => {
+      const settingsService = new SettingsService(mockPrisma);
+      await expect(
+        settingsService.updateOpsPolicy(
+          "surge_pricing",
+          { config: { multiplier: -1 } }, // invalid: multiplier must be >= 1
+          adminId,
+          "127.0.0.1",
+          "TestAgent"
+        )
+      ).rejects.toThrow(BadRequestError);
     });
   });
 });

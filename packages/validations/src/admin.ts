@@ -27,13 +27,63 @@ export const updateStaffStatusSchema = z.object({
 
 export const updateAdminProfileSchema = z.object({
   fullName: z.string().min(1, "Full name cannot be empty").max(100).optional(),
-  phone: z.string().regex(/^\+?[1-9]\d{7,14}$/, "Invalid phone format").optional(),
 });
 
 export const globalSearchQuerySchema = z.object({
   q: z.string().min(1, "Search query is required").max(100),
   limit: z.coerce.number().int().positive().max(50).default(5),
 });
+
+export const KNOWN_OPS_POLICY_KEYS = [
+  "surge_pricing",
+  "rain_mode",
+  "dispatch_radius",
+  "auto_cancel_timeout",
+  "payout_schedule",
+  "emergency_killswitch",
+] as const;
+
+export type KnownOpsPolicyKey = (typeof KNOWN_OPS_POLICY_KEYS)[number];
+
+export const opsPolicyValueSchemas = {
+  surge_pricing: z.object({
+    baseMultiplier: z.number().min(1).max(5),
+    maxMultiplier: z.number().min(1).max(10),
+    triggerThresholdOrders: z.number().int().positive().optional(),
+  }),
+  rain_mode: z.object({
+    enabled: z.boolean(),
+    surgeFeePaisa: z.number().int().nonnegative().optional(),
+    extraDeliveryMins: z.number().int().nonnegative().optional(),
+  }),
+  dispatch_radius: z.object({
+    defaultRadiusKm: z.number().positive().max(50),
+    maxRadiusKm: z.number().positive().max(100),
+    extendedRadiusEnabled: z.boolean().optional(),
+  }),
+  auto_cancel_timeout: z.object({
+    timeoutMinutes: z.number().int().min(1).max(120),
+    notifyCustomerBeforeMins: z.number().int().nonnegative().optional(),
+  }),
+  payout_schedule: z.object({
+    frequency: z.enum(["DAILY", "WEEKLY", "BIWEEKLY"]),
+    cutoffHour: z.number().int().min(0).max(23),
+  }),
+  emergency_killswitch: z.object({
+    suspendAllOrdering: z.boolean(),
+    reason: z.string().max(255).optional(),
+  }),
+} as const;
+
+export function validateOpsPolicyConfig(key: string, config: unknown): Record<string, unknown> {
+  const schema = (opsPolicyValueSchemas as Record<string, z.ZodTypeAny>)[key];
+  if (!schema) {
+    throw new Error(
+      `Unknown policy key '${key}'. Allowed policy keys are: ${KNOWN_OPS_POLICY_KEYS.join(", ")}`
+    );
+  }
+  return schema.parse(config) as Record<string, unknown>;
+}
 
 export const updateOpsPolicySchema = z.object({
   config: z.record(z.string(), z.unknown()),
