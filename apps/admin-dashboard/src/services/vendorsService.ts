@@ -167,7 +167,7 @@ export const vendorsService = {
   getVendorDocuments: async (id: string): Promise<any[]> => {
     try {
       const res = await adminClient.get(`/vendors/${id}/documents`);
-      return res.data?.data?.documents || [];
+      return res.data?.documents || res.data?.data?.documents || [];
     } catch (err) {
       throw parseApiError(err);
     }
@@ -181,8 +181,8 @@ export const vendorsService = {
     try {
       const res = await adminClient.get(`/vendors/${id}/products`, { params });
       return {
-        listings: res.data?.data?.listings || [],
-        meta: res.data?.data?.meta || { total: 0, page: 1, limit: 20 },
+        listings: res.data?.listings || res.data?.items || res.data?.data?.listings || res.data?.data?.items || [],
+        meta: res.data?.meta || res.data?.pagination || res.data?.data?.meta || { total: 0, page: 1, limit: 20 },
       };
     } catch (err) {
       throw parseApiError(err);
@@ -199,7 +199,7 @@ export const vendorsService = {
       const res = await adminClient.patch(`/vendors/${id}/products/${variantId}/status`, {
         isActive,
       });
-      return res.data?.data?.listing;
+      return res.data?.data?.listing || res.data?.listing || res.data;
     } catch (err) {
       throw parseApiError(err);
     }

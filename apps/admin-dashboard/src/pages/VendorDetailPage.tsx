@@ -355,33 +355,60 @@ export const VendorDetailPage: React.FC = () => {
           </button>
 
           {vendor.status === 'Active' && (
-            <button
-              type="button"
-              onClick={() => setConfirmAction('suspend')}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-primary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
-            >
-              Suspend Store
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirmAction('set_inactive')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-primary/25 bg-white text-ink text-xs font-sans font-medium hover:bg-neutral transition-colors focus:ring-2 focus:ring-secondary shadow-xs"
+              >
+                Mark Inactive
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmAction('suspend')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-rose-600 text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-rose-500 shadow-xs"
+              >
+                Suspend Store
+              </button>
+            </>
           )}
 
           {vendor.status === 'Suspended' && (
-            <button
-              type="button"
-              onClick={() => setConfirmAction('reactivate')}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-secondary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
-            >
-              Reactivate Store
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirmAction('reactivate')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-secondary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
+              >
+                Reactivate Store
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmAction('set_inactive')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-primary/25 bg-white text-ink text-xs font-sans font-medium hover:bg-neutral transition-colors focus:ring-2 focus:ring-secondary shadow-xs"
+              >
+                Mark Inactive
+              </button>
+            </>
           )}
 
           {vendor.status === 'Inactive' && (
-            <button
-              type="button"
-              onClick={() => setConfirmAction('set_active')}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-secondary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
-            >
-              Activate Store
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirmAction('set_active')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-secondary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-secondary shadow-xs"
+              >
+                Activate Store
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmAction('suspend')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-rose-600 text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity focus:ring-2 focus:ring-rose-500 shadow-xs"
+              >
+                Suspend Store
+              </button>
+            </>
           )}
         </div>
       </div>
