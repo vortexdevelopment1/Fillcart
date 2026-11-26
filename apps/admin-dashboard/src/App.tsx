@@ -13,6 +13,7 @@ import { FinancePage } from './pages/FinancePage';
 import { ReportsPage } from './pages/ReportsPage';
 import { StaffPage } from './pages/StaffPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SettingsGuard } from './components/settings/SettingsGuard';
 import { LoginPage } from './pages/LoginPage';
@@ -201,6 +202,12 @@ export const App: React.FC = () => {
                       <SettingsPage />
                     </SettingsGuard>
                   }
+                />
+
+                {/* 11. Notifications Hub */}
+                <Route
+                  path="/notifications"
+                  element={<NotificationsPage />}
                 />
 
                 {/* Fallback to Home */}

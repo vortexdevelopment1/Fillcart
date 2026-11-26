@@ -291,9 +291,10 @@ describe("Admin Catalogue, Settings & Audit Logs Unit Tests", () => {
       );
 
       expect(res.id).toBe("prod-1");
-      expect(typeof res.variants[0]?.mrpPaisa).toBe("string");
-      expect(res.variants[0]?.mrpPaisa).toBe("3000");
-      expect(res.variants[0]?.salePricePaisa).toBe("2800");
+      const variants = (res as any).variants;
+      expect(typeof variants[0]?.mrpPaisa).toBe("string");
+      expect(variants[0]?.mrpPaisa).toBe("3000");
+      expect(variants[0]?.salePricePaisa).toBe("2800");
       expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           action: "CREATE",

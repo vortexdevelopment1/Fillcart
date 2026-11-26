@@ -70,9 +70,10 @@ describe("Phase 3 Full Central Auth Route Integration Tests", () => {
   });
 
   it("initiates OTP challenge on valid phone format", async () => {
+    const randomPhone = `+9198${Math.floor(10000000 + Math.random() * 89999999)}`;
     const res = await request(app)
       .post("/api/v1/auth/otp/send")
-      .send({ phone: "+919876543210", accountType: "CUSTOMER", purpose: "LOGIN" });
+      .send({ phone: randomPhone, accountType: "CUSTOMER", purpose: "LOGIN" });
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty("challengeId");

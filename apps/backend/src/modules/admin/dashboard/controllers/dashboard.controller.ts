@@ -18,4 +18,19 @@ export class DashboardController {
       next(err);
     }
   };
+
+  public globalSearch = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const q = (req.query.q as string) || "";
+      const limit = req.query.limit ? Number(req.query.limit) : 5;
+      const results = await this.dashboardService.globalSearch(q, limit);
+      res.status(200).json({ success: true, count: results.length, results });
+    } catch (err) {
+      next(err);
+    }
+  };
 }

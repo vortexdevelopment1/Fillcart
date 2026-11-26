@@ -1,6 +1,15 @@
 import crypto from "node:crypto";
-import type { PrismaClient } from "../../../../database/generated/client/client.js";
-import type { CreateSupportTicketRequest } from "@fillcart/validations";
+import type {
+  PrismaClient,
+  SupportTicketCategory,
+  SupportTicketPriority,
+  SupportTicketStatus,
+} from "../../../../database/generated/client/client.js";
+import { recordAdminAudit } from "../../utils/audit-logger.js";
+import type {
+  CreateSupportTicketRequest,
+  GetSupportTicketsQuery,
+} from "@fillcart/validations";
 
 export interface SupportContact {
   id: string;
@@ -33,8 +42,6 @@ export interface SupportTicketItem {
 }
 
 export class SupportService {
-  private inMemoryTickets: SupportTicketItem[] = [];
-
   constructor(private prisma: PrismaClient) {}
 
   public async getSupportInfo(): Promise<{
@@ -120,57 +127,115 @@ export class SupportService {
       },
     ];
 
+    const recent = await this.prisma.supportTicket.findMany({
+      take: 5,
+      orderBy: { createdAt: "desc" },
+    });
+
+    const recentTickets: SupportTicketItem[] = recent.map((t) => ({
+      id: t.id,
+      ticketNumber: t.ticketNumber,
+      subject: t.subject,
+      category: t.category,
+      priority: t.priority,
+      description: t.description,
+      status: t.status as "OPEN" | "IN_PROGRESS" | "RESOLVED",
+      createdByName: "Admin",
+      createdAt: t.createdAt.toISOString(),
+    }));
+
     return {
       contacts,
       runbooks,
-      recentTickets: this.inMemoryTickets,
+      recentTickets,
+    };
+  }
+
+  public async getTickets(query: GetSupportTicketsQuery): Promise<{
+    items: unknown[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    const page = query.page || 1;
+    const limit = query.limit || 20;
+    const skip = (page - 1) * limit;
+
+    const where: Record<string, unknown> = {};
+    if (query.status && query.status !== "ALL") {
+      where.status = query.status as SupportTicketStatus;
+    }
+    if (query.category) {
+      where.category = query.category as SupportTicketCategory;
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.supportTicket.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: "desc" },
+      }),
+      this.prisma.supportTicket.count({ where }),
+    ]);
+
+    return {
+      items,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
     };
   }
 
   public async createTicket(
     adminUserId: string,
     adminName: string,
-    data: CreateSupportTicketRequest
+    data: CreateSupportTicketRequest,
+    ipAddress?: string,
+    userAgent?: string
   ): Promise<SupportTicketItem> {
     const ticketNumber = `TKT-${Math.floor(100000 + Math.random() * 900000)}`;
-    const ticket: SupportTicketItem = {
-      id: crypto.randomUUID(),
-      ticketNumber,
-      subject: data.subject,
-      category: data.category,
-      priority: data.priority,
-      description: data.description,
-      status: "OPEN",
-      createdByName: adminName,
-      createdAt: new Date().toISOString(),
-    };
 
-    this.inMemoryTickets.unshift(ticket);
-
-    // Write to audit log
-    try {
-      await this.prisma.authAuditLog.create({
+    return await this.prisma.$transaction(async (tx) => {
+      const ticket = await tx.supportTicket.create({
         data: {
-          id: crypto.randomUUID(),
-          actorType: "USER",
-          actorId: adminUserId,
-          actorUserId: adminUserId,
-          targetType: "SupportTicket",
-          targetId: ticket.id,
-          targetUserId: adminUserId,
-          action: "SUPPORT_TICKET_CREATED",
-          metadata: {
-            ticketNumber,
-            subject: data.subject,
-            category: data.category,
-            priority: data.priority,
-          },
+          ticketNumber,
+          adminUserId,
+          subject: data.subject,
+          category: data.category as SupportTicketCategory,
+          priority: data.priority as SupportTicketPriority,
+          description: data.description,
+          status: "OPEN",
         },
       });
-    } catch {
-      // Audit failure should not block ticket creation
-    }
 
-    return ticket;
+      await recordAdminAudit(tx, {
+        adminUserId,
+        action: "CREATE",
+        targetType: "STAFF",
+        targetId: ticket.id,
+        changesSummary: {
+          ticketNumber,
+          subject: data.subject,
+          category: data.category,
+          priority: data.priority,
+        },
+        ipAddress,
+        userAgent,
+      });
+
+      return {
+        id: ticket.id,
+        ticketNumber: ticket.ticketNumber,
+        subject: ticket.subject,
+        category: ticket.category,
+        priority: ticket.priority,
+        description: ticket.description,
+        status: ticket.status as "OPEN" | "IN_PROGRESS" | "RESOLVED",
+        createdByName: adminName,
+        createdAt: ticket.createdAt.toISOString(),
+      };
+    });
   }
 }

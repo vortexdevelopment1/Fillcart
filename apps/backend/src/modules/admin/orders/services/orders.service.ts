@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../../../database/generated/client/client.js";
+import type { PrismaClient, OrderStatus } from "../../../../database/generated/client/client.js";
 import { NotFoundError, ConflictError, handlePrismaTableErrors } from "../../../../errors/app-error.js";
 import type {
   GetOrdersQuery,

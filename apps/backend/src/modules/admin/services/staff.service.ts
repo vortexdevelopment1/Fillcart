@@ -8,10 +8,12 @@ import {
   ForbiddenError,
 } from "../../../errors/app-error.js";
 import { ERROR_CODES } from "../../../constants/error-codes.js";
+import { recordAdminAudit } from "../utils/audit-logger.js";
 import type {
   GetStaffQuery,
   InviteStaffRequest,
   UpdateStaffStatusRequest,
+  UpdateAdminProfileRequest,
 } from "@fillcart/validations";
 
 export class StaffService {
@@ -342,5 +344,108 @@ export class StaffService {
       status: updated.status,
       suspensionReason: updated.suspensionReason,
     };
+  }
+
+  /**
+   * Get authenticated admin user profile details.
+   */
+  public async getMe(adminUserId: string): Promise<Record<string, unknown>> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: adminUserId },
+      include: {
+        adminProfileAssignments: {
+          where: { revokedAt: null },
+          include: {
+            profile: {
+              include: {
+                permissions: {
+                  include: { permission: true },
+                },
+              },
+            },
+          },
+        },
+        staffDirectPermissions: {
+          include: { permission: true },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundError("Admin user not found");
+    }
+
+    const activeAssignment = user.adminProfileAssignments[0];
+    const profilePermissions =
+      activeAssignment?.profile.permissions.map(
+        (pp) => `${pp.permission.action}:${pp.permission.resource}`
+      ) || [];
+
+    const directPermissions = user.staffDirectPermissions.map(
+      (dp) => `${dp.permission.action}:${dp.permission.resource}`
+    );
+
+    const allPermissions = Array.from(new Set([...profilePermissions, ...directPermissions]));
+
+    return {
+      id: user.id,
+      fullName: user.fullName,
+      email: user.displayEmail || user.emailNormalized,
+      phone: user.phone,
+      roleName: activeAssignment?.profile.name || "Admin",
+      profileId: activeAssignment?.profileId || null,
+      permissions: allPermissions,
+      directPermissions,
+      status: user.status,
+    };
+  }
+
+  /**
+   * Update profile fields (fullName, phone) of the authenticated admin.
+   */
+  public async updateMe(
+    adminUserId: string,
+    data: UpdateAdminProfileRequest,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<Record<string, unknown>> {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: adminUserId },
+    });
+
+    if (!existing) {
+      throw new NotFoundError("Admin user not found");
+    }
+
+    return await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id: adminUserId },
+        data: {
+          ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
+          ...(data.phone !== undefined ? { phone: data.phone } : {}),
+        },
+      });
+
+      await recordAdminAudit(tx, {
+        adminUserId,
+        action: "UPDATE",
+        targetType: "STAFF",
+        targetId: adminUserId,
+        changesSummary: {
+          fieldsUpdated: Object.keys(data),
+          before: { fullName: existing.fullName, phone: existing.phone },
+          after: { fullName: updated.fullName, phone: updated.phone },
+        },
+        ipAddress,
+        userAgent,
+      });
+
+      return {
+        id: updated.id,
+        fullName: updated.fullName,
+        email: updated.displayEmail || updated.emailNormalized,
+        phone: updated.phone,
+      };
+    });
   }
 }

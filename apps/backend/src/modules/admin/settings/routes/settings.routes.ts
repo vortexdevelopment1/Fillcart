@@ -3,7 +3,7 @@ import type { RequestHandler } from "express";
 import { validateRequest } from "../../../../middleware/validate-request.js";
 import { requirePermission } from "../../middleware/admin-auth.middleware.js";
 import type { SettingsController } from "../controllers/settings.controller.js";
-import { updateSettingsGroupSchema } from "@fillcart/validations";
+import { updateSettingsGroupSchema, updateOpsPolicySchema } from "@fillcart/validations";
 
 export interface SettingsRouterDependencies {
   settingsController: SettingsController;
@@ -15,6 +15,20 @@ export function createSettingsRouter(deps: SettingsRouterDependencies): Router {
 
   // All settings endpoints require both admin auth + settings re-auth grant token
   router.use(deps.requireSettingsAccessMiddleware);
+
+  // Operations policies routes (specific routes before parameterized :group)
+  router.get(
+    "/ops-policies",
+    requirePermission("admin", "view"),
+    deps.settingsController.getOpsPolicies
+  );
+
+  router.put(
+    "/ops-policies/:key",
+    requirePermission("admin", "manage"),
+    validateRequest({ body: updateOpsPolicySchema }),
+    deps.settingsController.updateOpsPolicy
+  );
 
   router.get(
     "/:group",

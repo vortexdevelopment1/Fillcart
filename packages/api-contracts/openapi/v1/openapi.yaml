@@ -248,6 +248,66 @@ paths:
         "429":
           $ref: "#/components/responses/ErrorResponse"
 
+  /api/v1/admin/me:
+    get:
+      summary: Get Authenticated Admin Profile
+      description: Returns the active session admin profile, role, profile name, and permissions.
+      operationId: getAdminProfile
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: Admin profile retrieved
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      summary: Update Authenticated Admin Profile
+      description: Updates editable profile attributes (fullName, phone) of the current admin.
+      operationId: updateAdminProfile
+      security:
+        - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName: { type: string }
+                phone: { type: string }
+      responses:
+        "200":
+          description: Admin profile updated
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/search:
+    get:
+      summary: Global Unified Admin Search
+      description: Searches across Vendors, Riders, Orders, Products, and Staff in parallel.
+      operationId: globalAdminSearch
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 5 }
+      responses:
+        "200":
+          description: Unified search results grouped by entity
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
   /api/v1/admin/roles:
     get:
       summary: List Admin Roles and Permission Matrix
@@ -941,6 +1001,61 @@ paths:
         "200":
           description: Stock adjusted
 
+  /api/v1/admin/settings/ops-policies:
+    get:
+      summary: List Operations Policies
+      description: Returns dynamic platform operations policies. Requires x-settings-grant header.
+      operationId: getOpsPolicies
+      security:
+        - AdminBearerAuth: []
+        - SettingsGrantHeader: []
+      responses:
+        "200":
+          description: List of operations policies
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/settings/ops-policies/{key}:
+    put:
+      summary: Upsert Operations Policy
+      description: Upserts dynamic platform operations policy by key. Requires x-settings-grant header.
+      operationId: updateOpsPolicy
+      security:
+        - AdminBearerAuth: []
+        - SettingsGrantHeader: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [config]
+              properties:
+                policyName:
+                  type: string
+                config:
+                  type: object
+                effectiveTo:
+                  type: string
+                  format: date-time
+      responses:
+        "200":
+          description: Operations policy updated
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
   /api/v1/admin/settings/{group}:
     get:
       summary: Get Settings Group
@@ -1589,6 +1704,38 @@ paths:
           description: Support desk contact and status
 
   /api/v1/admin/support/tickets:
+    get:
+      summary: List Support Tickets
+      description: Returns paginated list of support tickets with status and category filtering.
+      operationId: getSupportTickets
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated support tickets
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
     post:
       summary: Create Support Ticket
       operationId: createSupportTicket

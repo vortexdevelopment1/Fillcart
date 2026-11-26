@@ -25,6 +25,29 @@ export const updateStaffStatusSchema = z.object({
   reason: z.string().max(255).optional(),
 });
 
+export const updateAdminProfileSchema = z.object({
+  fullName: z.string().min(1, "Full name cannot be empty").max(100).optional(),
+  phone: z.string().regex(/^\+?[1-9]\d{7,14}$/, "Invalid phone format").optional(),
+});
+
+export const globalSearchQuerySchema = z.object({
+  q: z.string().min(1, "Search query is required").max(100),
+  limit: z.coerce.number().int().positive().max(50).default(5),
+});
+
+export const updateOpsPolicySchema = z.object({
+  config: z.record(z.string(), z.unknown()),
+  policyName: z.string().min(1).optional(),
+  effectiveTo: z.string().datetime().optional().nullable(),
+});
+
+export const getSupportTicketsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED", "ALL"]).optional().default("ALL"),
+  category: z.string().optional(),
+});
+
 export const createSupportTicketSchema = z.object({
   subject: z.string().min(3, "Subject must be at least 3 characters").max(150),
   category: z.enum([
@@ -164,6 +187,10 @@ export type VerifySettingsAccessRequest = z.infer<typeof verifySettingsAccessSch
 export type GetStaffQuery = z.infer<typeof getStaffQuerySchema>;
 export type InviteStaffRequest = z.infer<typeof inviteStaffSchema>;
 export type UpdateStaffStatusRequest = z.infer<typeof updateStaffStatusSchema>;
+export type UpdateAdminProfileRequest = z.infer<typeof updateAdminProfileSchema>;
+export type GlobalSearchQuery = z.infer<typeof globalSearchQuerySchema>;
+export type UpdateOpsPolicyRequest = z.infer<typeof updateOpsPolicySchema>;
+export type GetSupportTicketsQuery = z.infer<typeof getSupportTicketsQuerySchema>;
 export type CreateSupportTicketRequest = z.infer<typeof createSupportTicketSchema>;
 export type DashboardSummaryQuery = z.infer<typeof dashboardSummaryQuerySchema>;
 export type GetApplicantsQuery = z.infer<typeof getApplicantsQuerySchema>;

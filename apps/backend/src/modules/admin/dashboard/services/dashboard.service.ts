@@ -75,4 +75,138 @@ export class DashboardService {
       handlePrismaTableErrors(err);
     }
   }
+
+  public async globalSearch(query: string, limit: number = 5): Promise<Array<{
+    id: string;
+    title: string;
+    subtitle: string;
+    category: "Order" | "Vendor" | "Rider" | "Product" | "Staff";
+    path: string;
+  }>> {
+    const q = query.trim();
+    if (!q) return [];
+
+    try {
+      const isOrderQuery = q.toUpperCase().startsWith("ORD-");
+
+      const [orders, vendors, riders, products, staff] = await Promise.all([
+        this.prisma.order.findMany({
+          where: {
+            orderNumber: { contains: q, mode: "insensitive" },
+          },
+          take: limit,
+          select: { id: true, orderNumber: true, status: true, totalAmountPaisa: true },
+        }),
+        isOrderQuery
+          ? []
+          : this.prisma.vendor.findMany({
+              where: {
+                OR: [
+                  { businessName: { contains: q, mode: "insensitive" } },
+                  { ownerName: { contains: q, mode: "insensitive" } },
+                ],
+              },
+              take: limit,
+              select: { id: true, businessName: true, status: true, ownerName: true },
+            }),
+        isOrderQuery
+          ? []
+          : this.prisma.rider.findMany({
+              where: {
+                OR: [
+                  { fullName: { contains: q, mode: "insensitive" } },
+                  { emergencyContactPhone: { contains: q } },
+                ],
+              },
+              take: limit,
+              select: { id: true, fullName: true, emergencyContactPhone: true, status: true },
+            }),
+        isOrderQuery
+          ? []
+          : this.prisma.product.findMany({
+              where: {
+                name: { contains: q, mode: "insensitive" },
+              },
+              take: limit,
+              select: { id: true, name: true, status: true },
+            }),
+        isOrderQuery
+          ? []
+          : this.prisma.user.findMany({
+              where: {
+                accountType: "ADMIN",
+                OR: [
+                  { fullName: { contains: q, mode: "insensitive" } },
+                  { emailNormalized: { contains: q.toLowerCase() } },
+                ],
+              },
+              take: limit,
+              select: { id: true, fullName: true, emailNormalized: true, displayEmail: true },
+            }),
+      ]);
+
+      const results: Array<{
+        id: string;
+        title: string;
+        subtitle: string;
+        category: "Order" | "Vendor" | "Rider" | "Product" | "Staff";
+        path: string;
+      }> = [];
+
+      for (const o of orders) {
+        results.push({
+          id: o.id,
+          title: o.orderNumber,
+          subtitle: `Order • Status: ${o.status}`,
+          category: "Order",
+          path: `/orders`,
+        });
+      }
+
+      for (const v of vendors) {
+        results.push({
+          id: v.id,
+          title: v.businessName,
+          subtitle: `Vendor • Owner: ${v.ownerName} • Status: ${v.status}`,
+          category: "Vendor",
+          path: `/vendors/${v.id}`,
+        });
+      }
+
+      for (const r of riders) {
+        results.push({
+          id: r.id,
+          title: r.fullName,
+          subtitle: `Rider • Contact: ${r.emergencyContactPhone} • Status: ${r.status}`,
+          category: "Rider",
+          path: `/riders/${r.id}`,
+        });
+      }
+
+      for (const p of products) {
+        results.push({
+          id: p.id,
+          title: p.name,
+          subtitle: `Product • Status: ${p.status}`,
+          category: "Product",
+          path: `/products`,
+        });
+      }
+
+      for (const s of staff) {
+        results.push({
+          id: s.id,
+          title: s.fullName,
+          subtitle: `Staff Admin • ${s.displayEmail || s.emailNormalized}`,
+          category: "Staff",
+          path: `/staff`,
+        });
+      }
+
+      return results;
+    } catch (err) {
+      handlePrismaTableErrors(err);
+      return [];
+    }
+  }
 }

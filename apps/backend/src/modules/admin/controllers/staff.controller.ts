@@ -7,6 +7,7 @@ import type {
   GetStaffQuery,
   InviteStaffRequest,
   UpdateStaffStatusRequest,
+  UpdateAdminProfileRequest,
 } from "@fillcart/validations";
 
 export class StaffController {
@@ -71,6 +72,46 @@ export class StaffController {
       const body = req.body as UpdateStaffStatusRequest;
       const result = await this.staffService.updateStaffStatus(id, body, req.adminUser.id);
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getMe = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!req.adminUser) {
+        throw new UnauthorizedError("Admin authentication required", ERROR_CODES.UNAUTHORIZED);
+      }
+
+      const result = await this.staffService.getMe(req.adminUser.id);
+      res.status(200).json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateMe = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!req.adminUser) {
+        throw new UnauthorizedError("Admin authentication required", ERROR_CODES.UNAUTHORIZED);
+      }
+
+      const body = req.body as UpdateAdminProfileRequest;
+      const result = await this.staffService.updateMe(
+        req.adminUser.id,
+        body,
+        req.ip,
+        req.headers["user-agent"]
+      );
+      res.status(200).json({ success: true, user: result });
     } catch (err) {
       next(err);
     }

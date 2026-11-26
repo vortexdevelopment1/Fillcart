@@ -8,6 +8,7 @@ import {
   validateGroupSettingsPayload,
   type SettingsTabId,
   type UpdateSettingsGroupRequest,
+  type UpdateOpsPolicyRequest,
 } from "@fillcart/validations";
 
 export class SettingsController {
@@ -70,6 +71,48 @@ export class SettingsController {
         req.get("user-agent")
       );
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getOpsPolicies = async (
+    _req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const result = await this.settingsService.getOpsPolicies();
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateOpsPolicy = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!req.adminUser) {
+        throw new UnauthorizedError("Admin authentication required", ERROR_CODES.UNAUTHORIZED);
+      }
+
+      const policyKey = req.params.key as string;
+      if (!policyKey) {
+        throw new BadRequestError("Policy key is required", ERROR_CODES.BAD_REQUEST);
+      }
+
+      const body = req.body as UpdateOpsPolicyRequest;
+      const result = await this.settingsService.updateOpsPolicy(
+        policyKey,
+        body,
+        req.adminUser.id,
+        req.ip,
+        req.get("user-agent")
+      );
+      res.status(200).json({ success: true, policy: result });
     } catch (err) {
       next(err);
     }

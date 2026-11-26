@@ -316,8 +316,7 @@ export class VerificationService {
             const matchingDoc = docs.find((d) => d.documentTypeId === reqType.id);
             if (!matchingDoc || matchingDoc.status !== "APPROVED") {
               throw new ConflictError(
-                `Cannot approve applicant: required document '${reqType.name}' (${reqType.code}) is not approved`,
-                ERROR_CODES.STATE_CONFLICT
+                `Cannot approve applicant: required document '${reqType.name}' (${reqType.code}) is not approved`
               );
             }
           }
@@ -326,7 +325,7 @@ export class VerificationService {
           // Group docs by documentTypeId (or type code) and take the latest document of each type
           const latestDocsMap = new Map<string, (typeof docs)[0]>();
           for (const doc of docs) {
-            const key = doc.documentTypeId || doc.type || doc.id;
+            const key = doc.documentTypeId || doc.id;
             if (!latestDocsMap.has(key)) {
               latestDocsMap.set(key, doc);
             }
@@ -338,16 +337,14 @@ export class VerificationService {
 
           if (requiredDocs.length === 0) {
             throw new ConflictError(
-              "Cannot approve applicant: no required KYC documents found for this applicant",
-              ERROR_CODES.STATE_CONFLICT
+              "Cannot approve applicant: no required KYC documents found for this applicant"
             );
           }
 
           const unapprovedRequired = requiredDocs.filter((d) => d.status !== "APPROVED");
           if (unapprovedRequired.length > 0) {
             throw new ConflictError(
-              `Cannot approve applicant: all required KYC documents must be approved first (${unapprovedRequired.length} pending or unapproved)`,
-              ERROR_CODES.STATE_CONFLICT
+              `Cannot approve applicant: all required KYC documents must be approved first (${unapprovedRequired.length} pending or unapproved)`
             );
           }
         }

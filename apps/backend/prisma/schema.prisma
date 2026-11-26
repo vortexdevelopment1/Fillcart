@@ -1508,3 +1508,61 @@ model TaxSlab {
   @@index([hsnCode])
   @@index([isActive])
 }
+
+
+// -------------------------------------------------------------
+// 12. Batch 1 Utilities: Notifications & Support
+// -------------------------------------------------------------
+
+model AdminNotificationRead {
+  id             String   @id @default(uuid())
+  adminUserId    String
+  notificationId String
+  readAt         DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  @@unique([adminUserId, notificationId])
+  @@index([adminUserId])
+}
+
+enum SupportTicketCategory {
+  BUG_REPORT
+  PAYMENT_GATEWAY
+  DISPATCH_SYSTEM
+  DATABASE_SYNC
+  ACCESS_PERMISSION
+  FEATURE_REQUEST
+  OTHER
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model SupportTicket {
+  id               String                @id @default(uuid())
+  ticketNumber     String                @unique
+  adminUserId      String
+  subject          String
+  category         SupportTicketCategory
+  priority         SupportTicketPriority @default(MEDIUM)
+  description      String
+  status           SupportTicketStatus   @default(OPEN)
+  resolvedAt       DateTime?
+  resolvedByUserId String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([adminUserId])
+  @@index([status, priority])
+}

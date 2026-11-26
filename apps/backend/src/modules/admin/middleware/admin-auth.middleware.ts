@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from "express";
+import type { Request, Response, NextFunction, RequestHandler } from "express";
 import type { PrismaClient } from "../../../database/generated/client/client.js";
 import type { CryptoService } from "../../auth/services/crypto.service.js";
 import { UnauthorizedError, ForbiddenError } from "../../../errors/app-error.js";
@@ -182,7 +182,10 @@ export function createAdminAuthMiddleware(prisma: PrismaClient, cryptoService: C
 /**
  * Middleware factory to enforce a required permission formatted as "resource:action" or (action, resource).
  */
-export function requirePermission(actionOrResource: string, resourceOrAction?: string) {
+export function requirePermission(
+  actionOrResource: string,
+  resourceOrAction?: string
+): RequestHandler {
   let requiredKey: string;
   if (resourceOrAction) {
     requiredKey = `${actionOrResource}:${resourceOrAction}`;
