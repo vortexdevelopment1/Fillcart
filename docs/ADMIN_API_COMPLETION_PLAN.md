@@ -67,13 +67,13 @@ Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "
 | **Dashboard** | Recent Orders Feed (`TopOrdersCard.tsx`) | `GET /api/v1/admin/orders` | `?limit=5` | `{ items, pagination }` | `orders:view` | `Order`, `CustomerProfile`, `Store` (`20261124030000_core_customers_and_orders`) | **`DONE`** |
 | **Dashboard** | Staff & Audit Security Card (`StaffAndAuditCards.tsx`) | `GET /api/v1/admin/audit-logs` | `?limit=5` | `{ items, total }` | `admin:audit_view` | `AdminAuditLog`, `User` (`20261124010000_core_admin_and_catalogue`) | **`DONE`** |
 | **Dashboard** | Cash Flow Snapshot Card (`PaymentsCreditsCard.tsx`) | `GET /api/v1/admin/finance/overview` | None | `{ gmvPaisa, netSettledPaisa, pendingPayoutPaisa }` | `finance:view` | `Order`, `SettlementBatch` (`20261124030000`, `20261124040000`) | **`DONE`** |
-| **Document Verification** | Verification Stat Cards (Pending, Review, Approved, Rejected) | `GET /api/v1/admin/verification/applicants/stats` | None | `{ pendingCount, underReviewCount, approvedCount, rejectedCount, vendorStats, riderStats }` | `verification:view` | `Document`, `Vendor`, `Rider` (`20261124020000`) | **`PARTIAL`** |
+| **Document Verification** | Verification Stat Cards (Pending, Review, Approved, Rejected) | `GET /api/v1/admin/verification/applicants/stats` | None | `{ pendingCount, underReviewCount, approvedCount, rejectedCount, vendorStats, riderStats }` | `verification:view` | `Document`, `Vendor`, `Rider` (`20261124020000`) | **`DONE`** |
 | **Document Verification** | Applicants List Table (type, status, search, pagination) | `GET /api/v1/admin/verification/applicants` | `?page=1&limit=20&type=ALL&status=PENDING&search=` | `{ items, pagination: { total, page, limit, totalPages } }` | `verification:view` | `Document`, `Vendor`, `Rider` (`20261124020000`) | **`DONE`** |
 | **Document Verification** | Applicant Detail & Document Checklist Drawer | `GET /api/v1/admin/verification/applicants/:id` | `params: { id }` | `{ applicant, documents: Array<{ id, documentType, status, fileAsset, reviews }> }` | `verification:view` | `Document`, `DocumentType`, `FileAsset`, `DocumentReview`, `Vendor`, `Rider` (`20261124020000`) | **`DONE`** |
 | **Document Verification** | Review Individual Document Action | `PATCH /api/v1/admin/verification/documents/:id/review` | `{ status: "APPROVED" \| "REJECTED" \| "REUPLOAD_REQUESTED", reason?: string, remarks?: string }` | `{ success: true, documentId, status }` | `verification:review` | `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
-| **Document Verification** | Request Document Re-upload Action | `POST /api/v1/admin/verification/documents/:id/request-reupload` | `{ reason: string, instructions?: string }` | `{ success: true, documentId, status: "REUPLOAD_REQUESTED" }` | `verification:review` | `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
+| **Document Verification** | Request Document Re-upload Action | `POST /api/v1/admin/verification/documents/:id/request-reupload` | `{ reason: string, instructions?: string }` | `{ success: true, documentId, status: "REUPLOAD_REQUESTED" }` | `verification:review` | `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
 | **Document Verification** | Final Applicant Decision Action | `POST /api/v1/admin/verification/applicants/:id/decision` | `{ decision: "APPROVED" \| "REJECTED", notes?: string }` | `{ success: true, applicantType, applicantId, status, verificationStatus }` | `verification:decide` | `Vendor` / `Rider`, `Document`, `DocumentType`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
-| **Document Verification** | Bulk Approve All Applicable Documents | `POST /api/v1/admin/verification/applicants/:id/approve-all` | `{ notes?: string }` | `{ success: true, applicantId, approvedDocumentsCount: number, decision: "APPROVED" }` | `verification:decide` | `Vendor` / `Rider`, `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
+| **Document Verification** | Bulk Approve All Applicable Documents | `POST /api/v1/admin/verification/applicants/:id/approve-all` | `{ notes?: string }` | `{ success: true, applicantId, approvedDocumentsCount: number, decision: "APPROVED" }` | `verification:decide` | `Vendor` / `Rider`, `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
 | **Document Verification** | View / Stream High-Resolution Government KYC Asset | `GET /api/v1/admin/verification/documents/:id/preview` | `params: { id }` | `{ previewUrl: string, expiresAt: string, mimeType: string }` | `verification:view` | `Document`, `FileAsset` (`20261124020000_core_vendors_riders_documents`) | **`BLOCKED`** |
 | **Vendors** | Vendors List Table (status filter, search, pagination) | `GET /api/v1/admin/vendors` | `?page=1&limit=20&status=ALL&search=` | `{ items, pagination }` | `vendors:view` | `Vendor`, `Store`, `VendorBankAccount` (`20261124020000`) | **`DONE`** |
 | **Vendors** | Vendor Details View (`VendorDetailPage.tsx`) | `GET /api/v1/admin/vendors/:id` | `params: { id }` | Complete profile, stores, masked bank account, commission rule, KYC docs | `vendors:view` | `Vendor`, `Store`, `VendorBankAccount`, `CommissionRule`, `Document` (`20261124020000`, `20261124040000`) | **`DONE`** |
@@ -210,10 +210,10 @@ Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "
 | Section / Page Domain | Total Endpoints Needed | DONE | PARTIAL | MISSING | BLOCKED |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Dashboard** | 11 | 8 | 3 | 0 | 0 |
-| **Document Verification (KYC)** | 8 | 4 | 1 | 2 | 1 |
-| **Vendors & Vendor Details** | 8 | 4 | 0 | 3 | 1 |
+| **Document Verification (KYC)** | 8 | 7 | 0 | 0 | 1 |
+| **Vendors & Vendor Details** | 8 | 7 | 0 | 0 | 1 |
 | **Vendor Change Requests** | 5 | 0 | 0 | 5 | 0 |
-| **Riders & Fleet Logistics** | 9 | 4 | 2 | 3 | 0 |
+| **Riders & Fleet Logistics** | 9 | 9 | 0 | 0 | 0 |
 | **Orders & Dispatch** | 8 | 4 | 0 | 4 | 0 |
 | **Catalogue (Categories & Brands)** | 8 | 8 | 0 | 0 | 0 |
 | **Catalogue (Products & Inventory)** | 11 | 8 | 0 | 1 | 2 |
@@ -225,7 +225,7 @@ Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "
 | **Settings (6 Core Tabs + Gate)** | 7 | 7 | 0 | 0 | 0 |
 | **Operations with Admin (`OpsPolicy`)** | 2 | 2 | 0 | 0 | 0 |
 | **Global Utilities (Search, Profile, Alerts, Support)** | 10 | 8 | 0 | 0 | 2 |
-| **GRAND TOTALS** | **129** | **73** | **10** | **37** | **9** |
+| **GRAND TOTALS** | **129** | **84** | **7** | **29** | **9** |
 
 ---
 
