@@ -9,21 +9,50 @@
 
 ## Executive Summary
 
-The Super Admin console (`apps/admin-dashboard`) manages platform governance across 12 primary domains: **Dashboard**, **Document Verification (KYC)**, **Vendors**, **Riders**, **Orders**, **Products & Catalogue**, **Finance (7 Tabs)**, **Reports**, **Staff & RBAC**, **Audit Logs**, **Settings (6 Tabs + Operations Policy)**, and **Global Utilities (Search, Profile, Notifications, Support)**.
+The Super Admin console (`apps/admin-dashboard`) manages platform governance across 13 primary domains:
+1. **Dashboard**
+2. **Document Verification (KYC)**
+3. **Vendors & Vendor Change Requests**
+4. **Riders & Fleet Logistics**
+5. **Orders & Dispatch**
+6. **Catalogue (Categories, Brands, Products, Inventory)**
+7. **Finance (Overview, Settlements, Commissions, Wallets, Coupons, Taxes, Payments, Refunds, Payouts)**
+8. **Reports & Analytics**
+9. **Staff & RBAC Governance**
+10. **Audit Logs**
+11. **Settings (6 Core Tabs + Operations Policy + Gate)**
+12. **Operations with Admin (`OpsPolicy`)**
+13. **Global Utilities (Search, Profile, Persistent Notifications, Support Tickets)**
 
-Currently, **58 core backend routes** are fully implemented, permission-guarded, and validated across 30 test suites (233 passing tests). However, significant functional gaps remain where frontend components either invoke purely simulated client-side mock timers (`mockDelay(300)` in `ordersService.ts`, `vendorsService.ts`, `ridersService.ts`, `reportsService.ts`, `settlementsService.ts`), rely on in-memory process buffers (e.g., dynamic notifications and support tickets lost on restart), or lack backend endpoints entirely (e.g., wallet ledgers, payment gateway transactions, custom role creation, direct permission overrides, CSV/PDF streaming exports, and unified global search).
+Currently, **58 core backend routes** are fully implemented, permission-guarded, and validated across 31 test suites (242 passing tests). However, specific functional gaps remain where frontend components invoke simulated client-side mock timers, rely on in-memory buffers (e.g. notifications and support tickets lost on restart), or require backend endpoints.
 
-This document provides the authoritative, exhaustive gap audit and concrete phased completion blueprint.
+This document provides the authoritative, exhaustive gap audit, the verified master matrix, the complete unblocking roadmap for blocked items, and the phased batch completion plan.
+
+---
+
+## Security Verification: Settings Master Password & Argon2id Check
+
+Per security mandates, the settings elevated verification endpoint `POST /api/v1/admin/auth/verify-settings-access` was audited:
+* **Credential Verification:** Strictly verifies the logged-in admin user's `Credential` record (`type: "PASSWORD"`) with **Argon2id** via `PasswordService.verifyPassword`.
+* **Zero Master Password Bypass:** No backdoor, fallback, or hardcoded password (`112233` or `SETTINGS_MASTER_PASSWORD`) exists in the active backend source code (`apps/backend/src/`).
+* **Rate Limiting & Lockout:** Enforces 5 failed attempts per 60 seconds with rate-limit tracking and `SETTINGS_ACCESS_LOCKOUT` audit logging.
+* **Token Issuance:** Issues an encrypted/signed 15-minute settings grant token (`x-settings-grant`) required for protected settings modifications.
+
+**Code Verification Proof:**
+```powershell
+Get-ChildItem -Path "apps/backend/src" -Recurse -File | Select-String -Pattern "SETTINGS_MASTER_PASSWORD|112233"
+# Returns 0 results (no occurrences in active source code)
+```
 
 ---
 
 ## Master Endpoint & User Action Matrix
 
-**Status Definitions:**
-* **`DONE`**: Route exists in backend, enforces canonical `resource:action` RBAC, uses database transactions, and has passing automated unit/integration tests.
+### Status Definitions
+* **`DONE`**: Route exists in backend, enforces canonical `resource:action` RBAC via `requirePermission`, executes in database transactions, and has passing automated unit/integration tests.
 * **`PARTIAL`**: Route exists, but misses specific query filters, sort options, time-series chart breakdowns, pagination facets, or atomic database persistence.
-* **`MISSING`**: UI action or data block exists in the dashboard, but no backend route exists.
-* **`BLOCKED`**: Cannot be implemented without a new additive database migration, external third-party provider integration (AWS S3, Razorpay/Cashfree webhooks), or a multi-team policy decision.
+* **`MISSING`**: UI action or data block exists in the dashboard, but no backend route exists yet.
+* **`BLOCKED`**: Cannot be implemented without an external third-party provider (AWS S3, Razorpay), a Central Auth domain flow, or a multi-team architectural schema decision.
 
 | Page / Section | UI Element / User Action | Method & Path | Request Payload / Query | Response Payload | Permission Key | Tables Used & Migration | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -38,30 +67,42 @@ This document provides the authoritative, exhaustive gap audit and concrete phas
 | **Dashboard** | Recent Orders Feed (`TopOrdersCard.tsx`) | `GET /api/v1/admin/orders` | `?limit=5` | `{ items, pagination }` | `orders:view` | `Order`, `CustomerProfile`, `Store` (`20261124030000_core_customers_and_orders`) | **`DONE`** |
 | **Dashboard** | Staff & Audit Security Card (`StaffAndAuditCards.tsx`) | `GET /api/v1/admin/audit-logs` | `?limit=5` | `{ items, total }` | `admin:audit_view` | `AdminAuditLog`, `User` (`20261124010000_core_admin_and_catalogue`) | **`DONE`** |
 | **Dashboard** | Cash Flow Snapshot Card (`PaymentsCreditsCard.tsx`) | `GET /api/v1/admin/finance/overview` | None | `{ gmvPaisa, netSettledPaisa, pendingPayoutPaisa }` | `finance:view` | `Order`, `SettlementBatch` (`20261124030000`, `20261124040000`) | **`DONE`** |
-| **Document Verification** | Verification Stat Cards (Pending, Review, Approved, Rejected) | `GET /api/v1/admin/verification/applicants/stats` | None | `{ pendingCount, underReviewCount, approvedCount, rejectedCount }` | `verification:view` | `Document`, `Vendor`, `Rider` (`20261124020000`) | **`PARTIAL`** |
+| **Document Verification** | Verification Stat Cards (Pending, Review, Approved, Rejected) | `GET /api/v1/admin/verification/applicants/stats` | None | `{ pendingCount, underReviewCount, approvedCount, rejectedCount, vendorStats, riderStats }` | `verification:view` | `Document`, `Vendor`, `Rider` (`20261124020000`) | **`PARTIAL`** |
 | **Document Verification** | Applicants List Table (type, status, search, pagination) | `GET /api/v1/admin/verification/applicants` | `?page=1&limit=20&type=ALL&status=PENDING&search=` | `{ items, pagination: { total, page, limit, totalPages } }` | `verification:view` | `Document`, `Vendor`, `Rider` (`20261124020000`) | **`DONE`** |
 | **Document Verification** | Applicant Detail & Document Checklist Drawer | `GET /api/v1/admin/verification/applicants/:id` | `params: { id }` | `{ applicant, documents: Array<{ id, documentType, status, fileAsset, reviews }> }` | `verification:view` | `Document`, `DocumentType`, `FileAsset`, `DocumentReview`, `Vendor`, `Rider` (`20261124020000`) | **`DONE`** |
 | **Document Verification** | Review Individual Document Action | `PATCH /api/v1/admin/verification/documents/:id/review` | `{ status: "APPROVED" \| "REJECTED" \| "REUPLOAD_REQUESTED", reason?: string, remarks?: string }` | `{ success: true, documentId, status }` | `verification:review` | `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
+| **Document Verification** | Request Document Re-upload Action | `POST /api/v1/admin/verification/documents/:id/request-reupload` | `{ reason: string, instructions?: string }` | `{ success: true, documentId, status: "REUPLOAD_REQUESTED" }` | `verification:review` | `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
 | **Document Verification** | Final Applicant Decision Action | `POST /api/v1/admin/verification/applicants/:id/decision` | `{ decision: "APPROVED" \| "REJECTED", notes?: string }` | `{ success: true, applicantType, applicantId, status, verificationStatus }` | `verification:decide` | `Vendor` / `Rider`, `Document`, `DocumentType`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
-| **Document Verification** | View / Stream High-Resolution Government KYC Asset | `GET /api/v1/admin/files/:id/view-url` | `params: { id }` | `{ presignedUrl: string, expiresAt: string }` | `verification:view` | `FileAsset` (`20261124020000_core_vendors_riders_documents`) | **`BLOCKED`** |
+| **Document Verification** | Bulk Approve All Applicable Documents | `POST /api/v1/admin/verification/applicants/:id/approve-all` | `{ notes?: string }` | `{ success: true, applicantId, approvedDocumentsCount: number, decision: "APPROVED" }` | `verification:decide` | `Vendor` / `Rider`, `Document`, `DocumentReview`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
+| **Document Verification** | View / Stream High-Resolution Government KYC Asset | `GET /api/v1/admin/verification/documents/:id/preview` | `params: { id }` | `{ previewUrl: string, expiresAt: string, mimeType: string }` | `verification:view` | `Document`, `FileAsset` (`20261124020000_core_vendors_riders_documents`) | **`BLOCKED`** |
 | **Vendors** | Vendors List Table (status filter, search, pagination) | `GET /api/v1/admin/vendors` | `?page=1&limit=20&status=ALL&search=` | `{ items, pagination }` | `vendors:view` | `Vendor`, `Store`, `VendorBankAccount` (`20261124020000`) | **`DONE`** |
 | **Vendors** | Vendor Details View (`VendorDetailPage.tsx`) | `GET /api/v1/admin/vendors/:id` | `params: { id }` | Complete profile, stores, masked bank account, commission rule, KYC docs | `vendors:view` | `Vendor`, `Store`, `VendorBankAccount`, `CommissionRule`, `Document` (`20261124020000`, `20261124040000`) | **`DONE`** |
+| **Vendors** | Create Vendor Modal (`PersonFormModal.tsx`) | `POST /api/v1/admin/vendors` | `{ businessName, ownerName, businessCategory, city, shopAddress, phone, email }` | `{ success: true, vendor: { id, businessName, status } }` | `vendors:manage` | `Vendor`, `Store`, `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`, `20261124020000`) | **`MISSING`** |
+| **Vendors** | Edit Vendor Details | `PUT /api/v1/admin/vendors/:id` | `{ businessName?: string, ownerName?: string, businessCategory?: string, city?: string, address?: string }` | `{ success: true, vendor }` | `vendors:manage` | `Vendor`, `Store`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
+| **Vendors** | Change Vendor Login Email | `PATCH /api/v1/admin/vendors/:id/email` | `{ newEmail: string }` | `{ success: true, vendorId, email }` | `vendors:manage` | `User` (Central Auth table) | **`BLOCKED`** |
 | **Vendors** | Toggle Vendor Status (Active / Inactive / Suspended) | `PATCH /api/v1/admin/vendors/:id/status` | `{ status: "ACTIVE" \| "INACTIVE" \| "SUSPENDED", reason?: string }` | `{ success: true, id, status, verificationStatus }` | `vendors:manage` | `Vendor`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
 | **Vendors** | Override Vendor Commission Rate | `PATCH /api/v1/admin/vendors/:id/commission` | `{ commissionRatePct: number, notes?: string }` | `{ success: true, vendorId, ruleId, commissionRatePct }` | `vendors:manage` | `CommissionRule`, `Vendor`, `AdminAuditLog` (`20261124010000`, `20261124040000`) | **`DONE`** |
-| **Vendors** | Manual Admin Create Vendor Modal (`PersonFormModal.tsx`) | `POST /api/v1/admin/vendors` | `{ businessName, ownerName, businessCategory, city, shopAddress, phone, email }` | `{ success: true, vendor: { id, businessName, status } }` | `vendors:manage` | `Vendor`, `Store`, `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`, `20261124020000`) | **`MISSING`** |
 | **Vendors** | Export Vendors List to CSV | `GET /api/v1/admin/vendors/export` | `?status=ALL&search=` | Streaming `text/csv` file attachment | `vendors:view` | `Vendor`, `Store`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
+| **Vendor Change Requests** | List Vendor Profile / Address Change Requests | `GET /api/v1/admin/vendors/change-requests` | `?page=1&limit=20&status=PENDING&type=ADDRESS` | `{ items: VendorChangeRequestItem[], pagination }` | `vendors:view` | `VendorChangeRequest`, `Vendor` (New additive migration) | **`MISSING`** |
+| **Vendor Change Requests** | Get Single Vendor Change Request | `GET /api/v1/admin/vendors/change-requests/:id` | `params: { id }` | Full change request, old address, proposed address, vendor details | `vendors:view` | `VendorChangeRequest`, `Vendor` (New additive migration) | **`MISSING`** |
+| **Vendor Change Requests** | Approve Vendor Change Request | `POST /api/v1/admin/vendors/change-requests/:id/approve` | `{ notes?: string }` | `{ success: true, id, status: "APPROVED", appliedAt }` | `vendors:manage` | `VendorChangeRequest`, `Vendor`, `Store`, `AdminAuditLog` | **`MISSING`** |
+| **Vendor Change Requests** | Reject Vendor Change Request | `POST /api/v1/admin/vendors/change-requests/:id/reject` | `{ reason: string }` | `{ success: true, id, status: "REJECTED", reason }` | `vendors:manage` | `VendorChangeRequest`, `AdminAuditLog` | **`MISSING`** |
+| **Vendor Change Requests** | Store-level Product Deactivate/Reactivate | `PATCH /api/v1/admin/vendors/:id/products/:productId/status` | `{ isActive: boolean, reason?: string }` | `{ success: true, vendorId, productId, isActive }` | `vendors:manage` | `Product`, `Store`, `AdminAuditLog` | **`MISSING`** |
 | **Riders** | Riders List Table (status & availability filters, search, pagination) | `GET /api/v1/admin/riders` | `?page=1&limit=20&status=ALL&availability=ALL&search=` | `{ items, pagination }` | `riders:view` | `Rider`, `Vehicle`, `RiderBankAccount` (`20261124020000`) | **`DONE`** |
 | **Riders** | Rider Details View (`RiderDetailPage.tsx`) | `GET /api/v1/admin/riders/:id` | `params: { id }` | Complete profile, emergency contact, vehicle, masked bank, deliveries, rating | `riders:view` | `Rider`, `Vehicle`, `RiderBankAccount`, `DeliveryAssignment`, `Document` (`20261124020000`, `20261124030000`) | **`DONE`** |
+| **Riders** | Create Rider Modal (`PersonFormModal.tsx`) | `POST /api/v1/admin/riders` | `{ fullName, phone, city, address, vehicleType, registrationNumber, emergencyContactName, emergencyContactPhone }` | `{ success: true, rider: { id, fullName, status } }` | `riders:manage` | `Rider`, `Vehicle`, `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`, `20261124020000`) | **`MISSING`** |
+| **Riders** | Edit Rider Details | `PUT /api/v1/admin/riders/:id` | `{ fullName?: string, city?: string, address?: string, emergencyContactName?: string, emergencyContactPhone?: string }` | `{ success: true, rider }` | `riders:manage` | `Rider`, `Vehicle`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
 | **Riders** | Toggle Rider Status (Active / Inactive / Suspended) | `PATCH /api/v1/admin/riders/:id/status` | `{ status: "ACTIVE" \| "INACTIVE" \| "SUSPENDED", reason?: string }` | `{ success: true, id, status, availability }` | `riders:manage` | `Rider`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
 | **Riders** | Update Rider Shift Availability | `PATCH /api/v1/admin/riders/:id/availability` | `{ availability: "ONLINE" \| "OFFLINE" }` | `{ success: true, id, availability }` | `riders:manage` | `Rider`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`DONE`** |
-| **Riders** | Manual Admin Create Rider Modal (`PersonFormModal.tsx`) | `POST /api/v1/admin/riders` | `{ fullName, phone, city, address, vehicleType, registrationNumber, emergencyContactName, emergencyContactPhone }` | `{ success: true, rider: { id, fullName, status } }` | `riders:manage` | `Rider`, `Vehicle`, `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`, `20261124020000`) | **`MISSING`** |
 | **Riders** | Fleet Live Geolocation Telemetry Poll | `GET /api/v1/admin/riders/locations` | `?availability=ONLINE` | `Array<{ riderId, latitude, longitude, lastPingAt }>` | `riders:view` | `RiderLocation`, `Rider` (`20261124020000_core_vendors_riders_documents`) | **`PARTIAL`** |
+| **Riders** | Rider Delivery History Breakdown | `GET /api/v1/admin/riders/:id/deliveries` | `?page=1&limit=20` | `{ items: DeliveryItem[], pagination }` | `riders:view` | `DeliveryAssignment`, `Order`, `Rider` (`20261124020000`, `20261124030000`) | **`PARTIAL`** |
 | **Riders** | Export Riders List to CSV | `GET /api/v1/admin/riders/export` | `?status=ALL&availability=ALL` | Streaming `text/csv` file attachment | `riders:view` | `Rider`, `Vehicle`, `AdminAuditLog` (`20261124010000`, `20261124020000`) | **`MISSING`** |
 | **Orders** | Orders List Table (status filter, search, pagination) | `GET /api/v1/admin/orders` | `?page=1&limit=20&status=ALL&search=` | `{ items, pagination }` | `orders:view` | `Order`, `CustomerProfile`, `Store` (`20261124030000`) | **`DONE`** |
 | **Orders** | Order Details Modal (`OrderDetailsModal.tsx`) | `GET /api/v1/admin/orders/:id` | `params: { id }` | Full order items, customer, delivery address, dispatch history, status history, cancellation/refund status | `orders:view` | `Order`, `OrderItem`, `ProductVariant`, `OrderStatusHistory`, `DeliveryAssignment`, `OrderCancellation`, `RefundRecord` (`20261124010000`, `20261124030000`) | **`DONE`** |
+| **Orders** | Transition Order Status (State Machine) | `PATCH /api/v1/admin/orders/:id/status` | `{ status: "CONFIRMED" \| "PREPARING" \| "READY_FOR_PICKUP" \| "DISPATCHED" \| "DELIVERED" \| "FAILED", notes?: string }` | `{ success: true, orderId, status, previousStatus }` | `orders:manage` | `Order`, `OrderStatusHistory`, `AdminAuditLog` (`20261124010000`, `20261124030000`) | **`MISSING`** |
 | **Orders** | Cancel Order Action (`OrderCancelModal.tsx`) | `POST /api/v1/admin/orders/:id/cancel` | `{ reason: string, remarks?: string, triggerRefund?: boolean }` | `{ success: true, orderId, status: "CANCELLED", refundInitiated: boolean }` | `orders:cancel` | `Order`, `OrderStatusHistory`, `OrderCancellation`, `RefundRecord`, `AdminAuditLog` (`20261124010000`, `20261124030000`) | **`DONE`** |
 | **Orders** | Manually Assign Rider Action | `PATCH /api/v1/admin/orders/:id/assign-rider` | `{ riderId: string, notes?: string }` | `{ success: true, orderId, orderStatus, status: "PENDING_ACCEPTANCE", assignment: { id, riderId, status } }` | `orders:assign_rider` | `Order`, `Rider`, `DeliveryAssignment`, `OrderStatusHistory`, `AdminAuditLog` (`20261124010000`, `20261124020000`, `20261124030000`) | **`DONE`** |
-| **Orders** | Dispatch Assignment Mode Toggle | `PUT /api/v1/admin/settings?group=orders` | `{ assignmentMode: "Manual" \| "Auto" }` | Updated settings group | `admin:manage` | `SystemSetting`, `AdminAuditLog` (`20261124010000_core_admin_and_catalogue`) | **`DONE`** |
+| **Orders** | Regional Demand Density Heatmap | `GET /api/v1/admin/orders/heatmap` | `?timeframe=24h` | `{ points: Array<{ lat: number, lng: number, weight: number, orderCount: number }> }` | `orders:view` | `Order`, `CustomerAddress` (`20261124030000`) | **`MISSING`** |
 | **Orders** | Download / View Official Tax Invoice | `GET /api/v1/admin/orders/:id/invoice` | `params: { id }` | PDF blob or structured JSON receipt data | `orders:view` | `Order`, `OrderItem`, `CustomerProfile`, `Store` (`20261124020000`, `20261124030000`) | **`MISSING`** |
 | **Orders** | Export Orders to CSV/Excel | `GET /api/v1/admin/orders/export` | `?status=ALL&startDate=&endDate=` | Streaming `text/csv` file attachment | `orders:view` | `Order`, `AdminAuditLog` (`20261124010000`, `20261124030000`) | **`MISSING`** |
 | **Catalogue: Categories** | Categories Hierarchy List & Grid | `GET /api/v1/admin/categories` | `?includeInactive=true` | `{ items: Array<{ id, name, slug, iconName, parentCategoryId, displayOrder, isActive, productCount }> }` | `products:view` | `Category`, `Product` (`20261124010000`) | **`DONE`** |
@@ -81,6 +122,7 @@ This document provides the authoritative, exhaustive gap audit and concrete phas
 | **Catalogue: Products** | Bulk Product Status Update (batch activate / deactivate / archive) | `POST /api/v1/admin/products/bulk-status` | `{ productIds: string[], status: "ACTIVE" \| "INACTIVE" \| "ARCHIVED" }` | `{ affectedCount: number, status: string }` | `products:manage` | `Product`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Catalogue: Products** | Upload Packaging Photos / Media | `POST /api/v1/admin/files/presigned-url` | `{ filename, mimeType, category: "PRODUCT" }` | `{ uploadUrl, fileAssetId }` | `products:manage` | `FileAsset` (`20261124020000_core_vendors_riders_documents`) | **`BLOCKED`** |
 | **Catalogue: Products** | Export Products to CSV | `GET /api/v1/admin/products/export` | `?categoryId=&status=ALL` | Streaming `text/csv` file attachment | `products:view` | `Product`, `ProductVariant`, `AdminAuditLog` (`20261124010000`) | **`MISSING`** |
+| **Catalogue: Products** | Vendor-Submitted Products Filter | `GET /api/v1/admin/products?vendorId=:vendorId` | `params: { vendorId }` | Products associated with vendor | `products:view` | `Product` (Schema lacks `Product.vendorId`) | **`BLOCKED`** |
 | **Catalogue: Inventory** | Inventory Balances Table (store, variant, search, pagination) | `GET /api/v1/admin/inventory` | `?page=1&limit=20&storeId=&search=` | `{ items, pagination }` | `inventory:manage` | `InventoryBalance`, `ProductVariant`, `Product`, `Store` (`20261124010000`, `20261124020000`) | **`DONE`** |
 | **Catalogue: Inventory** | Adjust Stock Levels (+/- with reason code) | `POST /api/v1/admin/inventory/adjust` | `{ variantId, storeId, deltaQuantity, reasonCode: "RESTOCK" \| "DAMAGED" \| "AUDIT_CORRECTION" }` | Updated inventory balance | `inventory:manage` | `InventoryBalance`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Finance: 1. Overview** | Financial Overview KPIs (GMV, Commission, Payouts, Net Settled) | `GET /api/v1/admin/finance/overview` | None | `{ gmvPaisa, platformCommissionPaisa, pendingSettlementsPaisa, netSettledPaisa, taxesCollectedPaisa, activeWalletsCount }` | `finance:view` | `Order`, `SettlementBatch`, `CommissionRule`, `TaxSlab` (`20261124030000`, `20261124040000`) | **`DONE`** |
@@ -106,18 +148,25 @@ This document provides the authoritative, exhaustive gap audit and concrete phas
 | **Finance: 7. Payments** | Live Payment Gateway Transactions Table | `GET /api/v1/admin/finance/payments` | `?page=1&limit=20&status=ALL&method=ALL&search=` | `{ items: Array<{ id, orderId, orderNumber, gatewayName, paymentMethod, amountPaisa, status, createdAt }>, pagination }` | `finance:view` | `Payment`, `Order` (`20261124030000`, `20261124040000`) | **`MISSING`** |
 | **Finance: 7. Payments** | View Payment Transaction Receipt / Gateway Payload | `GET /api/v1/admin/finance/payments/:id` | `params: { id }` | Full payment details, gateway transaction ID, payment method, fees, customer | `finance:view` | `Payment`, `Order`, `CustomerProfile` (`20261124030000`, `20261124040000`) | **`MISSING`** |
 | **Finance: 7. Payments** | Force Recheck Gateway Status (Razorpay/Cashfree nodal sync) | `POST /api/v1/admin/finance/payments/:id/sync` | `params: { id }` | `{ success: true, updatedStatus: string, gatewaySyncTime: string }` | `finance:process` | `Payment`, `AdminAuditLog` (`20261124010000`, `20261124040000`) | **`BLOCKED`** |
+| **Finance: 8. Refunds** | Refunds Management Table | `GET /api/v1/admin/finance/refunds` | `?page=1&limit=20&status=ALL&search=` | `{ items: RefundItem[], pagination }` | `finance:view` | `RefundRecord`, `Order` (`20261124030000`, `20261124040000`) | **`MISSING`** |
+| **Finance: 8. Refunds** | Retry Failed Refund Transaction | `POST /api/v1/admin/finance/refunds/:id/retry` | `{ notes?: string }` | `{ success: true, refundId, status, retryAttempt: number }` | `finance:manage` | `RefundRecord`, `Payment`, `AdminAuditLog` (`20261124010000`, `20261124040000`) | **`MISSING`** |
+| **Finance: 9. Payouts** | Direct Payouts Ledger Table | `GET /api/v1/admin/finance/payouts` | `?page=1&limit=20&recipientType=ALL` | `{ items: PayoutItem[], pagination }` | `finance:view` | `Payout`, `Vendor`, `Rider`, `SettlementBatch` (`20261124020000`, `20261124040000`) | **`MISSING`** |
 | **Reports** | Sales Reports Summary & Trend Chart | `GET /api/v1/admin/reports/sales` | None | `{ summary, dailyTrends }` | `reports:view` | `Order` (`20261124030000_core_customers_and_orders`) | **`DONE`** |
 | **Reports** | Vendor Performance Report Table | `GET /api/v1/admin/reports/vendors` | None | `{ items: Array<{ vendorId, name, orderCount, revenuePaisa, rating }> }` | `reports:view` | `Vendor`, `Order` (`20261124020000`, `20261124030000`) | **`DONE`** |
 | **Reports** | Rider Logistics & On-time Delivery Report Table | `GET /api/v1/admin/reports/riders` | None | `{ items: Array<{ riderId, name, deliveriesCompleted, onTimePct, ratingAverage }> }` | `reports:view` | `Rider` (`20261124020000_core_vendors_riders_documents`) | **`DONE`** |
 | **Reports** | Export Reports to CSV / PDF | `GET /api/v1/admin/reports/export` | `?tab=sales&period=30d&format=csv` | Streaming file attachment | `reports:view` | `Order`, `Vendor`, `Rider`, `AdminAuditLog` (`20261124010000`) | **`MISSING`** |
 | **Staff & RBAC** | Staff Members List Table | `GET /api/v1/admin/staff` | None | `{ items: Array<{ id, fullName, email, phone, roleName, status, lastActiveAt }> }` | `staff:view` | `User`, `Role`, `AdminProfileAssignment`, `PermissionProfile` (`20261118045231`, `20261124010000`) | **`DONE`** |
+| **Staff & RBAC** | Get Single Staff Member Details | `GET /api/v1/admin/staff/:id` | `params: { id }` | `{ id, fullName, email, phone, roleName, profileId, permissions: string[], directPermissions: string[] }` | `staff:view` | `User`, `AdminProfileAssignment`, `PermissionProfile`, `StaffDirectPermission` (`20261118045231`, `20261124010000`) | **`MISSING`** |
+| **Staff & RBAC** | Edit Staff Member Profile | `PATCH /api/v1/admin/staff/:id` | `{ fullName?: string, phone?: string }` | `{ success: true, staff: { id, fullName, phone } }` | `staff:manage` | `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`MISSING`** |
+| **Staff & RBAC** | Resend Staff Invitation Email | `POST /api/v1/admin/staff/:id/resend-invite` | `params: { id }` | `{ success: true, invitationId, sentAt, expiresAt }` | `staff:manage` | `AdminInvitation`, `AdminAuditLog` (`20261124010000`) | **`MISSING`** |
 | **Staff & RBAC** | System Permission Profiles & Roles List | `GET /api/v1/admin/roles` | None | `{ roles: Array<{ id, name, description, permissions: string[] }> }` | `staff:view` | `PermissionProfile`, `ProfilePermission`, `Permission` (`20261118045231`, `20261124010000`) | **`DONE`** |
+| **Staff & RBAC** | Marketing Admin and External Roles Profiles | `GET /api/v1/admin/roles?type=external` | None | Specialized external profile configurations | `staff:view` | `PermissionProfile` (Missing from baseline auth seed) | **`BLOCKED`** |
 | **Staff & RBAC** | Invite Staff Member Modal | `POST /api/v1/admin/staff/invite` | `{ email, fullName, roleName }` | `{ success: true, invitationId, email, fullName, roleName, expiresAt }` | `staff:manage` | `AdminInvitation`, `PermissionProfile`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
-| **Staff & RBAC** | Accept Staff Invitation & Set Credential | `POST /api/v1/auth/accept-invite` | `{ invitationToken, password }` | `{ success: true, userId, message }` | None (Public token-gated) | `AdminInvitation`, `User`, `Credential`, `AuthAuditLog` (`20261118045231`, `20261124010000`) | **`MISSING`** |
-| **Staff & RBAC** | Update Staff Profile / Role Assignment | `PATCH /api/v1/admin/staff/:id/role` | `{ roleName: string }` | `{ success: true, staffId, newRole }` | `staff:manage` | `AdminProfileAssignment`, `PermissionProfile`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
+| **Staff & RBAC** | Accept Staff Invitation & Set Credential | `POST /api/v1/auth/accept-invite` | `{ invitationToken, password }` | `{ success: true, userId, message }` | None (Public token-gated) | `AdminInvitation`, `User`, `Credential`, `AuthAuditLog` (Central Auth flow) | **`BLOCKED`** |
+| **Staff & RBAC** | Update Staff Role Assignment | `PATCH /api/v1/admin/staff/:id/role` | `{ roleName: string }` | `{ success: true, staffId, newRole }` | `staff:manage` | `AdminProfileAssignment`, `PermissionProfile`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Staff & RBAC** | Toggle Staff Account Active Status | `PATCH /api/v1/admin/staff/:id/status` | `{ isActive: boolean }` | `{ success: true, staffId, isActive }` | `staff:manage` | `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`PARTIAL`** |
 | **Staff & RBAC** | Granular Staff Direct Permission Overrides Modal | `PUT /api/v1/admin/staff/:id/permissions` | `{ permissionKeys: string[] }` | `{ success: true, staffId, directPermissionsCount: number }` | `staff:manage` | `StaffDirectPermission`, `Permission`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`MISSING`** |
-| **Staff & RBAC** | Save Role Permissions Matrix (`saveRolePermissions`) | `PUT /api/v1/admin/roles/:id/permissions` | `{ permissions: string[] }` | `{ success: true, roleId, permissions: string[] }` | `staff:manage` | `PermissionProfile`, `ProfilePermission`, `AdminAuditLog` (`20261124010000`) | **`BLOCKED`** |
+| **Staff & RBAC** | Save Role Permissions Matrix (`saveRolePermissions`) | `PUT /api/v1/admin/roles/:id/permissions` | `{ permissions: string[] }` | `{ success: true, roleId, permissions: string[] }` | `staff:manage` | `PermissionProfile`, `ProfilePermission`, `AdminAuditLog` (Central Auth protected table) | **`BLOCKED`** |
 | **Staff & RBAC** | Create Custom Role Modal (`addCustomRole`) | `POST /api/v1/admin/roles` | `{ name: string, description: string, permissions: string[] }` | `{ id, name, isSystem: false, permissions }` | `staff:manage` | `PermissionProfile`, `ProfilePermission`, `AdminAuditLog` (`20261124010000`) | **`MISSING`** |
 | **Audit Logs** | Audit Logs List Table (category filter, actor filter, action, date range) | `GET /api/v1/admin/audit-logs` | `?page=1&limit=20&category=ALL&action=&search=` | `{ items, pagination }` | `admin:audit_view` | `AdminAuditLog`, `User` (`20261124010000_core_admin_and_catalogue`) | **`DONE`** |
 | **Audit Logs** | Audit Log Detail Inspection Modal (JSON Diff) | `GET /api/v1/admin/audit-logs/:id` | `params: { id }` | Full audit log record, user details, before/after JSON diff | `admin:audit_view` | `AdminAuditLog`, `User` (`20261124010000`) | **`PARTIAL`** |
@@ -128,18 +177,19 @@ This document provides the authoritative, exhaustive gap audit and concrete phas
 | **Settings: Finance** | View & Edit Finance Settings (Commission baseline, payout cycle, TDS/GST) | `GET /api/v1/admin/settings?group=finance`, `PUT /api/v1/admin/settings?group=finance` | `{ group: "finance", settings: Record<string, any> }` | Updated settings record | `admin:view`, `admin:manage` | `SystemSetting`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Settings: Notifications**| View & Edit Notification Gateways (SMS, Email, WhatsApp, Push credentials) | `GET /api/v1/admin/settings?group=notifications`, `PUT /api/v1/admin/settings?group=notifications` | `{ group: "notifications", settings: Record<string, any> }` | Updated settings record (masked secrets) | `admin:view`, `admin:manage` | `SystemSetting`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
 | **Settings: Security** | View & Edit Security Governance Settings (Session timeout, max login attempts, 2FA) | `GET /api/v1/admin/settings?group=security`, `PUT /api/v1/admin/settings?group=security` | `{ group: "security", settings: Record<string, any> }` | Updated settings record | `admin:view`, `admin:manage` | `SystemSetting`, `AdminAuditLog` (`20261124010000`) | **`DONE`** |
-| **Settings: Ops Policy**| Planned "Operations with Admin" Tab: View Dynamic Service Policies (`OpsPolicy`) | `GET /api/v1/admin/settings/ops-policies` | None | `{ policies: Array<{ id, policyKey, policyName, config, effectiveFrom, effectiveTo }> }` | `admin:view` | `OpsPolicy` (`20261124010000_core_admin_and_catalogue`) | **`MISSING`** |
-| **Settings: Ops Policy**| Planned "Operations with Admin" Tab: Upsert Service Policy Rule | `PUT /api/v1/admin/settings/ops-policies/:key` | `{ policyName: string, config: Json, effectiveFrom?: string, effectiveTo?: string }` | Updated policy record | `admin:manage` | `OpsPolicy`, `AdminAuditLog` (`20261124010000`) | **`MISSING`** |
-| **Settings: Gate** | Verify Master Password & Issue 15-Minute Elevated Session Token | `POST /api/v1/admin/auth/verify-settings-access` | `{ password: string }` | `{ success: true, settingsAccessToken: string, expiresIn: 900 }` | `settings:access` | `Credential`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`DONE`** |
-| **Global: Header** | Global Entity & Shortcut Search Bar (`Ctrl+K` in `GlobalSearch.tsx`) | `GET /api/v1/admin/search` | `?q=query` | `{ results: Array<{ id, title, subtitle, category: "Order" \| "Vendor" \| "Rider" \| "Page", path }> }` | `dashboard:view` | `Order`, `Vendor`, `Rider`, `Product` (`20261124010000`, `20261124020000`, `20261124030000`) | **`MISSING`** |
+| **Settings: Gate** | Verify Credential with Argon2id & Issue 15-Minute Elevated Session Token | `POST /api/v1/admin/auth/verify-settings-access` | `{ password: string }` | `{ success: true, settingsAccessToken: string, expiresIn: 900 }` | `settings:access` | `Credential`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`DONE`** |
+| **Operations with Admin**| Planned "Operations with Admin" Tab: View Dynamic Service Policies (`OpsPolicy`) | `GET /api/v1/admin/settings/ops-policies` | None | `{ policies: Array<{ id, policyKey, policyName, config, effectiveFrom, effectiveTo }> }` | `admin:view` | `OpsPolicy` (`20261124010000_core_admin_and_catalogue`) | **`MISSING`** |
+| **Operations with Admin**| Planned "Operations with Admin" Tab: Upsert Service Policy Rule | `PUT /api/v1/admin/settings/ops-policies/:key` | `{ policyName: string, config: Json, effectiveFrom?: string, effectiveTo?: string }` | Updated policy record | `admin:manage` | `OpsPolicy`, `AdminAuditLog` (`20261124010000`) | **`MISSING`** |
+| **Global: Header** | Global Entity & Shortcut Search Bar (`Ctrl+K` in `GlobalSearch.tsx`) | `GET /api/v1/admin/search` | `?q=query` | `{ results: Array<{ id, title, subtitle, category: "Order" \| "Vendor" \| "Rider" \| "Product" \| "Staff", path }> }` | `dashboard:view` | `Order`, `Vendor`, `Rider`, `Product`, `User` (`20261124010000`, `20261124020000`, `20261124030000`) | **`MISSING`** |
 | **Global: Profile** | Current Admin Profile Details (`AdminProfileMenu.tsx`) | `GET /api/v1/admin/me` | None | `{ id, fullName, email, phone, roleName, directPermissions: string[] }` | `staff:view` | `User`, `AdminProfileAssignment`, `PermissionProfile` (`20261118045231`, `20261124010000`) | **`MISSING`** |
 | **Global: Profile** | Edit Personal Admin Profile (Name, phone) | `PATCH /api/v1/admin/me` | `{ fullName?: string, phone?: string }` | `{ success: true, user: { id, fullName, phone } }` | `staff:manage` | `User`, `AdminAuditLog` (`20261118045231`, `20261124010000`) | **`MISSING`** |
+| **Global: Profile** | Admin Password Change Flow | `POST /api/v1/admin/me/change-password` | `{ currentPassword, newPassword }` | `{ success: true }` | `staff:manage` | `Credential` (Central Auth table) | **`BLOCKED`** |
 | **Global: Profile** | Admin Logout & Revoke Session Family | `POST /api/v1/auth/logout` | `{ refreshToken: string }` | `{ success: true }` | None (Bearer Authenticated) | `SessionFamily`, `Session`, `RevocationEntry` (`20261118045231_init_central_auth`) | **`DONE`** |
 | **Global: Alerts** | Fetch Real-Time Admin Operational Notifications | `GET /api/v1/admin/notifications` | None | `{ notifications: AdminNotificationItem[], unreadCount: number }` | `notifications:view` | `Document`, `Product`, `Order`, `SettlementBatch` (`20261124010000`, `20261124020000`, `20261124030000`, `20261124040000`) | **`DONE`** |
-| **Global: Alerts** | Mark Single Notification Read Action | `PATCH /api/v1/admin/notifications/:id/read` | `params: { id }` | `{ success: true }` | `notifications:manage` | **In-Memory Only** (Missing `AdminNotificationRead` table) | **`PARTIAL`** |
-| **Global: Alerts** | Mark All Notifications Read Action | `POST /api/v1/admin/notifications/mark-all-read` | None | `{ success: true }` | `notifications:manage` | **In-Memory Only** (Missing `AdminNotificationRead` table) | **`PARTIAL`** |
+| **Global: Alerts** | Mark Single Notification Read Action | `PATCH /api/v1/admin/notifications/:id/read` | `params: { id }` | `{ success: true }` | `notifications:manage` | **In-Memory Only** (Requires `AdminNotificationRead` table) | **`PARTIAL`** |
+| **Global: Alerts** | Mark All Notifications Read Action | `POST /api/v1/admin/notifications/mark-all-read` | None | `{ success: true }` | `notifications:manage` | **In-Memory Only** (Requires `AdminNotificationRead` table) | **`PARTIAL`** |
 | **Global: Support** | Load On-Call Contacts & Operational Runbooks | `GET /api/v1/admin/support/contact` | None | `{ contacts, runbooks, recentTickets }` | `support:view` | Static System Config + In-Memory Tickets | **`DONE`** |
-| **Global: Support** | Submit Internal Engineering Support Ticket | `POST /api/v1/admin/support/ticket` | `{ subject, category, priority, description }` | `{ id, ticketNumber, subject, status: "OPEN", createdAt }` | `support:manage` | **In-Memory Array** (Missing `SupportTicket` table) | **`PARTIAL`** |
+| **Global: Support** | Submit Internal Engineering Support Ticket | `POST /api/v1/admin/support/tickets` | `{ subject, category, priority, description }` | `{ id, ticketNumber, subject, status: "OPEN", createdAt }` | `support:manage` | **In-Memory Array** (Requires `SupportTicket` table) | **`PARTIAL`** |
 
 ---
 
@@ -148,264 +198,179 @@ This document provides the authoritative, exhaustive gap audit and concrete phas
 | Section / Page Domain | Total Endpoints Needed | DONE | PARTIAL | MISSING | BLOCKED |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Dashboard** | 11 | 8 | 3 | 0 | 0 |
-| **Document Verification (KYC)** | 6 | 4 | 1 | 0 | 1 |
-| **Vendors & Vendor Details** | 6 | 4 | 0 | 2 | 0 |
-| **Riders & Rider Details** | 7 | 4 | 1 | 2 | 0 |
-| **Orders & Dispatch** | 7 | 5 | 0 | 2 | 0 |
+| **Document Verification (KYC)** | 8 | 4 | 1 | 2 | 1 |
+| **Vendors & Vendor Details** | 8 | 4 | 0 | 3 | 1 |
+| **Vendor Change Requests** | 5 | 0 | 0 | 5 | 0 |
+| **Riders & Fleet Logistics** | 9 | 4 | 2 | 3 | 0 |
+| **Orders & Dispatch** | 8 | 4 | 0 | 4 | 0 |
 | **Catalogue (Categories & Brands)** | 8 | 8 | 0 | 0 | 0 |
-| **Catalogue (Products & Inventory)** | 10 | 8 | 0 | 1 | 1 |
+| **Catalogue (Products & Inventory)** | 11 | 8 | 0 | 1 | 2 |
 | **Finance (Overview, Settlements, Commissions)** | 9 | 6 | 2 | 1 | 0 |
-| **Finance (Wallet, Coupons, Taxes, Payments)** | 12 | 2 | 0 | 9 | 1 |
+| **Finance (Wallets, Coupons, Taxes, Payments, Refunds, Payouts)** | 14 | 2 | 0 | 11 | 1 |
 | **Reports & Analytics** | 4 | 3 | 0 | 1 | 0 |
-| **Staff & RBAC Governance** | 8 | 4 | 1 | 2 | 1 |
+| **Staff & RBAC Governance** | 12 | 4 | 1 | 5 | 2 |
 | **Audit Logs** | 3 | 1 | 1 | 1 | 0 |
-| **Settings (6 Tabs + Ops Policy + Gate)** | 9 | 7 | 0 | 2 | 0 |
-| **Global Utilities (Search, Profile, Alerts, Support)** | 9 | 3 | 3 | 3 | 0 |
-| **GRAND TOTALS** | **109** | **67** | **12** | **26** | **4** |
+| **Settings (6 Core Tabs + Gate)** | 7 | 7 | 0 | 0 | 0 |
+| **Operations with Admin (`OpsPolicy`)** | 2 | 0 | 0 | 2 | 0 |
+| **Global Utilities (Search, Profile, Alerts, Support)** | 10 | 3 | 3 | 3 | 1 |
+| **GRAND TOTALS** | **129** | **66** | **13** | **42** | **8** |
 
 ---
 
-## 2. Detailed Breakdown: PARTIAL & BLOCKED Items
+## 2. Detailed Breakdown: 12 PARTIAL Items
 
-### Detailed Gap Analysis for PARTIAL Endpoints (12 Total)
+The audit identified 12 endpoints currently active but missing specific production features or database persistence:
+
 1. **`GET /api/v1/admin/dashboard/metrics` (24h Orders Activity)**:
-   - *What is missing:* Endpoint returns scalar totals (`ordersToday`, `revenueToday`). The frontend chart `OrdersActivityCard.tsx` requires an hourly time-series array (`Array<{ hour: string, count: number, volumePaisa: bigint }>`) grouped over the preceding 24 hours.
-2. **`GET /api/v1/admin/dashboard/metrics` (SLA Metrics)**:
-   - *What is missing:* Order fulfillment percentage and average dispatch SLA in minutes are not aggregated; currently hardcoded on the client.
+   - *Current Behavior:* Returns scalar totals (`ordersToday`, `revenueToday`).
+   - *What is Missing:* The frontend chart `OrdersActivityCard.tsx` requires an hourly time-series array (`Array<{ hour: string; count: number; volumePaisa: bigint }>`) grouped over the preceding 24-hour period when queried with `?period=24h`.
+2. **`GET /api/v1/admin/dashboard/metrics` (Platform Fulfillment SLA)**:
+   - *Current Behavior:* Returns operational counts only.
+   - *What is Missing:* Platform SLA percentage (`fulfillmentRate`), on-time delivery percentage (`onTimePct`), and average dispatch SLA in minutes (`avgDeliveryMins`) are not calculated from `DeliveryAssignment` timestamps; currently hardcoded on the client.
 3. **`GET /api/v1/admin/reports/vendors` (Dashboard Top Vendors)**:
-   - *What is missing:* Does not accept `sortBy=revenue` or `limit` query parameters; returns unranked raw vendor aggregations.
-4. **`GET /api/v1/admin/verification/applicants` (KYC Facet Stats)**:
-   - *What is missing:* The stat cards on `DocumentVerificationPage.tsx` require counts broken down by `PENDING`, `UNDER_REVIEW`, `APPROVED`, and `REJECTED`. The current endpoint only returns the total count for the filtered query, forcing the frontend to make 4 separate HTTP requests or guess counts.
-5. **`GET /api/v1/admin/riders/locations` (Rider Geo Fleet)**:
-   - *What is missing:* `GET /riders/:id` exposes individual coordinates, but there is no fleet-wide polling endpoint returning active coordinates (`latitude`, `longitude`, `availability`, `lastPingAt`) for all `ONLINE` riders.
-6. **`GET /api/v1/admin/finance/overview` (Historical Time-Series)**:
-   - *What is missing:* Overview returns current totals; missing historical daily GMV and commission trend arrays needed for charts in `FinanceOverviewPage.tsx`.
-7. **`GET /api/v1/admin/finance/settlements/:id/payouts`**:
-   - *What is missing:* Settlement batches are listed and locked, but individual vendor and rider payout items (`Payout` model) are not returned as an itemized breakdown.
-8. **`PATCH /api/v1/admin/staff/:id/status`**:
-   - *What is missing:* Dedicated toggle endpoint to deactivate/reactivate staff without modifying their assigned role profile.
-9. **`GET /api/v1/admin/audit-logs/:id`**:
-   - *What is missing:* Detailed single-record audit log inspection route for viewing the complete JSON diff payload.
-10. **`PATCH /api/v1/admin/notifications/:id/read`**:
-    - *What is missing:* Tracked only in a transient JavaScript `Set<string>` in memory; read receipts are lost upon server restart or load balancer worker recycling.
-11. **`POST /api/v1/admin/notifications/mark-all-read`**:
-    - *What is missing:* In-memory only; lacks database persistence.
-12. **`POST /api/v1/admin/support/ticket`**:
-    - *What is missing:* Generates an ID and writes an `AuthAuditLog` event, but stores the actual ticket payload in an in-memory array (`inMemoryTickets = []`) because no `SupportTicket` table exists.
-
-### Unblocking Roadmap for BLOCKED Endpoints (4 Total)
-1. **`GET /api/v1/admin/files/:id/view-url` (KYC Asset Streaming)**:
-   - *Blocker:* `FileAsset` exists in schema, but there is no S3/Cloud storage client configured to generate time-limited presigned GET URLs for sensitive government documents.
-   - *How to Unblock:* Provision S3 / Cloudflare R2 bucket credentials and implement `StorageService.getPresignedDownloadUrl(fileAsset.storageKey)`.
-2. **`POST /api/v1/admin/files/presigned-url` (Product Image Uploads)**:
-   - *Blocker:* Frontend currently bypasses the backend and uploads directly to unsigned Cloudinary presets.
-   - *How to Unblock:* Implement `POST /api/v1/admin/files/presigned-url` to generate secure, pre-authenticated PUT URLs and register the resulting `FileAsset` record in PostgreSQL.
-3. **`POST /api/v1/admin/finance/payments/:id/sync` (Gateway Webhook Nodal Sync)**:
-   - *Blocker:* Requires active payment gateway credentials (Razorpay / Cashfree) and an external gateway API client to query payment reconciliation status out-of-band.
-   - *How to Unblock:* Configure `PAYMENT_GATEWAY_KEY` and implement provider polling adapter.
-4. **`PUT /api/v1/admin/roles/:id/permissions` (System Profile Permission Matrix Save)**:
-   - *Blocker:* `PermissionProfile.isSystem` is `true` for Super Admin, Operations, Finance, and Support. Mutating system profiles dynamically risks corrupting foundational authorization baselines.
-   - *How to Unblock:* Architectural decision: enforce that system profiles are immutable baselines, while custom roles (`isSystem = false`) are freely editable via `POST /roles` and `PUT /roles/:id/permissions`.
+   - *Current Behavior:* Returns unranked raw vendor aggregations.
+   - *What is Missing:* Query parameter filtering for `sortBy=revenue` and `limit=5` to rank and return top-performing vendors over specified time windows.
+4. **`GET /api/v1/admin/verification/applicants/stats` (KYC Facet Stats)**:
+   - *Current Behavior:* Returns high-level applicant counts.
+   - *What is Missing:* Independent breakdown counts for vendor applicants versus rider applicants across all four statuses (`PENDING`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`), forcing the frontend to guess or make repeated queries.
+5. **`GET /api/v1/admin/riders/locations` (Rider Geo Fleet Telemetry)**:
+   - *Current Behavior:* Coordinates only queryable per individual rider in detail view.
+   - *What is Missing:* Fleet-wide polling endpoint returning real-time GPS coordinates (`latitude`, `longitude`, `availability`, `lastPingAt`) for all `ONLINE` riders.
+6. **`GET /api/v1/admin/riders/:id/deliveries` (Rider Delivery History)**:
+   - *Current Behavior:* Rider details endpoint returns limited recent assignment IDs.
+   - *What is Missing:* Paginated delivery history endpoint with status, store name, customer locality, payout amount, and transit timestamps.
+7. **`GET /api/v1/admin/finance/overview` (Financial Historical Revenue Time-Series)**:
+   - *Current Behavior:* Returns current cumulative financial balances.
+   - *What is Missing:* Historical daily GMV, platform commission, and payout time-series bucketing (`?interval=daily&days=30`) for time-series charts in `FinanceOverviewPage.tsx`.
+8. **`GET /api/v1/admin/finance/settlements/:id/payouts` (Itemized Settlement Payouts)**:
+   - *Current Behavior:* Settlement batches can be listed and locked.
+   - *What is Missing:* Itemized payout list (`Payout` model) detailing individual vendor and rider disbursements, bank accounts, gross/net splits, and status.
+9. **`PATCH /api/v1/admin/staff/:id/status` (Toggle Staff Status)**:
+   - *Current Behavior:* Modifying staff requires updating their role via `PATCH /staff/:id/role`.
+   - *What is Missing:* Dedicated, clean endpoint to activate/deactivate staff accounts without modifying their assigned role profile.
+10. **`GET /api/v1/admin/audit-logs/:id` (Audit Log JSON Diff)**:
+    - *Current Behavior:* Audit table lists basic summary records.
+    - *What is Missing:* Deep single-record inspection endpoint returning the full before/after JSON diff (`oldValues` vs `newValues`) and request metadata.
+11. **`PATCH /api/v1/admin/notifications/:id/read` & `POST /api/v1/admin/notifications/mark-all-read`**:
+    - *Current Behavior:* Tracked in a transient in-memory `Set<string>`.
+    - *What is Missing:* Database persistence table `AdminNotificationRead` (`adminUserId`, `notificationId`, `readAt`); read states are wiped on process restart.
+12. **`POST /api/v1/admin/support/tickets` (Submit Support Ticket)**:
+    - *Current Behavior:* Generates an ID and audit event, but stores the ticket payload in a transient in-memory array (`inMemoryTickets = []`).
+    - *What is Missing:* Persistent database table `SupportTicket` (`ticketNumber`, `subject`, `category`, `priority`, `description`, `status`, `submittedByUserId`).
 
 ---
 
-## 3. Schema Gaps & Proposed Additive Migrations
+## 3. Full BLOCKED List & Unblocking Roadmap
 
-To support all missing and partial features without breaking runtime permissions or altering existing migrations, the following **additive migrations** are proposed:
+The following 8 endpoints or capabilities are blocked by architecture boundaries, Central Auth ownership, or missing external credentials:
 
-### Proposed Additive Migration: `20261126120000_admin_features_completion`
+1. **S3 / Cloud Storage Credentials (KYC Previews & Presigned Media Uploads)**
+   - *Affected Endpoints:*
+     - `GET /api/v1/admin/verification/documents/:id/preview`
+     - `GET /api/v1/admin/files/:id/view-url`
+     - `POST /api/v1/admin/files/presigned-url`
+   - *Reason:* S3/R2 storage bucket credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`) are not configured in environment variables. Storage service cannot generate secure pre-signed PUT/GET URLs.
+   - *Who Must Unblock:* **DevOps / Cloud Infrastructure Team** (provision private KYC S3 bucket and CDN public media bucket).
+2. **Admin Password Change (`POST /api/v1/admin/me/change-password`)**
+   - *Affected Endpoints:* `POST /api/v1/admin/me/change-password`
+   - *Reason:* The `Credential` table and password hashing algorithms are owned strictly by the Central Auth service. Admin modules cannot directly mutate or reset credentials without an authorized Central Auth password mutation flow.
+   - *Who Must Unblock:* **Central Auth Team**.
+3. **Staff Invitation Acceptance (`POST /api/v1/auth/accept-invite`)**
+   - *Affected Endpoints:* `POST /api/v1/auth/accept-invite`
+   - *Reason:* This is a public token-gated authentication endpoint that creates user credentials in `Credential` table and initial session in Central Auth domain. Admin modules are strictly forbidden from modifying `apps/backend/src/modules/auth`.
+   - *Who Must Unblock:* **Central Auth Team**.
+4. **System Permission Profile Matrix Modification (`PUT /api/v1/admin/roles/:id/permissions`)**
+   - *Affected Endpoints:* `PUT /api/v1/admin/roles/:id/permissions`
+   - *Reason:* `PermissionProfile` and `ProfilePermission` are among the 19 Central Auth tables where `fillcart_app_user` has read-only rights and system profiles (`isSystem = true`) must remain immutable baselines to prevent privilege escalation.
+   - *Who Must Unblock:* **Security Architect & Central Auth Team** (decide whether custom roles (`isSystem = false`) can be managed by admin, or whether profile grants are exclusively managed via migrations).
+5. **Product Direct Vendor Association (`Product.vendorId`)**
+   - *Affected Endpoints:* `POST /api/v1/admin/products`, `GET /api/v1/admin/products?vendorId=...`
+   - *Reason:* `Product` schema currently links only to `Category` and `Brand`, with store inventory linked through `InventoryBalance`. Adding direct `Product.vendorId` requires a catalog schema update.
+   - *Who Must Unblock:* **Catalog & Marketplace Team**.
+6. **Marketing Admin and External Roles Profiles**
+   - *Affected Endpoints:* `GET /api/v1/admin/roles`, `POST /api/v1/admin/staff/invite` (with marketing/external role)
+   - *Reason:* The baseline auth seed defines 4 standard admin profiles (`Super Admin`, `Operations`, `Finance`, `Support`). `Marketing Admin` and external roles are not defined in the central authorization baseline.
+   - *Who Must Unblock:* **Security / IAM Team**.
+7. **Vendor Email Change (`PATCH /api/v1/admin/vendors/:id/email`)**
+   - *Affected Endpoints:* `PATCH /api/v1/admin/vendors/:id/email`
+   - *Reason:* The `User` table (which stores `email` and `emailNormalized`) is a Central Auth table. Admin modules cannot directly alter user identity email records because email is tied to authentication identity, login credentials, and session tokens.
+   - *Who Must Unblock:* **Central Auth Team**.
+8. **Payment Gateway Out-of-Band Sync (`POST /api/v1/admin/finance/payments/:id/sync`)**
+   - *Affected Endpoints:* `POST /api/v1/admin/finance/payments/:id/sync`
+   - *Reason:* Requires live payment gateway API credentials (Razorpay/Cashfree key/secret) and an active external API reconciliation adapter.
+   - *Who Must Unblock:* **Payments Integration Team / Finance Operations**.
 
+---
+
+## 4. Vendor Change Requests (Plan Specification)
+
+Vendors frequently request modifications to their operational profile (e.g. shop address, business hours, emergency contacts). For security, operational integrity, and fraud prevention:
+* **Mobile Number:** Strictly immutable via self-service change requests. Mobile changes require re-KYC and central identity verification.
+* **Store-Level Products:** Super Admin can deactivate/reactivate specific products at a vendor store level (`PATCH /api/v1/admin/vendors/:id/products/:productId/status`).
+* **Vendor-App Submission Endpoint:** **OUT OF SCOPE** for the admin backend (handled by vendor mobile API). Admin backend only provides governance endpoints to view, review, approve, and reject requests.
+
+### Proposed Table Schema: `VendorChangeRequest`
 ```sql
--- 1. Persistent Admin Notification Read Receipts
-CREATE TABLE "AdminNotificationRead" (
+CREATE TYPE "VendorChangeRequestType" AS ENUM ('ADDRESS', 'BANK_ACCOUNT', 'STORE_HOURS', 'BUSINESS_INFO');
+CREATE TYPE "VendorChangeRequestStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+
+CREATE TABLE "VendorChangeRequest" (
     "id" TEXT NOT NULL,
-    "adminUserId" TEXT NOT NULL,
-    "notificationId" TEXT NOT NULL,
-    "readAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "AdminNotificationRead_pkey" PRIMARY KEY ("id")
-);
-CREATE UNIQUE INDEX "AdminNotificationRead_adminUserId_notificationId_key" 
-ON "AdminNotificationRead"("adminUserId", "notificationId");
-CREATE INDEX "AdminNotificationRead_adminUserId_idx" ON "AdminNotificationRead"("adminUserId");
-
-ALTER TABLE "AdminNotificationRead" ADD CONSTRAINT "AdminNotificationRead_adminUserId_fkey" 
-FOREIGN KEY ("adminUserId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- 2. Internal Engineering & Operational Support Tickets
-CREATE TYPE "SupportTicketCategory" AS ENUM (
-    'BUG_REPORT', 
-    'PAYMENT_GATEWAY', 
-    'DISPATCH_SYSTEM', 
-    'DATABASE_SYNC', 
-    'ACCESS_PERMISSION', 
-    'FEATURE_REQUEST', 
-    'OTHER'
-);
-
-CREATE TYPE "SupportTicketPriority" AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL');
-CREATE TYPE "SupportTicketStatus" AS ENUM ('OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED');
-
-CREATE TABLE "SupportTicket" (
-    "id" TEXT NOT NULL,
-    "ticketNumber" TEXT NOT NULL,
-    "adminUserId" TEXT NOT NULL,
-    "subject" TEXT NOT NULL,
-    "category" "SupportTicketCategory" NOT NULL,
-    "priority" "SupportTicketPriority" NOT NULL DEFAULT 'MEDIUM',
-    "description" TEXT NOT NULL,
-    "status" "SupportTicketStatus" NOT NULL DEFAULT 'OPEN',
-    "resolvedAt" TIMESTAMP(3),
-    "resolvedByUserId" TEXT,
+    "vendorId" TEXT NOT NULL,
+    "type" "VendorChangeRequestType" NOT NULL,
+    "oldValue" JSONB NOT NULL,
+    "newValue" JSONB NOT NULL,
+    "status" "VendorChangeRequestStatus" NOT NULL DEFAULT 'PENDING',
+    "reason" TEXT,
+    "reviewedBy" TEXT,
+    "reviewedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "SupportTicket_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "VendorChangeRequest_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "SupportTicket_ticketNumber_key" ON "SupportTicket"("ticketNumber");
-CREATE INDEX "SupportTicket_adminUserId_idx" ON "SupportTicket"("adminUserId");
-CREATE INDEX "SupportTicket_status_priority_idx" ON "SupportTicket"("status", "priority");
 
-ALTER TABLE "SupportTicket" ADD CONSTRAINT "SupportTicket_adminUserId_fkey" 
-FOREIGN KEY ("adminUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-ALTER TABLE "SupportTicket" ADD CONSTRAINT "SupportTicket_resolvedByUserId_fkey" 
-FOREIGN KEY ("resolvedByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+CREATE INDEX "VendorChangeRequest_vendorId_idx" ON "VendorChangeRequest"("vendorId");
+CREATE INDEX "VendorChangeRequest_status_idx" ON "VendorChangeRequest"("status");
+ALTER TABLE "VendorChangeRequest" ADD CONSTRAINT "VendorChangeRequest_vendorId_fkey" 
+FOREIGN KEY ("vendorId") REFERENCES "Vendor"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VendorChangeRequest" ADD CONSTRAINT "VendorChangeRequest_reviewedBy_fkey" 
+FOREIGN KEY ("reviewedBy") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- 3. Product-to-Vendor Direct Ownership Association
--- In schema.prisma, Product only links to Category and Brand.
--- Add nullable vendorId to allow vendor-submitted catalog products.
-ALTER TABLE "Product" ADD COLUMN "vendorId" TEXT;
-CREATE INDEX "Product_vendorId_idx" ON "Product"("vendorId");
-ALTER TABLE "Product" ADD CONSTRAINT "Product_vendorId_fkey" 
-FOREIGN KEY ("vendorId") REFERENCES "Vendor"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- 4. Grant Runtime Permissions to fillcart_app_user
-GRANT SELECT, INSERT, UPDATE ON "AdminNotificationRead" TO fillcart_app_user;
-GRANT SELECT, INSERT, UPDATE ON "SupportTicket" TO fillcart_app_user;
+GRANT SELECT, INSERT, UPDATE ON "VendorChangeRequest" TO fillcart_app_user;
 ```
 
----
-
-## 4. Shared Concerns Architecture
-
-### 1. File Upload & Download Pipeline (KYC & Product Media)
-* **Current State:** Frontend uses direct, unsigned Cloudinary uploads with Data URL fallback (`cloudinaryService.ts`). Document verification loads mock preview URLs.
-* **Architecture Solution:** Implement an S3/R2-compatible storage abstraction:
-  - `POST /api/v1/admin/files/presigned-upload`: Accepts `{ filename, mimeType, fileSizeBytes, category }`, validates size/MIME whitelist, creates a `FileAsset` row with `storageKey = "uploads/${uuid}/${filename}"`, and returns a 15-minute presigned PUT URL.
-  - `GET /api/v1/admin/files/:id/view-url`: Verifies admin permissions (`verification:view` for documents, `products:view` for media), generates a 5-minute presigned GET URL with `Content-Disposition: inline`.
-  - Storage bucket isolation: KYC government documents must reside in a strictly private, non-public bucket (`fillcart-kyc-documents`), while product photos reside in a CDN-cached public bucket (`fillcart-media-public`).
-
-### 2. Streaming CSV & Excel Exports
-* **Current State:** Export buttons on Vendors, Riders, Orders, and Audit Logs trigger browser mock timeouts or alert toasts.
-* **Architecture Solution:** Never buffer full datasets in Node.js process memory:
-  - Implement streaming cursor queries using Prisma (`prisma.order.findMany({ cursor: ... })` or PostgreSQL server-side cursors).
-  - Pipe rows through `csv-stringify` directly into the HTTP response stream (`Content-Type: text/csv`, `Transfer-Encoding: chunked`).
-  - Cap maximum export window to 30 days or 50,000 records per export; enforce strict rate limits (maximum 3 exports per admin per 10 minutes) to prevent database denial-of-service.
-
-### 3. Unified Global Search
-* **Current State:** `GlobalSearch.tsx` executes against a static client-side array `SEARCH_DATABASE` of 30 mock items.
-* **Architecture Solution:**
-  - Route: `GET /api/v1/admin/search?q=:query`
-  - When query matches `ORD-` prefix: executes targeted index query against `Order.orderNumber`.
-  - When query is alphanumeric: executes concurrent parallel queries (`Promise.all`) using PostgreSQL ILIKE / prefix indexes:
-    1. `Vendor.findMany({ where: { businessName: { startsWith: q, mode: 'insensitive' } }, take: 4 })`
-    2. `Rider.findMany({ where: { fullName: { startsWith: q, mode: 'insensitive' } }, take: 4 })`
-    3. `Product.findMany({ where: { name: { startsWith: q, mode: 'insensitive' } }, take: 4 })`
-  - Returns unified JSON array: `Array<{ id, title, subtitle, category: 'Order' | 'Vendor' | 'Rider' | 'Product', path }>` within 50ms SLA.
-
-### 4. Concurrency, Locking & Idempotency
-* All state mutations and financial actions (`orders/:id/cancel`, `orders/:id/assign-rider`, `finance/settlements/:id/process`, `finance/wallets/:id/adjust`) must:
-  1. Enforce transactional consistency with `prisma.$transaction`.
-  2. Implement optimistic concurrency checks (`where: { id, updatedAt: existing.updatedAt }`) to prevent lost updates or double-clicks.
-  3. Support client-supplied `Idempotency-Key` headers stored in Redis/DB with 24-hour expiration for payment and payout disbursements.
+### Endpoints
+1. `GET /api/v1/admin/vendors/change-requests` (`vendors:view`): Paginated list of change requests with `status` and `type` filters.
+2. `GET /api/v1/admin/vendors/change-requests/:id` (`vendors:view`): Single change request with old vs new diff and vendor details.
+3. `POST /api/v1/admin/vendors/change-requests/:id/approve` (`vendors:manage`): Approves the request in a database transaction, atomically applies the updated address/details to the `Vendor` or `Store` table, writes an `AdminAuditLog` row, and records `reviewedBy` and `reviewedAt`.
+4. `POST /api/v1/admin/vendors/change-requests/:id/reject` (`vendors:manage`): Rejects the request, requires a mandatory `reason` string, records `reviewedBy` and `reviewedAt`, and writes an `AdminAuditLog` row.
+5. `PATCH /api/v1/admin/vendors/:id/products/:productId/status` (`vendors:manage`): Deactivates or reactivates a product for that vendor's store with reason and audit log.
 
 ---
 
-## 5. Recommended Build Order (Batches 1 to 6)
+## 5. Implementation Roadmap (Phased Batches)
 
 ```mermaid
 flowchart TD
-    B1["Batch 1: Staff, Roles & Authentication<br/>(6 endpoints)"] --> B2["Batch 2: Global Search, Admin Profile & Persistent Alerts<br/>(7 endpoints)"]
-    B2 --> B3["Batch 3: Finance Ledger (Wallets, Payments, Taxes, Coupons)<br/>(11 endpoints)"]
-    B3 --> B4["Batch 4: Streaming Exports & File Storage Pipeline<br/>(8 endpoints)"]
-    B4 --> B5["Batch 5: Operations Policies & Emergency Controls<br/>(3 endpoints)"]
-    B5 --> B6["Batch 6: Advanced Analytics & Logistics Telemetry<br/>(7 endpoints)"]
+    B1["Batch 1: Admin Profile, Global Search, Persistent Utilities & Ops Policies<br/>(GET/PATCH /me, GET /search, Persistent Notifications, Support Tickets, OpsPolicy)"]
+    B2["Batch 2: Staff Management & Custom Roles<br/>(Staff Details, Edit, Resend Invite, Direct Permissions)"]
+    B3["Batch 3: Vendor & Rider Lifecycle<br/>(Create/Edit Vendors & Riders, Delivery History, Change Requests)"]
+    B4["Batch 4: Orders Dispatch & State Machine<br/>(Order Transitions, Heatmap, Cancellation & Invoice)"]
+    B5["Batch 5: Complete Finance Ledger<br/>(Wallets, Payments, Taxes, Coupons, Refunds, Payouts)"]
+    B6["Batch 6: KYC Document Preview & Streaming Exports<br/>(Signed Previews, CSV/PDF Streaming Exports)"]
+
+    B1 --> B2 --> B3 --> B4 --> B5 --> B6
 ```
 
-### Batch 1: Staff Onboarding, RBAC Matrix & Profile Persistence
-* **Estimated Endpoints:** 6 endpoints
+### Batch 1: Admin Profile, Global Search, Persistent Utilities & Ops Policies (Current Batch)
 * **Scope:**
-  - `POST /api/v1/auth/accept-invite`: Staff invitation acceptance and credential creation.
-  - `PATCH /api/v1/admin/staff/:id/status`: Dedicated active/deactivate toggle.
-  - `PUT /api/v1/admin/staff/:id/permissions`: Direct staff permission overrides (`StaffDirectPermission`).
-  - `POST /api/v1/admin/roles`: Create custom `PermissionProfile`.
-  - `PUT /api/v1/admin/roles/:id/permissions`: Update custom profile permissions.
-* **Dependencies & Pre-Decisions:**
-  - Establish that system profiles (`Super Admin`, `Operations`, `Finance`, `Support`) cannot be mutated; only custom profiles can be modified.
-  - Token hashing scheme for `AdminInvitation.tokenHash`.
-
-### Batch 2: Global Search, Admin Profile & Persistent Notifications
-* **Estimated Endpoints:** 7 endpoints
-* **Scope:**
-  - `GET /api/v1/admin/me`: Fetch authenticated admin profile details.
-  - `PATCH /api/v1/admin/me`: Edit admin profile information.
-  - `GET /api/v1/admin/search`: High-performance multi-entity search endpoint.
-  - Apply Additive Migration for `AdminNotificationRead` and `SupportTicket`.
+  - `GET /api/v1/admin/me`: Fetch authenticated admin profile, role, and direct permissions.
+  - `PATCH /api/v1/admin/me`: Edit admin profile fields (`fullName`, `phone`). Password change stays BLOCKED.
+  - `GET /api/v1/admin/search`: High-performance multi-entity search across Vendors, Riders, Orders, Products, and Staff.
+  - Additive Migration for `AdminNotificationRead` and `SupportTicket`.
   - Re-wire `notifications.service.ts` to persist read receipts to `AdminNotificationRead`.
-  - Re-wire `support.service.ts` to persist tickets to `SupportTicket`.
-
-### Batch 3: Complete Finance Ledger (Wallets, Payments, Taxes, Coupons)
-* **Estimated Endpoints:** 11 endpoints
-* **Scope:**
-  - Wallet overview, transactions ledger, and admin adjustments (`GET/POST /finance/wallets/...`).
-  - Live payment gateway transactions list and receipt view (`GET /finance/payments/...`).
-  - Tax slabs list, update, and GSTR reporting (`GET/PUT /finance/taxes/...`).
-  - Coupon status toggles, edits, and redemptions history (`PATCH/GET /finance/coupons/...`).
-  - Itemized settlement payouts list (`GET /finance/settlements/:id/payouts`).
-* **Dependencies & Pre-Decisions:**
-  - All database tables already exist in `20261124040000_core_finance`.
-
-### Batch 4: Streaming Exports & S3 Presigned File Storage
-* **Estimated Endpoints:** 8 endpoints
-* **Scope:**
-  - Presigned upload and download endpoints (`/files/presigned-url`, `/files/:id/view-url`).
-  - Streaming CSV exports for Vendors, Riders, Orders, Audit Logs, and Tax Reports.
-  - Bank NACH/NEFT settlement disbursement file download (`GET /finance/settlements/:id/export`).
-* **Dependencies & Pre-Decisions:**
-  - Cloud storage bucket provisioning and credentials.
-
-### Batch 5: Operations Policies & Emergency Controls
-* **Estimated Endpoints:** 3 endpoints
-* **Scope:**
-  - Implement planned "Operations with Admin" tab using existing `OpsPolicy` table (`GET/PUT /settings/ops-policies/...`).
-  - Support emergency platform killswitches, rain/surge pricing multipliers, and holiday dispatch rules.
-
-### Batch 6: Advanced Analytics & Logistics Telemetry
-* **Estimated Endpoints:** 7 endpoints
-* **Scope:**
-  - Hourly 24h order activity bucketing.
-  - Real-time online rider location telemetry polling (`GET /riders/locations`).
-  - PDF invoice generation for customer orders.
-
----
-
-## 6. Frontend Mock-Only Features & Simplification Recommendations
-
-### Features That Currently Have No Backend (Pure Mock)
-1. **Cloudinary Direct Unsigned Uploads (`cloudinaryService.ts`):** Directly attempts to upload packaging and KYC images to third-party Cloudinary using client-side keys; falls back to raw data URLs in local memory.
-2. **Order Receipt Modal (`ReceiptModal.tsx`):** Purely generates an in-browser mock HTML receipt without querying or validating official tax invoice records.
-3. **Financial Statement Generation Modal (`GenerateStatementModal.tsx`):** Emits simulated download progress bars and generates mock CSV files on the client.
-4. **Export Buttons Across All Tables:** Clicking "Export to CSV" on Orders, Vendors, Riders, Audit Logs, and Taxes currently calls mock delays and triggers fake browser downloads.
-5. **Global Search Database (`GlobalSearch.tsx`):** Searches a hardcoded static array of 30 mock strings.
-6. **Support Runbooks & Ticket Creation (`AdminSupportModal.tsx`):** Displays static runbook text and stores created tickets in an in-memory array that resets on server reload.
-
-### Recommended Frontend Simplifications & Removals
-1. **Remove In-Browser Role Switcher (`AdminProfileMenu.tsx`):**
-   - *Issue:* The profile menu contains tabs allowing the user to switch their active role (`Super Admin`, `Operations`, `Finance`, `Support`) on the fly inside the browser.
-   - *Recommendation:* Remove this dev-only toggle in production. Staff roles must be governed strictly by the JWT identity and `AdminProfileAssignment` table in the database.
-2. **Consolidate Duplicate Export Modals:**
-   - *Issue:* Multiple custom export dialogs (`GenerateStatementModal`, `ExportModal`) exist with duplicate date pickers and format dropdowns.
-   - *Recommendation:* Unify into a single, standardized `<ExportButton endpoint="/api/v1/admin/.../export" />` component that handles stream downloads and toast notifications automatically.
-3. **Remove Client-Side Mock Fallback Mode (`VITE_USE_MOCK_API`):**
-   - *Issue:* Dual code paths in `adminApi.ts` check `if (isMockMode())` and return stale data from `staffData.ts` or `products.ts`, masking real backend errors during integration testing.
-   - *Recommendation:* Deprecate `isMockMode()`; ensure the dashboard fails visibly with clear connection error boundaries when the backend is unreachable.
+  - Re-wire `support.service.ts` to persist tickets to `SupportTicket` (`GET /support/tickets` and `POST /support/tickets`).
+  - `GET /api/v1/admin/settings/ops-policies` and `PUT /api/v1/admin/settings/ops-policies/:key` backed by `OpsPolicy`, guarded by `x-settings-grant` elevated token.
+* **Database Migration:** Additive migration only on local DB (`127.0.0.1:5432`). Snapshot proof verifying 19 Central Auth tables remain untouched.
+* **Testing:** 100% test coverage verifying 200, 401, 403, 400, 404, 409 error responses and audit logging.
