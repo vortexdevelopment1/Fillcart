@@ -5,6 +5,8 @@ import type { VerificationController } from "../controllers/verification.control
 import {
   getApplicantsQuerySchema,
   reviewDocumentSchema,
+  requestReuploadSchema,
+  approveAllDocumentsSchema,
   applicantDecisionSchema,
 } from "@fillcart/validations";
 
@@ -16,6 +18,13 @@ export function createVerificationRouter(
   deps: VerificationRouterDependencies
 ): Router {
   const router = Router();
+
+  // GET /api/v1/admin/verification/applicants/stats
+  router.get(
+    "/applicants/stats",
+    requirePermission("verification", "view"),
+    deps.verificationController.getApplicantStats
+  );
 
   // GET /api/v1/admin/verification/applicants
   router.get(
@@ -38,6 +47,43 @@ export function createVerificationRouter(
     requirePermission("verification", "review"),
     validateRequest({ body: reviewDocumentSchema }),
     deps.verificationController.reviewDocument
+  );
+
+  // POST /api/v1/admin/verification/documents/:id/request-reupload
+  router.post(
+    "/documents/:id/request-reupload",
+    requirePermission("verification", "review"),
+    validateRequest({ body: requestReuploadSchema }),
+    deps.verificationController.requestReupload
+  );
+
+  // POST /api/v1/admin/verification/applicants/:id/approve-all
+  router.post(
+    "/applicants/:id/approve-all",
+    requirePermission("verification", "decide"),
+    validateRequest({ body: approveAllDocumentsSchema }),
+    deps.verificationController.approveAllDocuments
+  );
+
+  // GET /api/v1/admin/verification/documents/:id/preview
+  router.get(
+    "/documents/:id/preview",
+    requirePermission("verification", "view"),
+    deps.verificationController.getDocumentPreview
+  );
+
+  // GET /api/v1/admin/verification/documents/:id/download
+  router.get(
+    "/documents/:id/download",
+    requirePermission("verification", "view"),
+    deps.verificationController.getDocumentDownload
+  );
+
+  // GET /api/v1/admin/verification/documents/:id/reviews
+  router.get(
+    "/documents/:id/reviews",
+    requirePermission("verification", "view"),
+    deps.verificationController.getDocumentReviews
   );
 
   // POST /api/v1/admin/verification/applicants/:id/decision

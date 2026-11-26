@@ -133,6 +133,15 @@ export const reviewDocumentSchema = z.object({
   remarks: z.string().optional(),
 });
 
+export const requestReuploadSchema = z.object({
+  reason: z.string().min(3, "Reason must be at least 3 characters"),
+  remarks: z.string().optional(),
+});
+
+export const approveAllDocumentsSchema = z.object({
+  notes: z.string().optional(),
+});
+
 export const applicantDecisionSchema = z.object({
   decision: z.enum(["APPROVED", "REJECTED"]),
   notes: z.string().optional(),
@@ -329,6 +338,8 @@ export type CreateSupportTicketRequest = z.infer<typeof createSupportTicketSchem
 export type DashboardSummaryQuery = z.infer<typeof dashboardSummaryQuerySchema>;
 export type GetApplicantsQuery = z.infer<typeof getApplicantsQuerySchema>;
 export type ReviewDocumentRequest = z.infer<typeof reviewDocumentSchema>;
+export type RequestReuploadRequest = z.infer<typeof requestReuploadSchema>;
+export type ApproveAllDocumentsRequest = z.infer<typeof approveAllDocumentsSchema>;
 export type ApplicantDecisionRequest = z.infer<typeof applicantDecisionSchema>;
 export type GetVendorsQuery = z.infer<typeof getVendorsQuerySchema>;
 export type UpdateVendorStatusRequest = z.infer<typeof updateVendorStatusSchema>;

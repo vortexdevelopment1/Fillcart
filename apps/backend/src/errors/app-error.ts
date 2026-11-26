@@ -99,6 +99,16 @@ export class MigrationPendingError extends AppError {
   }
 }
 
+export class ServiceUnavailableError extends AppError {
+  constructor(
+    message: string = "Service Unavailable",
+    code: ErrorCode = ("SERVICE_UNAVAILABLE" as any),
+    details?: FieldError[]
+  ) {
+    super(message, 503, code, details);
+  }
+}
+
 export function handlePrismaTableErrors(err: unknown): never {
   const pErr = err as { code?: string; message?: string };
   if (

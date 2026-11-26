@@ -1172,6 +1172,20 @@ paths:
         "503":
           $ref: "#/components/responses/ErrorResponse"
 
+  /api/v1/admin/verification/applicants/stats:
+    get:
+      summary: Get KYC Applicant Statistics and Facet Counts
+      operationId: getApplicantStats
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: KYC applicant status breakdown
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
   /api/v1/admin/verification/applicants/{id}:
     get:
       summary: Get Applicant Details & KYC Documents
@@ -1210,6 +1224,108 @@ paths:
         "200":
           description: Document review outcome recorded
         "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/documents/{id}/request-reupload:
+    post:
+      summary: Request Document Re-upload
+      operationId: requestDocumentReupload
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestReuploadRequest"
+      responses:
+        "200":
+          description: Re-upload requested successfully
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/applicants/{id}/approve-all:
+    post:
+      summary: Bulk Approve All Documents for Applicant
+      operationId: approveAllApplicantDocuments
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveAllDocumentsRequest"
+      responses:
+        "200":
+          description: All applicable documents approved
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/documents/{id}/preview:
+    get:
+      summary: Get Document Preview URL or Stream
+      operationId: getDocumentPreview
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Document preview URL or redirect
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/documents/{id}/download:
+    get:
+      summary: Download KYC Document
+      operationId: downloadDocument
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Document file download stream
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
           $ref: "#/components/responses/ErrorResponse"
 
   /api/v1/admin/verification/applicants/{id}/decision:
@@ -2509,6 +2625,21 @@ components:
         reason:
           type: string
         remarks:
+          type: string
+
+    RequestReuploadRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+        remarks:
+          type: string
+
+    ApproveAllDocumentsRequest:
+      type: object
+      properties:
+        notes:
           type: string
 
     ApplicantDecisionRequest:
