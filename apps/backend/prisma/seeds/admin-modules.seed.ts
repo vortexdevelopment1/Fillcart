@@ -27,6 +27,13 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
     { action: "cancel", resource: "orders", description: "Cancel customer orders with audit trail and refund trigger" },
     { action: "assign_rider", resource: "orders", description: "Manually assign or reassign delivery riders" },
 
+    // Products & Catalogue
+    { action: "view", resource: "products", description: "View products, categories, and brands" },
+    { action: "manage", resource: "products", description: "Manage products, categories, brands, and moderation" },
+
+    // Inventory
+    { action: "manage", resource: "inventory", description: "Manage warehouse inventory and stock adjustments" },
+
     // Finance Hub
     { action: "view", resource: "finance", description: "View finance KPIs, revenue overview, settlements, commissions, coupons, and taxes" },
     { action: "process", resource: "finance", description: "Process and lock settlement payout batches" },
@@ -92,6 +99,9 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
       "orders:view",
       "orders:cancel",
       "orders:assign_rider",
+      "products:view",
+      "products:manage",
+      "inventory:manage",
       "reports:view",
       "notifications:view",
       "notifications:manage",
@@ -100,6 +110,8 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
     ],
     "Finance": [
       "dashboard:view",
+      "orders:view",
+      "vendors:view",
       "finance:view",
       "finance:process",
       "finance:manage",
@@ -114,6 +126,7 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
       "orders:view",
       "vendors:view",
       "riders:view",
+      "products:view",
       "notifications:view",
       "notifications:manage",
       "support:view",

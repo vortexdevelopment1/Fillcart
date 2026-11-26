@@ -257,4 +257,71 @@ describe("Admin Seed Hardening & RBAC Isolation Tests", () => {
       expect(nextCalled).toBe(true);
     });
   });
+
+  describe("4. Final Operational Permission Mappings Verification", () => {
+    it("strictly verifies the assigned permissions for Operations, Finance, and Support", async () => {
+      const profiles = await prisma.permissionProfile.findMany({
+        where: {
+          name: { in: ["Operations", "Finance", "Support", "Super Admin"] },
+        },
+        include: {
+          permissions: {
+            include: { permission: true },
+          },
+        },
+      });
+
+      const profileMap = new Map<string, Set<string>>();
+      for (const p of profiles) {
+        const keys = new Set(
+          p.permissions.map((pp) => `${pp.permission.resource}:${pp.permission.action}`)
+        );
+        profileMap.set(p.name, keys);
+      }
+
+      const opsKeys = profileMap.get("Operations")!;
+      const financeKeys = profileMap.get("Finance")!;
+      const supportKeys = profileMap.get("Support")!;
+
+      // 1. Operations: must include products:view, products:manage, inventory:manage
+      expect(opsKeys.has("products:view")).toBe(true);
+      expect(opsKeys.has("products:manage")).toBe(true);
+      expect(opsKeys.has("inventory:manage")).toBe(true);
+
+      // 2. Finance: must include orders:view, vendors:view
+      expect(financeKeys.has("orders:view")).toBe(true);
+      expect(financeKeys.has("vendors:view")).toBe(true);
+
+      // 3. Support: must include products:view
+      expect(supportKeys.has("products:view")).toBe(true);
+
+      // 4. admin:audit_view remains Super Admin only (not in Ops, Finance, or Support)
+      expect(opsKeys.has("admin:audit_view")).toBe(false);
+      expect(financeKeys.has("admin:audit_view")).toBe(false);
+      expect(supportKeys.has("admin:audit_view")).toBe(false);
+    });
+
+    it("verifies no unexpected or newly invented profiles exist in the system", async () => {
+      const allSystemProfiles = await prisma.permissionProfile.findMany({
+        where: { isSystem: true },
+        select: { name: true },
+      });
+
+      const systemProfileNames = new Set(allSystemProfiles.map((p) => p.name));
+      const allowedProfiles = new Set([
+        "Super Admin",
+        "Operations",
+        "Finance",
+        "Support",
+        "System_Admin",
+        "Operations_Lead",
+        "Support_Tier_1",
+        "Security_Auditor",
+      ]);
+
+      for (const name of systemProfileNames) {
+        expect(allowedProfiles.has(name)).toBe(true);
+      }
+    });
+  });
 });
