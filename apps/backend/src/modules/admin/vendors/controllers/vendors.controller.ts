@@ -5,6 +5,13 @@ import type {
   GetVendorsQuery,
   UpdateVendorStatusRequest,
   UpdateVendorCommissionRequest,
+  CreateVendorRequest,
+  UpdateVendorRequest,
+  UpdateVendorProductListingStatusRequest,
+  GetVendorProductsQuery,
+  GetVendorOrdersQuery,
+  GetVendorPayoutsQuery,
+  GetEntityActivityQuery,
 } from "@fillcart/validations";
 
 export class VendorsController {
@@ -38,6 +45,37 @@ export class VendorsController {
     }
   };
 
+  public createVendor = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const adminUserId = req.adminUser?.id || "system";
+      const payload = req.body as CreateVendorRequest;
+      const result = await this.vendorsService.createVendor(adminUserId, payload);
+      res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateVendor = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const adminUserId = req.adminUser?.id || "system";
+      const payload = req.body as UpdateVendorRequest;
+      const result = await this.vendorsService.updateVendor(id, adminUserId, payload);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public updateStatus = async (
     req: AdminAuthRequest,
     res: Response,
@@ -64,6 +102,102 @@ export class VendorsController {
       const adminUserId = req.adminUser?.id || "system";
       const payload = req.body as UpdateVendorCommissionRequest;
       const result = await this.vendorsService.updateCommission(id, adminUserId, payload);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getVendorDocuments = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const result = await this.vendorsService.getVendorDocuments(id);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getVendorProducts = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const query = req.query as unknown as GetVendorProductsQuery;
+      const result = await this.vendorsService.getVendorProducts(id, query);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateProductListingStatus = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const variantId = req.params.variantId as string;
+      const adminUserId = req.adminUser?.id || "system";
+      const payload = req.body as UpdateVendorProductListingStatusRequest;
+      const result = await this.vendorsService.updateProductListingStatus(
+        id,
+        variantId,
+        adminUserId,
+        payload
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getVendorOrders = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const query = req.query as unknown as GetVendorOrdersQuery;
+      const result = await this.vendorsService.getVendorOrders(id, query);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getVendorPayouts = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const query = req.query as unknown as GetVendorPayoutsQuery;
+      const result = await this.vendorsService.getVendorPayouts(id, query);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getVendorActivity = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const query = req.query as unknown as GetEntityActivityQuery;
+      const result = await this.vendorsService.getVendorActivity(id, query);
       res.status(200).json(result);
     } catch (err) {
       next(err);

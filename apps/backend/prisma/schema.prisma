@@ -599,6 +599,7 @@ model InventoryBalance {
   quantityOnHand   Int            @default(0)
   reservedQuantity Int            @default(0)
   reorderThreshold Int            @default(5)
+  isActive         Boolean        @default(true)
   lastRestockedAt  DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt

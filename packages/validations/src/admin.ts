@@ -160,6 +160,58 @@ export const updateVendorCommissionSchema = z.object({
   reason: z.string().max(255).optional(),
 });
 
+export const createVendorSchema = z.object({
+  userId: z.string().uuid("Invalid user ID format").optional(),
+  businessName: z.string().min(1, "Business name is required").max(100),
+  ownerName: z.string().min(1, "Owner name is required").max(100),
+  businessCategory: z.string().min(1, "Business category is required").max(50),
+  city: z.string().min(1, "City is required").max(50),
+  shopAddress: z.string().min(1, "Shop address is required").max(255),
+  gstin: z.string().max(20).optional(),
+  licenceNumber: z.string().max(50).optional(),
+  commissionPct: z.number().min(0).max(100).optional().default(8),
+});
+
+export const updateVendorSchema = z.object({
+  businessName: z.string().min(1).max(100).optional(),
+  ownerName: z.string().min(1).max(100).optional(),
+  businessCategory: z.string().min(1).max(50).optional(),
+  city: z.string().min(1).max(50).optional(),
+  shopAddress: z.string().min(1).max(255).optional(),
+  gstin: z.string().max(20).optional().nullable(),
+  licenceNumber: z.string().max(50).optional().nullable(),
+  commissionPct: z.number().min(0).max(100).optional(),
+});
+
+export const updateVendorProductListingStatusSchema = z.object({
+  isActive: z.boolean(),
+  reason: z.string().max(255).optional(),
+});
+
+export const getVendorProductsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  search: z.string().optional(),
+  status: z.enum(["ACTIVE", "INACTIVE", "ALL"]).optional().default("ALL"),
+});
+
+export const getVendorOrdersQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  status: z.string().optional(),
+});
+
+export const getVendorPayoutsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  status: z.string().optional(),
+});
+
+export const getEntityActivityQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+});
+
 // ==========================================
 // B.4 RIDER MANAGEMENT SCHEMAS
 // ==========================================
@@ -180,6 +232,43 @@ export const updateRiderStatusSchema = z.object({
 export const updateRiderAvailabilitySchema = z.object({
   availability: z.enum(["ONLINE", "OFFLINE", "ON_DELIVERY"]),
   reason: z.string().max(255).optional(),
+});
+
+export const createRiderSchema = z.object({
+  userId: z.string().uuid("Invalid user ID format").optional(),
+  fullName: z.string().min(1, "Full name is required").max(100),
+  city: z.string().min(1, "City is required").max(50),
+  address: z.string().min(1, "Address is required").max(255),
+  emergencyContactName: z.string().min(1, "Emergency contact name is required").max(100),
+  emergencyContactRelation: z.string().min(1, "Emergency contact relation is required").max(50),
+  emergencyContactPhone: z.string().min(10, "Emergency contact phone is required").max(15),
+  vehicleType: z.enum(["MOTORCYCLE", "SCOOTER", "ELECTRIC_VEHICLE", "BICYCLE", "ON_FOOT"]),
+  vehicleModel: z.string().max(50).optional(),
+  registrationNumber: z.string().max(30).optional(),
+});
+
+export const updateRiderSchema = z.object({
+  fullName: z.string().min(1).max(100).optional(),
+  city: z.string().min(1).max(50).optional(),
+  address: z.string().min(1).max(255).optional(),
+  emergencyContactName: z.string().min(1).max(100).optional(),
+  emergencyContactRelation: z.string().min(1).max(50).optional(),
+  emergencyContactPhone: z.string().min(10).max(15).optional(),
+  vehicleType: z.enum(["MOTORCYCLE", "SCOOTER", "ELECTRIC_VEHICLE", "BICYCLE", "ON_FOOT"]).optional(),
+  vehicleModel: z.string().max(50).optional().nullable(),
+  registrationNumber: z.string().max(30).optional().nullable(),
+});
+
+export const getRiderDeliveriesQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  status: z.string().optional(),
+});
+
+export const getRiderPayoutsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  status: z.string().optional(),
 });
 
 // ==========================================
@@ -253,3 +342,14 @@ export type AssignRiderRequest = z.infer<typeof assignRiderSchema>;
 export type CreateCommissionRuleRequest = z.infer<typeof createCommissionRuleSchema>;
 export type CreateCouponRequest = z.infer<typeof createCouponSchema>;
 export type GetReportsQuery = z.infer<typeof getReportsQuerySchema>;
+export type CreateVendorRequest = z.infer<typeof createVendorSchema>;
+export type UpdateVendorRequest = z.infer<typeof updateVendorSchema>;
+export type UpdateVendorProductListingStatusRequest = z.infer<typeof updateVendorProductListingStatusSchema>;
+export type GetVendorProductsQuery = z.infer<typeof getVendorProductsQuerySchema>;
+export type GetVendorOrdersQuery = z.infer<typeof getVendorOrdersQuerySchema>;
+export type GetVendorPayoutsQuery = z.infer<typeof getVendorPayoutsQuerySchema>;
+export type CreateRiderRequest = z.infer<typeof createRiderSchema>;
+export type UpdateRiderRequest = z.infer<typeof updateRiderSchema>;
+export type GetRiderDeliveriesQuery = z.infer<typeof getRiderDeliveriesQuerySchema>;
+export type GetRiderPayoutsQuery = z.infer<typeof getRiderPayoutsQuerySchema>;
+export type GetEntityActivityQuery = z.infer<typeof getEntityActivityQuerySchema>;

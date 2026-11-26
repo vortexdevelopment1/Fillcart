@@ -4,8 +4,15 @@ import { requirePermission } from "../../middleware/admin-auth.middleware.js";
 import type { VendorsController } from "../controllers/vendors.controller.js";
 import {
   getVendorsQuerySchema,
+  createVendorSchema,
+  updateVendorSchema,
   updateVendorStatusSchema,
   updateVendorCommissionSchema,
+  getVendorProductsQuerySchema,
+  updateVendorProductListingStatusSchema,
+  getVendorOrdersQuerySchema,
+  getVendorPayoutsQuerySchema,
+  getEntityActivityQuerySchema,
 } from "@fillcart/validations";
 
 export interface VendorsRouterDependencies {
@@ -23,11 +30,27 @@ export function createVendorsRouter(deps: VendorsRouterDependencies): Router {
     deps.vendorsController.getVendors
   );
 
+  // POST /api/v1/admin/vendors
+  router.post(
+    "/",
+    requirePermission("vendors", "manage"),
+    validateRequest({ body: createVendorSchema }),
+    deps.vendorsController.createVendor
+  );
+
   // GET /api/v1/admin/vendors/:id
   router.get(
     "/:id",
     requirePermission("vendors", "view"),
     deps.vendorsController.getVendorDetails
+  );
+
+  // PATCH /api/v1/admin/vendors/:id
+  router.patch(
+    "/:id",
+    requirePermission("vendors", "manage"),
+    validateRequest({ body: updateVendorSchema }),
+    deps.vendorsController.updateVendor
   );
 
   // PATCH /api/v1/admin/vendors/:id/status
@@ -44,6 +67,53 @@ export function createVendorsRouter(deps: VendorsRouterDependencies): Router {
     requirePermission("vendors", "manage"),
     validateRequest({ body: updateVendorCommissionSchema }),
     deps.vendorsController.updateCommission
+  );
+
+  // GET /api/v1/admin/vendors/:id/documents
+  router.get(
+    "/:id/documents",
+    requirePermission("vendors", "view"),
+    deps.vendorsController.getVendorDocuments
+  );
+
+  // GET /api/v1/admin/vendors/:id/products
+  router.get(
+    "/:id/products",
+    requirePermission("vendors", "view"),
+    validateRequest({ query: getVendorProductsQuerySchema }),
+    deps.vendorsController.getVendorProducts
+  );
+
+  // PATCH /api/v1/admin/vendors/:id/products/:variantId/status
+  router.patch(
+    "/:id/products/:variantId/status",
+    requirePermission("vendors", "manage"),
+    validateRequest({ body: updateVendorProductListingStatusSchema }),
+    deps.vendorsController.updateProductListingStatus
+  );
+
+  // GET /api/v1/admin/vendors/:id/orders
+  router.get(
+    "/:id/orders",
+    requirePermission("vendors", "view"),
+    validateRequest({ query: getVendorOrdersQuerySchema }),
+    deps.vendorsController.getVendorOrders
+  );
+
+  // GET /api/v1/admin/vendors/:id/payouts
+  router.get(
+    "/:id/payouts",
+    requirePermission("vendors", "view"),
+    validateRequest({ query: getVendorPayoutsQuerySchema }),
+    deps.vendorsController.getVendorPayouts
+  );
+
+  // GET /api/v1/admin/vendors/:id/activity
+  router.get(
+    "/:id/activity",
+    requirePermission("vendors", "view"),
+    validateRequest({ query: getEntityActivityQuerySchema }),
+    deps.vendorsController.getVendorActivity
   );
 
   return router;
