@@ -6,6 +6,8 @@ import {
   DocumentStatus,
   RequirementType,
   VerificationTimelineItem,
+  createVendorDocuments,
+  createRiderDocuments,
 } from '../data/verification';
 
 export interface VerificationStatsSummary {
@@ -68,33 +70,77 @@ export function mapBackendApplicantToFrontend(backendApp: any): Applicant {
       ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
       : name.slice(0, 2).toUpperCase());
 
-  const documents: VerificationDocument[] = (backendApp.documents || []).map((doc: any) => {
-    const docTypeName = doc.name || doc.documentType?.name || doc.documentType || 'Official Document';
-    const reqRaw = doc.requirement || doc.documentType?.requirementLevel || 'REQUIRED';
-    let requirement: RequirementType = 'Required';
-    if (typeof reqRaw === 'string') {
-      if (reqRaw.toUpperCase() === 'OPTIONAL') requirement = 'Optional';
-      else if (reqRaw.toUpperCase() === 'CONDITIONAL') requirement = 'Conditional';
-      else requirement = 'Required';
+  const appStatus = mapBackendApplicantStatusToFrontend(
+    backendApp.status || backendApp.verificationStatus
+  );
+
+  // 1. Generate standard baseline document checklist so every applicant has all required boxes
+  const baselineDocs = isVendor
+    ? createVendorDocuments(
+        backendApp.id,
+        backendApp.businessCategory || backendApp.vendor?.businessCategory || 'Grocery'
+      )
+    : createRiderDocuments(
+        backendApp.id,
+        backendApp.vehicleType || backendApp.rider?.vehicleType || 'Motorcycle'
+      );
+
+  // 2. Index backend documents by code, name, and id
+  const backendDocs: any[] = backendApp.documents || [];
+  const backendDocsMap = new Map<string, any>();
+
+  for (const bDoc of backendDocs) {
+    const code = (bDoc.documentCode || bDoc.documentType?.code || '').toLowerCase().trim();
+    const docName = (bDoc.name || bDoc.documentType?.name || '').toLowerCase().trim();
+    if (code) backendDocsMap.set(code, bDoc);
+    if (docName) backendDocsMap.set(docName, bDoc);
+    if (bDoc.id) backendDocsMap.set(bDoc.id, bDoc);
+  }
+
+  // 3. Map into complete documents array
+  const documents: VerificationDocument[] = baselineDocs.map((baseDoc) => {
+    const docNameLower = baseDoc.name.toLowerCase().trim();
+
+    let match = backendDocsMap.get(docNameLower);
+    if (!match) {
+      for (const [key, bDoc] of backendDocsMap.entries()) {
+        if (
+          docNameLower.includes(key) ||
+          key.includes(docNameLower) ||
+          (docNameLower.includes('pan') && key.includes('pan')) ||
+          (docNameLower.includes('gst') && key.includes('gst')) ||
+          (docNameLower.includes('fssai') && key.includes('fssai')) ||
+          (docNameLower.includes('bank') && (key.includes('bank') || key.includes('cheque'))) ||
+          (docNameLower.includes('driving') && (key.includes('driving') || key.includes('dl'))) ||
+          (docNameLower.includes('rc') && key.includes('rc')) ||
+          (docNameLower.includes('insurance') && key.includes('insurance')) ||
+          (docNameLower.includes('identity') && (key.includes('identity') || key.includes('aadhaar')))
+        ) {
+          match = bDoc;
+          break;
+        }
+      }
     }
 
-    return {
-      id: doc.id,
-      name: docTypeName,
-      purpose:
-        doc.purpose ||
-        doc.documentType?.purpose ||
-        (isVendor ? 'Business verification' : 'Identity verification'),
-      requirement,
-      status: mapBackendDocStatusToFrontend(doc.status),
-      rejectReason: doc.rejectReason || undefined,
-      rejectRemarks: doc.rejectRemarks || undefined,
-      isNotApplicable: Boolean(doc.isNotApplicable),
-      hint:
-        doc.documentCode === 'GST_CERTIFICATE' || doc.documentType?.code === 'GST_CERTIFICATE'
-          ? 'GST certificate verification'
-          : undefined,
-    };
+    if (match) {
+      return {
+        ...baseDoc,
+        id: match.id || baseDoc.id,
+        status: mapBackendDocStatusToFrontend(match.status),
+        rejectReason: match.rejectReason || undefined,
+        rejectRemarks: match.rejectRemarks || undefined,
+      };
+    }
+
+    // If whole application is Approved, mark document as Approved
+    if (appStatus === 'Approved' && !baseDoc.isNotApplicable) {
+      return {
+        ...baseDoc,
+        status: 'Approved' as DocumentStatus,
+      };
+    }
+
+    return baseDoc;
   });
 
   const timeline: VerificationTimelineItem[] = [];

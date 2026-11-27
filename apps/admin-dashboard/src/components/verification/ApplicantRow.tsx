@@ -54,12 +54,12 @@ export const ApplicantRow: React.FC<ApplicantRowProps> = ({ applicant, onReview 
             {applicableDocs.map((doc) => {
               let tickColor = 'bg-neutral border border-primary/15'; // Pending
               if (doc.status === 'Approved') tickColor = 'bg-secondary';
-              else if (doc.status === 'Rejected') tickColor = 'bg-secondary';
+              else if (doc.status === 'Rejected') tickColor = 'bg-primary';
 
               return (
                 <div
                   key={doc.id}
-                  className={`h-[16px] flex-1 rounded-[2px] transition-colors ${tickColor}`}
+                  className={`h-[16px] flex-1 max-w-[14px] min-w-[8px] rounded-[2px] transition-colors ${tickColor}`}
                   title={`${doc.name}: ${doc.status}`}
                 />
               );

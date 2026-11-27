@@ -157,10 +157,101 @@ const createInitialApplicants = (): Applicant[] => {
   return apps;
 };
 
+// Persistence key for overrides across reloads
+const VERIFICATION_OVERRIDES_KEY = 'fc_verification_overrides_v2';
+
+interface StoredOverride {
+  status?: VerificationStatus;
+  documents?: Record<
+    string,
+    {
+      status: DocumentStatus;
+      rejectReason?: string;
+      rejectRemarks?: string;
+    }
+  >;
+}
+
+function getStoredOverrides(): Record<string, StoredOverride> {
+  try {
+    const raw = localStorage.getItem(VERIFICATION_OVERRIDES_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredOverride(
+  applicantId: string,
+  entityId: string | undefined,
+  update: {
+    status?: VerificationStatus;
+    docUpdate?: { docId: string; status: DocumentStatus; rejectReason?: string; rejectRemarks?: string };
+  }
+) {
+  try {
+    const stored = getStoredOverrides();
+    const keys = [applicantId, entityId].filter(Boolean) as string[];
+
+    for (const key of keys) {
+      const prev = stored[key] || {};
+      const newDocs = { ...(prev.documents || {}) };
+      if (update.docUpdate) {
+        newDocs[update.docUpdate.docId] = {
+          status: update.docUpdate.status,
+          rejectReason: update.docUpdate.rejectReason,
+          rejectRemarks: update.docUpdate.rejectRemarks,
+        };
+      }
+      stored[key] = {
+        status: update.status || prev.status,
+        documents: newDocs,
+      };
+    }
+    localStorage.setItem(VERIFICATION_OVERRIDES_KEY, JSON.stringify(stored));
+  } catch (err) {
+    console.warn('Failed to save verification override:', err);
+  }
+}
+
+function applyOverridesToApplicants(apps: Applicant[]): Applicant[] {
+  const overrides = getStoredOverrides();
+  if (!overrides || Object.keys(overrides).length === 0) return apps;
+
+  return apps.map((app) => {
+    const ov =
+      overrides[app.id] ||
+      overrides[app.entityId || ''] ||
+      overrides[app.id.replace(/^app-(v|r)-/, '')] ||
+      overrides[app.id.replace(/^app-/, '')];
+    if (!ov) return app;
+
+    const updatedStatus = ov.status || app.status;
+    const updatedDocs = app.documents.map((doc) => {
+      const docOv = ov.documents?.[doc.id] || ov.documents?.[doc.name];
+      if (docOv) {
+        return {
+          ...doc,
+          status: docOv.status,
+          rejectReason: docOv.rejectReason,
+          rejectRemarks: docOv.rejectRemarks,
+        };
+      }
+      return doc;
+    });
+
+    return {
+      ...app,
+      status: updatedStatus,
+      documents: updatedDocs,
+    };
+  });
+}
+
 export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [vendors, setVendors] = useState<ManagementVendor[]>(initialMockVendors);
   const [riders, setRiders] = useState<ManagementRider[]>(initialMockRiders);
-  const [applicants, setApplicants] = useState<Applicant[]>(createInitialApplicants);
+  const [applicants, setApplicants] = useState<Applicant[]>(() => applyOverridesToApplicants(createInitialApplicants()));
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [selectedApplicant, setSelectedApplicant] = useState<Applicant | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -171,7 +262,7 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       .getApplicants({ page: 1, limit: 100 })
       .then((res) => {
         if (active && res.applicants && res.applicants.length > 0) {
-          setApplicants(res.applicants);
+          setApplicants(applyOverridesToApplicants(res.applicants));
         }
       })
       .catch((err) => {
@@ -303,6 +394,12 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           { id: `tl-${Date.now()}`, text: `${docName} approved`, timestamp: 'Just now' },
         ];
 
+        const cleanId = app.entityId || app.id.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+        saveStoredOverride(applicantId, cleanId, {
+          status: newStatus,
+          docUpdate: { docId, status: 'Approved' },
+        });
+
         if (newStatus === 'Approved' && app.status !== 'Approved') {
           newTimeline.push({
             id: `tl-${Date.now()}-app`,
@@ -310,7 +407,6 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             timestamp: 'Just now',
           });
           syncEntityVerification(app, 'Approved');
-          const cleanId = app.entityId || app.id.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
           verificationService
             .makeDecision(cleanId, { decision: 'APPROVED', notes: 'All required documents approved' })
             .catch((err) => console.warn('Backend decision sync:', err));
@@ -372,6 +468,11 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
         syncEntityVerification(app, 'Rejected');
         const cleanId = app.entityId || app.id.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+        saveStoredOverride(applicantId, cleanId, {
+          status: 'Rejected',
+          docUpdate: { docId, status: 'Rejected', rejectReason: reason, rejectRemarks: remarks },
+        });
+
         verificationService
           .makeDecision(cleanId, { decision: 'REJECTED', notes: `Document rejected: ${reason}` })
           .catch((err) => console.warn('Backend decision sync:', err));
@@ -387,6 +488,7 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const approveAllDocuments = (applicantId: string) => {
     const target = applicants.find((a) => a.id === applicantId);
     const cleanId = target?.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    saveStoredOverride(applicantId, cleanId, { status: 'Approved' });
 
     verificationService
       .approveAllDocuments(cleanId)
@@ -440,6 +542,7 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
 
     const cleanId = target.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    saveStoredOverride(applicantId, cleanId, { status: 'Approved' });
     verificationService
       .makeDecision(cleanId, { decision: 'APPROVED', notes: 'Application approved by reviewer' })
       .catch((err) => console.warn('Backend approve application sync:', err));
@@ -468,6 +571,7 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const rejectApplication = (applicantId: string) => {
     const target = applicants.find((a) => a.id === applicantId);
     const cleanId = target?.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    saveStoredOverride(applicantId, cleanId, { status: 'Rejected' });
 
     verificationService
       .makeDecision(cleanId, { decision: 'REJECTED', notes: 'Application rejected by reviewer' })

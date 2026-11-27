@@ -188,13 +188,14 @@ export class VerificationService {
 
         const docs = v.documents || [];
         const hasReupload = docs.some((d: any) => d.status === "REUPLOAD_REQUESTED");
+        const hasRejected = docs.some((d: any) => d.status === "REJECTED");
         let derivedStatus: string;
         if (hasReupload) {
           derivedStatus = "REUPLOAD_REQUESTED";
+        } else if (v.verificationStatus === "REJECTED" || hasRejected) {
+          derivedStatus = "REJECTED";
         } else if (v.verificationStatus === "APPROVED") {
           derivedStatus = "APPROVED";
-        } else if (v.verificationStatus === "REJECTED") {
-          derivedStatus = "REJECTED";
         } else {
           derivedStatus = "PENDING";
         }
@@ -268,13 +269,14 @@ export class VerificationService {
 
         const docs = r.documents || [];
         const hasReupload = docs.some((d: any) => d.status === "REUPLOAD_REQUESTED");
+        const hasRejected = docs.some((d: any) => d.status === "REJECTED");
         let derivedStatus: string;
         if (hasReupload) {
           derivedStatus = "REUPLOAD_REQUESTED";
+        } else if (r.verificationStatus === "REJECTED" || hasRejected) {
+          derivedStatus = "REJECTED";
         } else if (r.verificationStatus === "APPROVED") {
           derivedStatus = "APPROVED";
-        } else if (r.verificationStatus === "REJECTED") {
-          derivedStatus = "REJECTED";
         } else {
           derivedStatus = "PENDING";
         }
@@ -671,6 +673,20 @@ export class VerificationService {
           reviewedAt: new Date(),
         },
       });
+
+      if (newStatus === "REJECTED") {
+        if (doc.vendorId) {
+          await tx.vendor.update({
+            where: { id: doc.vendorId },
+            data: { verificationStatus: "REJECTED" },
+          });
+        } else if (doc.riderId) {
+          await tx.rider.update({
+            where: { id: doc.riderId },
+            data: { verificationStatus: "REJECTED" },
+          });
+        }
+      }
 
       await tx.documentReview.create({
         data: {
