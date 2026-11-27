@@ -360,7 +360,12 @@ export class VerificationService {
           (a) =>
             a.name.toLowerCase().includes(search) ||
             a.city.toLowerCase().includes(search) ||
-            a.phone.includes(search)
+            a.phone.includes(search) ||
+            (a.vehicleType && a.vehicleType.toLowerCase().includes(search)) ||
+            (a.vehicleNumber && a.vehicleNumber.toLowerCase().includes(search)) ||
+            (a.businessCategory && a.businessCategory.toLowerCase().includes(search)) ||
+            (a.email && a.email.toLowerCase().includes(search)) ||
+            (a.type && a.type.toLowerCase().includes(search))
         );
       }
 

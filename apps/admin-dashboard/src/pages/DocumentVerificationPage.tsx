@@ -76,12 +76,30 @@ export const DocumentVerificationPage: React.FC = () => {
       // 2. Status filter
       if (statusFilter !== 'All' && applicant.status !== statusFilter) return false;
 
-      // 3. Search query filter (name or city)
+      // 3. Universal search query filter (name, city, vehicle type, vehicle number, category, phone, email, type)
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
-        const matchesName = applicant.name.toLowerCase().includes(query);
-        const matchesCity = applicant.city.toLowerCase().includes(query);
-        if (!matchesName && !matchesCity) return false;
+        const matchesName = (applicant.name || '').toLowerCase().includes(query);
+        const matchesCity = (applicant.city || '').toLowerCase().includes(query);
+        const matchesVehicleType = (applicant.vehicleType || '').toLowerCase().includes(query);
+        const matchesVehicleNumber = (applicant.vehicleNumber || '').toLowerCase().includes(query);
+        const matchesCategory = (applicant.businessCategory || '').toLowerCase().includes(query);
+        const matchesPhone = (applicant.phone || '').includes(query);
+        const matchesEmail = (applicant.email || '').toLowerCase().includes(query);
+        const matchesType = (applicant.type || '').toLowerCase().includes(query);
+
+        if (
+          !matchesName &&
+          !matchesCity &&
+          !matchesVehicleType &&
+          !matchesVehicleNumber &&
+          !matchesCategory &&
+          !matchesPhone &&
+          !matchesEmail &&
+          !matchesType
+        ) {
+          return false;
+        }
       }
 
       return true;
