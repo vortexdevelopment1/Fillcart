@@ -198,7 +198,7 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
               </div>
 
               {/* 2-column grid on desktop, 1 column on mobile (<700px) */}
-              <div className="grid grid-cols-1 min-[700px]:grid-cols-2 gap-3 mb-4">
+              <div className="grid grid-cols-1 min-[700px]:grid-cols-2 gap-3 mb-4 items-start">
                 {applicant.documents.map((doc) => (
                   <DocumentCard
                     key={doc.id}

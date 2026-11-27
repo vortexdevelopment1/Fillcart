@@ -164,7 +164,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
   // Greyed out if marked not applicable (e.g. vehicle docs for bicycle/on foot riders)
   if (document.isNotApplicable) {
     return (
-      <div className="p-3.5 rounded-[16px] border border-primary/10 bg-black/[0.02] opacity-45 select-none transition-all">
+      <div className="p-3.5 rounded-[16px] border border-primary/10 bg-black/[0.02] opacity-45 select-none transition-all h-fit">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
@@ -190,7 +190,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
   // DATA CARD for Emergency Contact Details
   if (document.isDataCard && document.dataFields) {
     return (
-      <div className="p-3.5 rounded-[16px] border border-primary/10 bg-white transition-all col-span-1 min-[700px]:col-span-2 shadow-xs">
+      <div className="p-3.5 rounded-[16px] border border-primary/10 bg-white transition-all col-span-1 min-[700px]:col-span-2 shadow-xs h-fit">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -318,7 +318,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
 
   // Standard File Document Card
   return (
-    <div className="p-3.5 rounded-[16px] border border-primary/10 bg-white transition-all shadow-xs flex flex-col justify-between">
+    <div className="p-3.5 rounded-[16px] border border-primary/10 bg-white transition-all shadow-xs flex flex-col justify-between h-fit">
       <div>
         <div className="flex items-start gap-3">
           {/* 56px Square Thumbnail button labelled "Preview" with clean theme styling */}
