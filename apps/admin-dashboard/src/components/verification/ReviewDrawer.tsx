@@ -283,13 +283,15 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
 
           {/* Sticky Footer Actions */}
           <div className="p-3 sm:p-[14px_24px] bg-white border-t border-primary/10 flex flex-col min-[600px]:flex-row items-center gap-2 sm:gap-2.5 flex-shrink-0">
-            <button
-              type="button"
-              onClick={() => onApproveAll(applicant.id)}
-              className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center shadow-xs"
-            >
-              Approve all
-            </button>
+            {applicant.status !== 'Approved' && (
+              <button
+                type="button"
+                onClick={() => onApproveAll(applicant.id)}
+                className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center shadow-xs"
+              >
+                Approve all
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onRequestReupload(applicant.id)}
@@ -297,13 +299,15 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
             >
               Request re-upload
             </button>
-            <button
-              type="button"
-              onClick={() => onRejectApplication(applicant.id)}
-              className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center"
-            >
-              Reject application
-            </button>
+            {applicant.status !== 'Rejected' && (
+              <button
+                type="button"
+                onClick={() => onRejectApplication(applicant.id)}
+                className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center"
+              >
+                Reject application
+              </button>
+            )}
           </div>
         </div>
       </div>

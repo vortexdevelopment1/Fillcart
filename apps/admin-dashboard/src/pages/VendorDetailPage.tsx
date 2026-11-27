@@ -588,7 +588,7 @@ export const VendorDetailPage: React.FC = () => {
                     <div>
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-sans font-semibold text-ink">
-                          {doc.documentType?.name || doc.documentType?.code || 'Document'}
+                          {doc.name || (typeof doc.documentType === 'string' ? doc.documentType : doc.documentType?.name) || 'Document'}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
@@ -604,10 +604,10 @@ export const VendorDetailPage: React.FC = () => {
                         {doc.documentNumberMasked || 'XXXX-XXXX-XXXX'}
                       </div>
                     </div>
-                    {doc.fileAsset?.fileUrl && (
+                    {(doc.fileUrl || doc.fileAsset?.fileUrl) && (
                       <button
                         type="button"
-                        onClick={() => setLightboxDoc(doc.documentType?.name || 'Document')}
+                        onClick={() => setLightboxDoc(doc.name || doc.documentType?.name || 'Document')}
                         className="mt-3 text-xs text-primary font-medium flex items-center gap-1 hover:underline"
                       >
                         <Eye className="w-3.5 h-3.5" />

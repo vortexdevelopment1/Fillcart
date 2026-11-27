@@ -149,6 +149,7 @@ adminClient.interceptors.response.use(
           const newAccessToken = refreshRes.data?.accessToken;
           if (newAccessToken) {
             sessionStorage.setItem('fillkart_admin_token', newAccessToken);
+            localStorage.setItem('fillkart_admin_token', newAccessToken);
             if (originalRequest.headers) {
               originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
             }
@@ -160,6 +161,7 @@ adminClient.interceptors.response.use(
         sessionStorage.removeItem('fillkart_admin_refresh_token');
         sessionStorage.removeItem('fillkart_admin_user');
         localStorage.removeItem('fillkart_admin_token');
+        localStorage.removeItem('fillkart_admin_refresh_token');
         if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
           window.location.href = '/login';
         }
@@ -203,8 +205,10 @@ export const adminApi = {
       const data = res.data;
       if (data.accessToken) {
         sessionStorage.setItem('fillkart_admin_token', data.accessToken);
+        localStorage.setItem('fillkart_admin_token', data.accessToken);
         if (data.refreshToken) {
           sessionStorage.setItem('fillkart_admin_refresh_token', data.refreshToken);
+          localStorage.setItem('fillkart_admin_refresh_token', data.refreshToken);
         }
         sessionStorage.setItem('fillkart_admin_user', JSON.stringify({
           email: payload.email,

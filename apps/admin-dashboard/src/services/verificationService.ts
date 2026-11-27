@@ -49,69 +49,95 @@ export function mapBackendApplicantStatusToFrontend(status: string): Verificatio
 }
 
 export function mapBackendApplicantToFrontend(backendApp: any): Applicant {
-  const isVendor = backendApp.applicantType === 'VENDOR';
-  const name = isVendor
-    ? backendApp.vendor?.businessName || backendApp.vendor?.ownerName || 'Vendor Applicant'
-    : backendApp.rider?.fullName || 'Rider Applicant';
+  const isVendor =
+    backendApp.entityType === 'VENDOR' ||
+    backendApp.type === 'Vendor' ||
+    backendApp.applicantType === 'VENDOR';
+
+  const name =
+    backendApp.name ||
+    backendApp.applicantName ||
+    (isVendor
+      ? backendApp.vendor?.businessName || backendApp.vendor?.ownerName || 'Vendor Applicant'
+      : backendApp.rider?.fullName || 'Rider Applicant');
 
   const nameParts = name.trim().split(/\s+/);
   const initials =
-    nameParts.length > 1
+    backendApp.initials ||
+    (nameParts.length > 1
       ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
-      : name.slice(0, 2).toUpperCase();
+      : name.slice(0, 2).toUpperCase());
 
   const documents: VerificationDocument[] = (backendApp.documents || []).map((doc: any) => {
-    const docTypeName = doc.documentType?.name || doc.documentTypeId;
-    const isRequired = doc.documentType?.isRequired ?? true;
+    const docTypeName = doc.name || doc.documentType?.name || doc.documentType || 'Official Document';
+    const reqRaw = doc.requirement || doc.documentType?.requirementLevel || 'REQUIRED';
+    let requirement: RequirementType = 'Required';
+    if (typeof reqRaw === 'string') {
+      if (reqRaw.toUpperCase() === 'OPTIONAL') requirement = 'Optional';
+      else if (reqRaw.toUpperCase() === 'CONDITIONAL') requirement = 'Conditional';
+      else requirement = 'Required';
+    }
 
     return {
       id: doc.id,
       name: docTypeName,
-      purpose: doc.documentType?.category || (isVendor ? 'Business verification' : 'Identity verification'),
-      requirement: (isRequired ? 'Required' : 'Optional') as RequirementType,
+      purpose:
+        doc.purpose ||
+        doc.documentType?.purpose ||
+        (isVendor ? 'Business verification' : 'Identity verification'),
+      requirement,
       status: mapBackendDocStatusToFrontend(doc.status),
-      rejectReason: doc.rejectionReason || undefined,
-      hint: doc.documentType?.code === 'GST_CERTIFICATE' ? 'GST certificate verification' : undefined,
+      rejectReason: doc.rejectReason || undefined,
+      rejectRemarks: doc.rejectRemarks || undefined,
+      isNotApplicable: Boolean(doc.isNotApplicable),
+      hint:
+        doc.documentCode === 'GST_CERTIFICATE' || doc.documentType?.code === 'GST_CERTIFICATE'
+          ? 'GST certificate verification'
+          : undefined,
     };
   });
 
   const timeline: VerificationTimelineItem[] = [];
-  if (backendApp.submittedAt) {
-    timeline.push({
-      id: `tl-sub-${backendApp.id}`,
-      text: 'Application submitted for review',
-      timestamp: new Date(backendApp.submittedAt).toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }),
-    });
-  }
+  if (Array.isArray(backendApp.timeline) && backendApp.timeline.length > 0) {
+    timeline.push(...backendApp.timeline);
+  } else {
+    if (backendApp.submittedAt) {
+      timeline.push({
+        id: `tl-sub-${backendApp.id}`,
+        text: 'Application submitted for review',
+        timestamp: new Date(backendApp.submittedAt).toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }),
+      });
+    }
 
-  if (backendApp.reviewedAt) {
-    timeline.push({
-      id: `tl-rev-${backendApp.id}`,
-      text: `Status updated to ${backendApp.status}${backendApp.reviewerNotes ? `: ${backendApp.reviewerNotes}` : ''}`,
-      timestamp: new Date(backendApp.reviewedAt).toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }),
-    });
+    if (backendApp.reviewedAt) {
+      timeline.push({
+        id: `tl-rev-${backendApp.id}`,
+        text: `Status updated to ${backendApp.status}${backendApp.reviewerNotes ? `: ${backendApp.reviewerNotes}` : ''}`,
+        timestamp: new Date(backendApp.reviewedAt).toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }),
+      });
+    }
   }
 
   return {
     id: backendApp.id,
-    entityId: isVendor ? backendApp.vendor?.id : backendApp.rider?.id,
+    entityId: backendApp.entityId || (isVendor ? backendApp.vendor?.id : backendApp.rider?.id) || backendApp.id,
     name,
     initials,
     type: isVendor ? 'Vendor' : 'Rider',
-    businessCategory: isVendor ? backendApp.vendor?.businessCategory : undefined,
-    vehicleType: !isVendor ? backendApp.rider?.vehicleType || 'Motorcycle' : undefined,
-    vehicleNumber: undefined,
-    city: isVendor ? backendApp.vendor?.city || '' : backendApp.rider?.city || '',
-    phone: isVendor ? backendApp.vendor?.phone || '' : backendApp.rider?.phone || '',
-    email: isVendor ? backendApp.vendor?.email || '' : backendApp.rider?.email || '',
+    businessCategory: backendApp.businessCategory || backendApp.vendor?.businessCategory || undefined,
+    vehicleType: !isVendor ? backendApp.vehicleType || backendApp.rider?.vehicleType || 'Motorcycle' : undefined,
+    vehicleNumber: backendApp.vehicleNumber || undefined,
+    city: backendApp.city || (isVendor ? backendApp.vendor?.city || '' : backendApp.rider?.city || ''),
+    phone: backendApp.phone || (isVendor ? backendApp.vendor?.phone || '' : backendApp.rider?.phone || ''),
+    email: backendApp.email || (isVendor ? backendApp.vendor?.email || '' : backendApp.rider?.email || ''),
     submittedAt: backendApp.submittedAt
       ? new Date(backendApp.submittedAt).toLocaleDateString('en-IN', {
           day: 'numeric',
@@ -119,8 +145,8 @@ export function mapBackendApplicantToFrontend(backendApp: any): Applicant {
           year: 'numeric',
         })
       : 'Recently',
-    status: mapBackendApplicantStatusToFrontend(backendApp.status),
-    stepApproved: backendApp.status === 'APPROVED',
+    status: mapBackendApplicantStatusToFrontend(backendApp.status || backendApp.verificationStatus),
+    stepApproved: (backendApp.status || backendApp.verificationStatus) === 'APPROVED',
     documents,
     timeline,
   };
@@ -211,11 +237,16 @@ export const verificationService = {
 
   async reviewDocument(docId: string, payload: {
     status: 'APPROVED' | 'REJECTED' | 'REUPLOAD_REQUESTED';
+    reason?: string;
     rejectionReason?: string;
     remarks?: string;
   }): Promise<void> {
     try {
-      await adminClient.patch(`/verification/documents/${docId}/review`, payload);
+      await adminClient.patch(`/verification/documents/${docId}/review`, {
+        status: payload.status,
+        reason: payload.reason || payload.rejectionReason,
+        remarks: payload.remarks,
+      });
     } catch (err) {
       throw parseApiError(err);
     }
@@ -224,7 +255,7 @@ export const verificationService = {
   async requestReupload(docId: string, reason: string, remarks?: string): Promise<void> {
     try {
       await adminClient.post(`/verification/documents/${docId}/request-reupload`, {
-        reason,
+        reason: reason || 'Please upload a clearer image or valid copy of this document.',
         remarks,
       });
     } catch (err) {
@@ -234,8 +265,9 @@ export const verificationService = {
 
   async approveAllDocuments(applicantId: string, remarks?: string): Promise<void> {
     try {
-      await adminClient.post(`/verification/applicants/${applicantId}/approve-all`, {
-        remarks,
+      const cleanId = applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+      await adminClient.post(`/verification/applicants/${cleanId}/approve-all`, {
+        notes: remarks || 'Approved via approve-all',
       });
     } catch (err) {
       throw parseApiError(err);
@@ -243,12 +275,19 @@ export const verificationService = {
   },
 
   async makeDecision(applicantId: string, payload: {
-    decision: 'APPROVE' | 'REJECT';
+    decision: 'APPROVE' | 'REJECT' | 'APPROVED' | 'REJECTED';
     reason?: string;
     remarks?: string;
+    notes?: string;
   }): Promise<void> {
     try {
-      await adminClient.post(`/verification/applicants/${applicantId}/decision`, payload);
+      const cleanId = applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+      const decisionEnum = payload.decision === 'APPROVE' || payload.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+      const notes = payload.notes || payload.reason || payload.remarks || (decisionEnum === 'REJECTED' ? 'Verification rejected by reviewer' : 'Approved by reviewer');
+      await adminClient.post(`/verification/applicants/${cleanId}/decision`, {
+        decision: decisionEnum,
+        notes,
+      });
     } catch (err) {
       throw parseApiError(err);
     }

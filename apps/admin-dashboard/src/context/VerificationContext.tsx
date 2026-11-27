@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Applicant,
   VerificationStatus,
@@ -12,6 +12,7 @@ import {
   initialMockVendors,
   initialMockRiders,
 } from '../data/mockManagementData';
+import { verificationService } from '../services/verificationService';
 
 export interface AuditLogEntry {
   id: string;
@@ -164,6 +165,23 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [selectedApplicant, setSelectedApplicant] = useState<Applicant | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    verificationService
+      .getApplicants({ page: 1, limit: 100 })
+      .then((res) => {
+        if (active && res.applicants && res.applicants.length > 0) {
+          setApplicants(res.applicants);
+        }
+      })
+      .catch((err) => {
+        console.warn('Initial verification applicants load fallback:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     const t = setTimeout(() => {
@@ -251,6 +269,10 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const approveDocument = (applicantId: string, docId: string) => {
     let docName = 'Document';
 
+    verificationService
+      .reviewDocument(docId, { status: 'APPROVED' })
+      .catch((err) => console.warn('Backend doc approve sync:', err));
+
     setApplicants((prev) =>
       prev.map((app) => {
         if (app.id !== applicantId) return app;
@@ -288,6 +310,10 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             timestamp: 'Just now',
           });
           syncEntityVerification(app, 'Approved');
+          const cleanId = app.entityId || app.id.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+          verificationService
+            .makeDecision(cleanId, { decision: 'APPROVED', notes: 'All required documents approved' })
+            .catch((err) => console.warn('Backend decision sync:', err));
         }
 
         const updatedApp = {
@@ -312,6 +338,10 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     remarks?: string
   ) => {
     let docName = 'Document';
+
+    verificationService
+      .reviewDocument(docId, { status: 'REJECTED', reason, remarks })
+      .catch((err) => console.warn('Backend doc reject sync:', err));
 
     setApplicants((prev) =>
       prev.map((app) => {
@@ -341,6 +371,11 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         };
 
         syncEntityVerification(app, 'Rejected');
+        const cleanId = app.entityId || app.id.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+        verificationService
+          .makeDecision(cleanId, { decision: 'REJECTED', notes: `Document rejected: ${reason}` })
+          .catch((err) => console.warn('Backend decision sync:', err));
+
         if (selectedApplicant?.id === applicantId) setSelectedApplicant(updatedApp);
         return updatedApp;
       })
@@ -350,6 +385,18 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const approveAllDocuments = (applicantId: string) => {
+    const target = applicants.find((a) => a.id === applicantId);
+    const cleanId = target?.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+
+    verificationService
+      .approveAllDocuments(cleanId)
+      .then(() => {
+        verificationService
+          .makeDecision(cleanId, { decision: 'APPROVED', notes: 'Approved via approve-all' })
+          .catch((err) => console.warn('Backend approve decision sync:', err));
+      })
+      .catch((err) => console.warn('Backend approve-all sync:', err));
+
     setApplicants((prev) =>
       prev.map((app) => {
         if (app.id !== applicantId) return app;
@@ -392,6 +439,11 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return false;
     }
 
+    const cleanId = target.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    verificationService
+      .makeDecision(cleanId, { decision: 'APPROVED', notes: 'Application approved by reviewer' })
+      .catch((err) => console.warn('Backend approve application sync:', err));
+
     setApplicants((prev) =>
       prev.map((app) => {
         if (app.id !== applicantId) return app;
@@ -414,6 +466,13 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const rejectApplication = (applicantId: string) => {
+    const target = applicants.find((a) => a.id === applicantId);
+    const cleanId = target?.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+
+    verificationService
+      .makeDecision(cleanId, { decision: 'REJECTED', notes: 'Application rejected by reviewer' })
+      .catch((err) => console.warn('Backend reject application sync:', err));
+
     setApplicants((prev) =>
       prev.map((app) => {
         if (app.id !== applicantId) return app;
@@ -435,6 +494,16 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const requestReupload = (applicantId: string) => {
+    const target = applicants.find((a) => a.id === applicantId);
+    if (target) {
+      const pendingDoc = target.documents.find((d) => d.status !== 'Approved');
+      if (pendingDoc) {
+        verificationService
+          .requestReupload(pendingDoc.id, 'Please upload a clearer image or valid copy of this document')
+          .catch((err) => console.warn('Backend request-reupload sync:', err));
+      }
+    }
+
     setApplicants((prev) =>
       prev.map((app) => {
         if (app.id !== applicantId) return app;
