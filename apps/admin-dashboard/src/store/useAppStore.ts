@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Order, initialOrders, OrderStatus } from '../data/ordersData';
+import { ordersService } from '../services/ordersService';
 import {
   PaymentTransaction,
   MonthlyStatement,
@@ -234,6 +235,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (!order) return;
     const oldStatus = order.status;
 
+    ordersService.updateOrderStatus(orderId, nextStatus).catch(() => {});
+
     const updatedTimeline = { ...order.timeline };
     const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
     if (nextStatus === 'Preparing') updatedTimeline.preparingAt = timeNow;
@@ -261,6 +264,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (!order) return;
     const oldRider = order.rider ? `${order.rider.name} (${order.rider.phone})` : 'Unassigned';
 
+    ordersService.assignRider(orderId, rider.id).catch(() => {});
+
     get().logAudit(
       'Update',
       'Orders',
@@ -278,6 +283,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   cancelOrder: (orderId, reason, remarks) => {
     const order = get().orders.find((o) => o.id === orderId);
     if (!order) return;
+
+    ordersService.cancelOrder(orderId, reason, remarks).catch(() => {});
 
     get().logAudit(
       'Update',

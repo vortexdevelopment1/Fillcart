@@ -263,6 +263,68 @@ export class OrdersService {
     }
   }
 
+  public async updateOrderStatus(
+    id: string,
+    adminUserId: string,
+    payload: { status: OrderStatus; reason?: string }
+  ) {
+    return await this.prisma.$transaction(async (tx) => {
+      const currentOrder = await tx.order.findUnique({ where: { id } });
+      if (!currentOrder) {
+        throw new NotFoundError("Order not found");
+      }
+
+      if (currentOrder.status === "DELIVERED") {
+        throw new ConflictError("Cannot change status of a delivered order");
+      }
+      if (currentOrder.status === "CANCELLED") {
+        throw new ConflictError("Cannot change status of a cancelled order");
+      }
+
+      const allowedTransitions = ORDER_STATUS_TRANSITIONS[currentOrder.status] || [];
+      if (!allowedTransitions.includes(payload.status)) {
+        throw new ConflictError(
+          `Invalid status transition from ${currentOrder.status} to ${payload.status}`
+        );
+      }
+
+      const updated = await tx.order.update({
+        where: { id },
+        data: { status: payload.status },
+      });
+
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: id,
+          fromStatus: currentOrder.status,
+          toStatus: payload.status,
+          triggeredByActorType: "USER",
+          triggeredByUserId: adminUserId,
+          reason: payload.reason || `Status updated to ${payload.status}`,
+        },
+      });
+
+      await tx.adminAuditLog.create({
+        data: {
+          adminUserId,
+          targetType: "ORDER",
+          targetId: id,
+          action: "UPDATE",
+          changesSummary: {
+            before: { status: currentOrder.status },
+            after: { status: payload.status },
+          },
+        },
+      });
+
+      return {
+        success: true,
+        orderId: updated.id,
+        status: updated.status,
+      };
+    });
+  }
+
   public async assignRider(
     id: string,
     adminUserId: string,

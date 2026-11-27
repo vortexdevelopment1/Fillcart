@@ -46,5 +46,12 @@ export function createOrdersRouter(deps: OrdersRouterDependencies): Router {
     deps.ordersController.assignRider
   );
 
+  // PATCH /api/v1/admin/orders/:id/status
+  router.patch(
+    "/:id/status",
+    requirePermission("orders", "view"),
+    deps.ordersController.updateOrderStatus
+  );
+
   return router;
 }

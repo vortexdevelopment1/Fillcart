@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import { Order } from '../data/ordersData';
+import { ordersService } from '../services/ordersService';
 import { OrderRow } from '../components/orders/OrderRow';
 import { OrderDetailsModal } from '../components/orders/OrderDetailsModal';
 import { OrdersActivityCard } from '../components/charts/OrdersActivityCard';
@@ -23,7 +24,7 @@ import {
 
 export const OrdersPage: React.FC = () => {
   const {
-    orders,
+    orders: fallbackOrders,
     assignmentMode,
     setAssignmentMode,
     updateOrderStatus,
@@ -32,12 +33,32 @@ export const OrdersPage: React.FC = () => {
     refundOrder,
   } = useApp();
 
+  const [orders, setOrders] = useState<Order[]>(fallbackOrders);
   const [search, setSearch] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+
+  // Sync orders from backend API
+  const loadOrders = useCallback(async () => {
+    try {
+      const res = await ordersService.getOrders({
+        search: search.trim() || undefined,
+        status: selectedStatus !== 'All' ? selectedStatus.toUpperCase().replace(/\s+/g, '_') : undefined,
+      });
+      if (res.orders && res.orders.length > 0) {
+        setOrders(res.orders);
+      }
+    } catch (err) {
+      console.warn('Orders API sync fallback:', err);
+    }
+  }, [search, selectedStatus]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
 
   // Stats calculation
   const totalOrdersCount = orders.length;
@@ -387,19 +408,37 @@ export const OrdersPage: React.FC = () => {
           setActiveOrder(null);
         }}
         onUpdateStatus={(orderId, status) => {
+          ordersService.updateOrderStatus(orderId, status).catch((err) => {
+            console.warn('API updateOrderStatus sync:', err);
+          });
           updateOrderStatus(orderId, status);
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? { ...o, status } : o))
+          );
           if (activeOrder && activeOrder.id === orderId) {
             setActiveOrder({ ...activeOrder, status });
           }
         }}
         onAssignRider={(orderId, rider) => {
+          ordersService.assignRider(orderId, rider.id).catch((err) => {
+            console.warn('API assignRider sync:', err);
+          });
           assignRider(orderId, rider);
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? { ...o, rider } : o))
+          );
           if (activeOrder && activeOrder.id === orderId) {
             setActiveOrder({ ...activeOrder, rider });
           }
         }}
         onCancelOrder={(orderId, reason, remarks) => {
+          ordersService.cancelOrder(orderId, reason, remarks).catch((err) => {
+            console.warn('API cancelOrder sync:', err);
+          });
           cancelOrder(orderId, reason, remarks);
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? { ...o, status: 'Cancelled', cancelReason: reason, cancelRemarks: remarks } : o))
+          );
           if (activeOrder && activeOrder.id === orderId) {
             setActiveOrder({ ...activeOrder, status: 'Cancelled', cancelReason: reason, cancelRemarks: remarks });
           }

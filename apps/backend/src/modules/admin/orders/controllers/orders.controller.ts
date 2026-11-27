@@ -69,4 +69,20 @@ export class OrdersController {
       next(err);
     }
   };
+
+  public updateOrderStatus = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const adminUserId = req.adminUser?.id || "system";
+      const payload = req.body as any;
+      const result = await this.ordersService.updateOrderStatus(id, adminUserId, payload);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
 }
