@@ -13,6 +13,11 @@ const envSchema = z.object({
   CENTRAL_AUTH_ISSUER: z.string().default("https://auth.fillcart.internal"),
   CENTRAL_AUTH_AUDIENCE: z.string().default("customer-backend"),
   JWKS_CACHE_TTL_MS: z.coerce.number().default(3600000),
+  ALLOW_DUMMY_PAYMENTS: z
+    .string()
+    .optional()
+    .default("false")
+    .transform((val) => val === "true"),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

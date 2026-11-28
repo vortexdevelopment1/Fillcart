@@ -37,12 +37,15 @@ export class OrderService {
   }
 
   async createOrder(userId, { addressId, paymentMethod = "COD", notes }) {
-    // 1. Validate payment method (only COD supported, ONLINE returns 400 PAYMENT_METHOD_NOT_SUPPORTED)
+    // 1. Validate payment method (COD or ONLINE)
     const normalizedMethod = (paymentMethod || "COD").trim().toUpperCase();
-    if (normalizedMethod !== ORDER_CONFIG.PAYMENT_METHODS.COD) {
+    if (
+      normalizedMethod !== ORDER_CONFIG.PAYMENT_METHODS.COD &&
+      normalizedMethod !== ORDER_CONFIG.PAYMENT_METHODS.ONLINE
+    ) {
       throw new ApiError(
         400,
-        `Payment method '${paymentMethod}' is not supported. Only '${ORDER_CONFIG.PAYMENT_METHODS.COD}' (Cash on Delivery) is currently supported.`,
+        `Payment method '${paymentMethod}' is not supported. Supported methods are 'COD' and 'ONLINE'.`,
         "PAYMENT_METHOD_NOT_SUPPORTED"
       );
     }
@@ -181,13 +184,22 @@ export class OrderService {
       };
     });
 
+    const isOnline = normalizedMethod === ORDER_CONFIG.PAYMENT_METHODS.ONLINE;
+    const initialStatus = isOnline
+      ? ORDER_CONFIG.STATUSES.PAYMENT_PENDING
+      : ORDER_CONFIG.STATUSES.PLACED;
+    const paymentStatus = ORDER_CONFIG.PAYMENT_STATUSES.PENDING;
+    const paymentExpiresAt = isOnline
+      ? new Date(placedAt.getTime() + ORDER_CONFIG.PAYMENT_EXPIRY_MINUTES * 60 * 1000)
+      : null;
+
     const orderData = {
       orderNumber,
       userId,
       storeId,
-      status: ORDER_CONFIG.STATUSES.PLACED,
-      paymentMethod: ORDER_CONFIG.PAYMENT_METHODS.COD,
-      paymentStatus: ORDER_CONFIG.PAYMENT_STATUSES.PENDING,
+      status: initialStatus,
+      paymentMethod: normalizedMethod,
+      paymentStatus,
       subtotal,
       discount,
       deliveryFee,
@@ -198,11 +210,14 @@ export class OrderService {
       notes: notes || null,
       placedAt,
       estimatedDeliveryAt,
+      paymentExpiresAt,
     };
 
     const eventData = {
-      status: ORDER_CONFIG.STATUSES.PLACED,
-      note: "Order placed successfully via Cash on Delivery",
+      status: initialStatus,
+      note: isOnline
+        ? "Order initiated. Awaiting online payment confirmation."
+        : "Order placed successfully via Cash on Delivery",
     };
 
     const redemptionData = couponToRedeem
@@ -231,6 +246,45 @@ export class OrderService {
     return this.formatOrderResponse(createdOrder);
   }
 
+  async checkAndHandleLazyExpiry(order, tx = null) {
+    if (
+      order &&
+      order.status === ORDER_CONFIG.STATUSES.PAYMENT_PENDING &&
+      order.paymentExpiresAt &&
+      new Date() > new Date(order.paymentExpiresAt)
+    ) {
+      const cancelReason = "PAYMENT_TIMEOUT";
+      const cancelledAt = new Date();
+      return this.orderRepo.executeTransaction(async (innerTx) => {
+        const client = tx || innerTx;
+        const updated = await this.orderRepo.updateOrderStatus(
+          order.id,
+          {
+            status: ORDER_CONFIG.STATUSES.CANCELLED,
+            cancelReason,
+            cancelledAt,
+            note: "Payment session timed out (15 minutes). Order cancelled automatically.",
+          },
+          client
+        );
+
+        // Restore stock
+        const items = order.items || [];
+        for (const item of items) {
+          if (item.productId) {
+            await this.orderRepo.incrementProductStock(item.productId, item.quantity, client);
+          }
+        }
+
+        // Revert coupon redemption if any
+        await this.couponRepo.deleteRedemptionByOrderId(order.id, client);
+
+        return updated;
+      });
+    }
+    return order;
+  }
+
   async getOrders(userId, { status, page = 1, limit = 10 }) {
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
@@ -242,8 +296,12 @@ export class OrderService {
       take: limitNum,
     });
 
+    const refreshedOrders = await Promise.all(
+      orders.map((o) => this.checkAndHandleLazyExpiry(o))
+    );
+
     return {
-      orders: orders.map((o) => this.formatOrderResponse(o)),
+      orders: refreshedOrders.map((o) => this.formatOrderResponse(o)),
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -254,26 +312,30 @@ export class OrderService {
   }
 
   async getOrderById(userId, orderIdOrNumber) {
-    const order = await this.orderRepo.findUserOrderByIdOrNumber(orderIdOrNumber, userId);
+    let order = await this.orderRepo.findUserOrderByIdOrNumber(orderIdOrNumber, userId);
     if (!order) {
       throw new ApiError(404, "Order not found", "NOT_FOUND");
     }
+    order = await this.checkAndHandleLazyExpiry(order);
     return this.formatOrderResponse(order);
   }
 
   async cancelOrder(userId, orderIdOrNumber, reason) {
-    const order = await this.orderRepo.findUserOrderByIdOrNumber(orderIdOrNumber, userId);
+    let order = await this.orderRepo.findUserOrderByIdOrNumber(orderIdOrNumber, userId);
     if (!order) {
       throw new ApiError(404, "Order not found", "NOT_FOUND");
     }
 
+    order = await this.checkAndHandleLazyExpiry(order);
+
     if (
       order.status !== ORDER_CONFIG.STATUSES.PLACED &&
-      order.status !== ORDER_CONFIG.STATUSES.CONFIRMED
+      order.status !== ORDER_CONFIG.STATUSES.CONFIRMED &&
+      order.status !== ORDER_CONFIG.STATUSES.PAYMENT_PENDING
     ) {
       throw new ApiError(
         409,
-        `Order cannot be cancelled in its current status (${order.status}). Cancellation is only permitted when order is PLACED or CONFIRMED.`,
+        `Order cannot be cancelled in its current status (${order.status}). Cancellation is only permitted when order is PLACED, CONFIRMED, or PAYMENT_PENDING.`,
         "ORDER_NOT_CANCELLABLE"
       );
     }
@@ -308,6 +370,62 @@ export class OrderService {
     });
 
     return this.formatOrderResponse(updatedOrder);
+  }
+
+  async confirmOnlinePaymentSuccess(orderId, { method, providerRef }, tx = null) {
+    return this.orderRepo.executeTransaction(async (innerTx) => {
+      const client = tx || innerTx;
+      const updated = await this.orderRepo.updateOrderStatus(
+        orderId,
+        {
+          status: ORDER_CONFIG.STATUSES.PLACED,
+          note: `Payment received via ${method} (${providerRef})`,
+        },
+        client
+      );
+
+      // Set paymentStatus = PAID in order
+      if (client.order) {
+        await client.order.update({
+          where: { id: orderId },
+          data: { paymentStatus: ORDER_CONFIG.PAYMENT_STATUSES.PAID },
+        });
+      }
+
+      return updated;
+    });
+  }
+
+  async failOnlinePaymentMaxAttempts(order, tx = null) {
+    const cancelReason = "MAX_PAYMENT_ATTEMPTS_EXCEEDED";
+    const cancelledAt = new Date();
+
+    return this.orderRepo.executeTransaction(async (innerTx) => {
+      const client = tx || innerTx;
+      const updated = await this.orderRepo.updateOrderStatus(
+        order.id,
+        {
+          status: ORDER_CONFIG.STATUSES.CANCELLED,
+          cancelReason,
+          cancelledAt,
+          note: "Maximum payment attempts (3) exceeded. Order cancelled and inventory restored.",
+        },
+        client
+      );
+
+      // Restore inventory
+      const items = order.items || [];
+      for (const item of items) {
+        if (item.productId) {
+          await this.orderRepo.incrementProductStock(item.productId, item.quantity, client);
+        }
+      }
+
+      // Revert coupon redemption if any
+      await this.couponRepo.deleteRedemptionByOrderId(order.id, client);
+
+      return updated;
+    });
   }
 
   async reorder(userId, orderIdOrNumber) {

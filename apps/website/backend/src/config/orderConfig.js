@@ -17,6 +17,7 @@ export const ORDER_CONFIG = {
 
   // Canonical order statuses throughout customer lifecycle
   STATUSES: {
+    PAYMENT_PENDING: "PAYMENT_PENDING",
     PLACED: "PLACED",
     CONFIRMED: "CONFIRMED",
     PACKED: "PACKED",
@@ -25,16 +26,24 @@ export const ORDER_CONFIG = {
     CANCELLED: "CANCELLED",
   },
 
-  // Supported customer payment methods (standalone COD without external gateway)
+  // Supported customer payment methods
   PAYMENT_METHODS: {
     COD: "COD",
+    ONLINE: "ONLINE",
   },
 
-  // Payment statuses (PENDING default for cash on delivery)
+  // Payment statuses
   PAYMENT_STATUSES: {
     PENDING: "PENDING",
+    PAID: "PAID",
     COMPLETED: "COMPLETED",
     FAILED: "FAILED",
     REFUNDED: "REFUNDED",
   },
+
+  // Online payment window before automatic expiry & inventory release
+  PAYMENT_EXPIRY_MINUTES: 15,
+
+  // Maximum payment attempts before order is cancelled
+  MAX_PAYMENT_ATTEMPTS: 3,
 };

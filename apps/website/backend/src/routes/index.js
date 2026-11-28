@@ -21,6 +21,7 @@ import { orderRouter } from "./orders.routes.js";
 import { prescriptionRouter } from "./prescriptions.routes.js";
 import { deliverySlotsRouter } from "./deliverySlots.routes.js";
 import { blogsRouter } from "./blogs.routes.js";
+import { paymentRouter } from "./payments.routes.js";
 
 export const v1Router = Router();
 
@@ -49,3 +50,4 @@ v1Router.use("/me/profile", profileRouter);
 v1Router.use("/coupons", couponRouter);
 v1Router.use("/orders", orderRouter);
 v1Router.use("/prescriptions", prescriptionRouter);
+v1Router.use("/payments", paymentRouter);
