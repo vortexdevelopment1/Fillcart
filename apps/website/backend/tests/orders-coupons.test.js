@@ -135,8 +135,8 @@ describe("Customer Orders, Tracking & Coupons APIs", () => {
       });
       await prisma.coupon.upsert({
         where: { code: "TEST_FLAT50" },
-        update: { isActive: true, discountType: "FLAT", discountValue: 50, minOrderValue: 500, perUserLimit: 2 },
-        create: { code: "TEST_FLAT50", discountType: "FLAT", discountValue: 50, minOrderValue: 500, perUserLimit: 2, isActive: true },
+        update: { isActive: true, discountType: "FLAT", discountValue: 50, minOrderValue: 99999, perUserLimit: 2 },
+        create: { code: "TEST_FLAT50", discountType: "FLAT", discountValue: 50, minOrderValue: 99999, perUserLimit: 2, isActive: true },
       });
       await prisma.coupon.upsert({
         where: { code: "TEST_EXPIRED" },
@@ -158,7 +158,7 @@ describe("Customer Orders, Tracking & Coupons APIs", () => {
       code: "TEST_FLAT50",
       discountType: "FLAT",
       discountValue: 50,
-      minOrderValue: 500,
+      minOrderValue: 99999,
       perUserLimit: 2,
       isActive: true,
     });
@@ -311,7 +311,7 @@ describe("Customer Orders, Tracking & Coupons APIs", () => {
         .set("Authorization", `Bearer ${userAToken}`)
         .send({
           addressId: testAddressAId,
-          paymentMethod: "ONLINE",
+          paymentMethod: "CRYPTO",
         });
 
       expect(res.status).toBe(400);

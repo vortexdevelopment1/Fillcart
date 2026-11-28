@@ -345,6 +345,7 @@ model Order {
   deliveredAt         DateTime?          @map("delivered_at")
   cancelledAt         DateTime?          @map("cancelled_at")
   estimatedDeliveryAt DateTime?          @map("estimated_delivery_at")
+  paymentExpiresAt    DateTime?          @map("payment_expires_at")
   createdAt           DateTime           @default(now()) @map("created_at")
   updatedAt           DateTime           @updatedAt @map("updated_at")
 
@@ -352,6 +353,7 @@ model Order {
   items               OrderItem[]
   statusEvents        OrderStatusEvent[]
   redemption          CouponRedemption?
+  payments            Payment[]
 
   @@index([userId, createdAt])
   @@index([status])
@@ -514,5 +516,32 @@ model StockNotification {
   @@index([userId])
   @@index([email])
   @@map("stock_notifications")
+  @@schema("customer")
+}
+
+model Payment {
+  id            String    @id @default(uuid()) @map("id")
+  orderId       String    @map("order_id")
+  userId        String    @map("user_id")
+  method        String    @map("method") // UPI | CARD | NETBANKING | WALLET
+  provider      String    @default("DUMMY") @map("provider")
+  amount        Decimal   @db.Decimal(10, 2) @map("amount")
+  currency      String    @default("INR") @map("currency")
+  status        String    @default("CREATED") @map("status") // CREATED | OTP_PENDING | SUCCESS | FAILED | CANCELLED | EXPIRED
+  methodDetails Json      @map("method_details")
+  otpHash       String?   @map("otp_hash")
+  otpExpiresAt  DateTime? @map("otp_expires_at")
+  otpAttempts   Int       @default(0) @map("otp_attempts")
+  otpResends    Int       @default(0) @map("otp_resends")
+  failureReason String?   @map("failure_reason")
+  providerRef   String?   @map("provider_ref")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([userId, createdAt])
+  @@map("payments")
   @@schema("customer")
 }

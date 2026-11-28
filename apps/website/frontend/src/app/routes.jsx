@@ -7,6 +7,8 @@ import CategoryListingPage from "../features/catalog/CategoryListingPage.jsx";
 import SearchResultsPage from "../features/catalog/SearchResultsPage.jsx";
 import ProductDetailPage from "../features/product/ProductDetailPage.jsx";
 import CartPage from "../features/cart/CartPage.jsx";
+import CheckoutPage from "../features/checkout/CheckoutPage.jsx";
+import OrderConfirmedPage from "../features/checkout/OrderConfirmedPage.jsx";
 import WishlistPage from "../features/wishlist/WishlistPage.jsx";
 import PaymentOffersPage from "../features/offers/PaymentOffersPage.jsx";
 import UserProfilePage from "../features/profile/UserProfilePage.jsx";
@@ -78,8 +80,10 @@ export default function AppRoutes() {
       <Route path="/product/:slug" element={<ProductDetailPage />} />
       <Route path="/product/:id" element={<ProductDetailPage />} />
 
-      {/* Cart & Wishlist */}
+      {/* Cart, Checkout & Wishlist */}
       <Route path="/cart" element={<CartPage />} />
+      <Route path="/checkout" element={<CheckoutPage />} />
+      <Route path="/order-confirmed/:orderNumber" element={<OrderConfirmedPage />} />
       <Route path="/wishlist" element={<WishlistPage />} />
 
       {/* Offers */}

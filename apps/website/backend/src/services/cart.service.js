@@ -152,10 +152,13 @@ export class CartService {
     const cart = await this.cartRepo.getOrCreateCart(userId);
 
     for (const it of items) {
-      const identifier = it.productId || it.slug;
-      if (!identifier) continue;
-
-      const product = await this.cartRepo.findProduct(identifier);
+      let product = null;
+      if (it.productId) {
+        product = await this.cartRepo.findProduct(it.productId);
+      }
+      if (!product && it.slug) {
+        product = await this.cartRepo.findProduct(it.slug);
+      }
       if (!product) continue;
 
       const qty = Math.min(20, Math.max(1, it.quantity || 1));
