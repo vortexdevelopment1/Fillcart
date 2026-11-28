@@ -437,5 +437,51 @@ curl -X DELETE http://127.0.0.1:4100/api/v1/products/fresh-royal-apples/notify-m
   -H "Authorization: Bearer <CUSTOMER_JWT>"
 ```
 
+#### 19. Payments & Online Checkout Flow (requireAuth)
+```bash
+# 1. Fetch available payment methods
+curl -X GET http://127.0.0.1:4100/api/v1/payments/methods \
+  -H "Authorization: Bearer <CUSTOMER_JWT>"
+
+# 2. Initiate payment session for a PAYMENT_PENDING order
+# (Supports UPI, CARD, NETBANKING, WALLET)
+curl -X POST http://127.0.0.1:4100/api/v1/payments/initiate \
+  -H "Authorization: Bearer <CUSTOMER_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "orderId": "<order-id-or-FC-xxxxxx>",
+    "method": "UPI",
+    "details": { "upiId": "customer@okaxis" }
+  }'
+
+# 3. Verify OTP & Finalize order to PLACED / PAID
+# (In non-production / dummy mode, OTP is "123456")
+curl -X POST http://127.0.0.1:4100/api/v1/payments/<payment-id>/verify-otp \
+  -H "Authorization: Bearer <CUSTOMER_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{ "otp": "123456" }'
+
+# 4. Resend OTP (max 3 resends allowed)
+curl -X POST http://127.0.0.1:4100/api/v1/payments/<payment-id>/resend-otp \
+  -H "Authorization: Bearer <CUSTOMER_JWT>"
+
+# 5. Query payment status
+curl -X GET http://127.0.0.1:4100/api/v1/payments/<payment-id> \
+  -H "Authorization: Bearer <CUSTOMER_JWT>"
+
+# 6. Cancel pending payment session (Order remains pending for retry)
+curl -X POST http://127.0.0.1:4100/api/v1/payments/<payment-id>/cancel \
+  -H "Authorization: Bearer <CUSTOMER_JWT>"
+```
+
+**Non-Production Test Decline Hooks:**
+- Card Number `4000000000000002`: Simulates payment decline by issuing bank.
+- UPI ID ending with `@fail`: Simulates UPI transaction decline.
+- Any 3 failed payment attempts on an order automatically cancel the order and restore product inventory.
+
+> **Production Guard:** Production environment (`NODE_ENV=production`) mein Dummy Payment Provider default roop se band hai (returns `503 PAYMENT_PROVIDER_UNAVAILABLE`); real gateway aane tak `ALLOW_DUMMY_PAYMENTS="true"` flag sirf staging/demo ke liye use kiya jata hai.
+
+
+
 
 

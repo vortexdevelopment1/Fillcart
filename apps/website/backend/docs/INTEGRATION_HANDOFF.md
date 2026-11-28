@@ -41,31 +41,25 @@
 
 ---
 
-## 2. Payment Gateway Hook (Razorpay / Cashfree / Stripe)
+## 2. Payment Gateway Hook & Modular Provider Architecture
 
 - **Current Implementation:**
-  - `POST /api/v1/orders` only accepts `paymentMethod: "COD"`.
-  - Any request with `paymentMethod: "ONLINE"` or unsupported methods immediately rejects with:
-    ```json
-    {
-      "success": false,
-      "error": {
-        "code": "PAYMENT_METHOD_NOT_SUPPORTED",
-        "message": "Only Cash on Delivery (COD) is supported at this time"
-      }
-    }
-    ```
-- **How to Connect a Payment Gateway Later:**
-  1. **Schema Readiness:** The `Order` table already contains `paymentStatus` (default `"PENDING"`).
-  2. **Order Creation Hook (`OrderService.createOrder`):**
-     - Allow `"ONLINE"` in `paymentMethod`.
-     - Create the `Order` with `paymentStatus: "PENDING"`.
-     - Initialize gateway order (e.g., `razorpay.orders.create({ amount: total * 100, currency: "INR", receipt: orderNumber })`).
-     - Return gateway `orderId`, `key`, and signature payload alongside customer order details.
-  3. **Webhook Handler (`/api/v1/payments/webhook`):**
-     - Verify HMAC SHA256 gateway signature.
-     - On payment success: update `Order.paymentStatus = "COMPLETED"`, append `OrderStatusEvent("CONFIRMED", "Online payment verified via Razorpay")`.
-     - On payment failure: update `Order.paymentStatus = "FAILED"`, restore stock, mark `status = "CANCELLED"`.
+  - `POST /api/v1/orders` accepts `paymentMethod: "COD"` (placed immediately) and `paymentMethod: "ONLINE"` (status `PAYMENT_PENDING`, reserved inventory, 15-minute countdown in `paymentExpiresAt`).
+  - Modular provider pattern: Business logic in `src/services/payment.service.js` interacts solely with the abstract contract `src/services/paymentProvider/paymentProvider.interface.js`.
+  - Concrete default provider: `src/services/paymentProvider/dummyProvider.js` handles mock OTP generation ("123456"), hashing, resends, and non-production decline hooks (card `4000000000000002` and UPI suffix `@fail`).
+  - **Production Guard:** Production mein dummy provider default roop se band hai (`503 PAYMENT_PROVIDER_UNAVAILABLE`), real gateway aane tak `ALLOW_DUMMY_PAYMENTS="true"` flag sirf staging/demo ke liye use kiya ja sakta hai.
+  - Security hardening: Full card numbers and CVVs are strictly validated and immediately discarded. Only brand and `last4` are persisted in `methodDetails`. OTP is stored strictly as a SHA-256 hash.
+- **How to Connect a Real Gateway (Razorpay / Cashfree) in Future:**
+  1. **Provider Swap:** Create `src/services/paymentProvider/razorpayProvider.js` extending `PaymentProvider`:
+     - Implement `initiatePayment`: Call `razorpay.orders.create({ amount, currency: "INR", receipt: orderNumber })` and return gateway order ID and checkout payload.
+     - Implement `verifyOtp` or signature validation: Call `razorpay.utils.verifyPaymentSignature(...)`.
+     - In `PaymentService`, inject `new RazorpayPaymentProvider()` in place of `DummyPaymentProvider`.
+  2. **Webhook Endpoint (`/api/v1/payments/webhook`):**
+     - Verify incoming raw request body signature against `RAZORPAY_WEBHOOK_SECRET`.
+     - On `payment.captured`: update `Payment.status = "SUCCESS"`, `Order.status = "PLACED"`, `Order.paymentStatus = "PAID"`.
+     - On `payment.failed`: update `Payment.status = "FAILED"`, `failureReason = event.payload.error.description`.
+  3. **Refunds:**
+     - *Note:* Automated refunds are currently **NOT IMPLEMENTED**. When a customer cancels an online paid order (`paymentStatus: "PAID"`), the order status transitions to `CANCELLED`, inventory is restored, and an internal ticket/log is registered for manual finance team reconciliation until an automated refund API is wired.
 
 ---
 

@@ -775,4 +775,20 @@ The standalone customer orders, tracking, and promotional coupon subsystems have
 - `Product` (`products`): Added `stockNotifications StockNotification[]` relation
 
 ---
+
+## Part J: Payments & Online Checkout Architecture (November 28, 2026)
+
+### Implemented Endpoints (requireAuth)
+1. `GET /api/v1/payments/methods` — Returns supported payment methods (`UPI`, `CARD`, `NETBANKING`, `WALLET`, `COD`) with available options.
+2. `POST /api/v1/payments/initiate` — Initiates an online payment session for an order in `PAYMENT_PENDING` status. Validates details (Luhn check for card; rejects full card/CVV storage). Emits OTP and sets status to `OTP_PENDING`.
+3. `POST /api/v1/payments/:paymentId/verify-otp` — Verifies 6-digit OTP. On success, transitions payment to `SUCCESS` and order to `PLACED` / `PAID`. On 3 invalid attempts, marks payment `FAILED` and auto-cancels order if 3 payment attempts are exhausted.
+4. `POST /api/v1/payments/:paymentId/resend-otp` — Issues a fresh OTP (up to 3 resends allowed).
+5. `GET /api/v1/payments/:paymentId` — Queries payment status and summary for frontend checkout polling.
+6. `POST /api/v1/payments/:paymentId/cancel` — Cancels a pending payment session while keeping the order in `PAYMENT_PENDING` for payment retry.
+
+### Implemented Customer Database Models (schema `customer`)
+- `Payment` (`payments`)
+- `Order` (`orders`): Added `paymentExpiresAt` column and `payments Payment[]` relation
+
+---
 *Report generated and validated by Antigravity Read-Only Audit Service.*
