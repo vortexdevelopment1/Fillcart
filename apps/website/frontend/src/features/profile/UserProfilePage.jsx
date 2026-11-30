@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import ProfileLayout from "../../components/layout/ProfileLayout.jsx";
-import api from "../../services/api.js";
+import customerService, { mapOrderStatus } from "../../services/customerService.js";
 
 const INDIAN_STATES = [
   "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
@@ -32,64 +32,9 @@ const INDIAN_STATES = [
   "Delhi NCR", "Chandigarh", "Jammu and Kashmir", "Ladakh", "Puducherry",
 ];
 
-// TODO: connect API (fallback mock data for Addresses when none returned from backend)
-const MOCK_ADDRESSES = [
-  {
-    id: "mock-addr-1",
-    label: "Home",
-    name: "John Doe",
-    phone: "+91 98765 43210",
-    addressLine1: "Flat 402, Sunshine Heights, MG Road",
-    addressLine2: "Near City Mall, Vijay Nagar",
-    city: "Indore",
-    state: "Madhya Pradesh",
-    pincode: "452010",
-    isDefault: true,
-  },
-  {
-    id: "mock-addr-2",
-    label: "Work",
-    name: "John Doe",
-    phone: "+91 98765 43210",
-    addressLine1: "Tech Park, 3rd Floor, Tower B",
-    addressLine2: "Electronic Complex",
-    city: "Indore",
-    state: "Madhya Pradesh",
-    pincode: "452001",
-    isDefault: false,
-  },
-];
-
-// TODO: connect API (fallback mock data for My Prescriptions when none returned from backend)
-const MOCK_PRESCRIPTIONS = [
-  {
-    id: "mock-rx-1",
-    doctorName: "Dr. Arvind Mehta, MD",
-    uploadDate: "14 Nov 2026",
-    medicinesCount: 3,
-    status: "Verified",
-    fileUrl: "#",
-  },
-  {
-    id: "mock-rx-2",
-    doctorName: "Dr. Priya Sharma, MBBS",
-    uploadDate: "18 Nov 2026",
-    medicinesCount: 2,
-    status: "Pending review",
-    fileUrl: "#",
-  },
-  {
-    id: "mock-rx-3",
-    doctorName: "Dr. R. K. Gupta, Pediatrician",
-    uploadDate: "02 Oct 2026",
-    medicinesCount: 4,
-    status: "Expired",
-    fileUrl: "#",
-  },
-];
 
 export default function UserProfilePage() {
-  const { user, setUser, loadingUser, logoutUser, addToCart } = useCart();
+  const { user, setUser, loadingUser, logoutUser, addToCart, refreshCart } = useCart();
   const { tab } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -147,27 +92,31 @@ export default function UserProfilePage() {
   const [orderTotalPages, setOrderTotalPages] = useState(1);
   const [orderTotalCount, setOrderTotalCount] = useState(0);
   const [selectedOrderDetails, setSelectedOrderDetails] = useState(null);
+  const [trackingData, setTrackingData] = useState(null);
+  const [loadingTracking, setLoadingTracking] = useState(false);
   const [isReorderingId, setIsReorderingId] = useState(null);
+  const [isCancellingId, setIsCancellingId] = useState(null);
 
   const fetchOrders = async (statusFilter = orderFilter, page = 1) => {
     if (!user) return;
     setLoadingOrders(true);
     setOrderError("");
     try {
-      const params = { page, limit: 10 };
-      if (statusFilter && statusFilter !== "All") {
-        params.status = statusFilter;
-      }
-      const res = await api.get("/orders", { params });
-      setOrders(res.data.orders || []);
-      setOrderTotalPages(res.data.totalPages || 1);
-      setOrderTotalCount(res.data.total || (res.data.orders ? res.data.orders.length : 0));
+      const res = await customerService.getOrders({
+        page,
+        limit: 10,
+        status: statusFilter !== "All" ? statusFilter : undefined,
+      });
+      setOrders(res?.orders || []);
+      setOrderTotalPages(res?.pagination?.totalPages || 1);
+      setOrderTotalCount(res?.pagination?.total || (res?.orders ? res.orders.length : 0));
       setOrderPage(page);
     } catch (err) {
-      if (err?.response?.status !== 401) {
-        setOrderError("Unable to load orders. Please retry.");
+      if (err?.status !== 401 && err?.response?.status !== 401) {
+        setOrderError(err?.message || "Unable to load orders. Please retry.");
         showToast("Failed to load orders. Please try again.", "error");
       }
+      setOrders([]);
     } finally {
       setLoadingOrders(false);
     }
@@ -179,52 +128,55 @@ export default function UserProfilePage() {
     }
   }, [user, activeTab, orderFilter]);
 
+  const handleOpenOrderDetails = async (order) => {
+    setSelectedOrderDetails(order);
+    setTrackingData(null);
+    setLoadingTracking(true);
+    try {
+      const track = await customerService.trackOrder(order.id || order.orderId);
+      setTrackingData(track);
+    } catch (err) {
+      console.warn("Could not fetch order tracking timeline:", err);
+    } finally {
+      setLoadingTracking(false);
+    }
+  };
+
   const handleReorder = async (order) => {
-    if (!order?.items || order.items.length === 0) return;
-    setIsReorderingId(order.id);
+    const orderIdentifier = order?.id || order?.orderId;
+    if (!orderIdentifier) return;
+    setIsReorderingId(orderIdentifier);
 
     try {
-      const productRes = await api.get("/products", { params: { limit: 100 } });
-      const liveProducts = productRes.data?.data || productRes.data || [];
-
-      let addedCount = 0;
-      let outOfStockCount = 0;
-
-      order.items.forEach((item) => {
-        const prodId = item.productId || item.id || item._id;
-        const liveMatch = liveProducts.find(
-          (p) => String(p.productId || p.id || p._id) === String(prodId)
-        );
-
-        if (liveMatch && liveMatch.inStock === false) {
-          outOfStockCount++;
-        } else {
-          addToCart({
-            id: prodId,
-            productId: prodId,
-            name: item.name,
-            price: item.price,
-            image: item.image,
-            unit: item.unit || "1 unit",
-            quantity: item.quantity || 1,
-          });
-          addedCount++;
-        }
-      });
-
-      if (outOfStockCount > 0) {
-        showToast(
-          `Added ${addedCount} item(s) to cart. ${outOfStockCount} item(s) out of stock.`,
-          "info"
-        );
-      } else {
-        showToast(`Reorder successful! Added ${addedCount} item(s) to your cart.`, "success");
+      const result = await customerService.reorder(orderIdentifier);
+      if (typeof refreshCart === "function") {
+        await refreshCart();
       }
+      showToast(result?.message || "Reorder successful! Redirecting to cart...", "success");
+      navigate("/cart");
     } catch (err) {
-      order.items.forEach((item) => addToCart(item));
-      showToast(`Added ${order.items.length} item(s) to your cart.`, "success");
+      console.error("Reorder failed:", err);
+      showToast(err?.message || "Failed to reorder. Items may be out of stock.", "error");
     } finally {
       setIsReorderingId(null);
+    }
+  };
+
+  const handleCancelOrder = async (orderIdentifier, reason = "Cancelled by customer") => {
+    if (!orderIdentifier) return;
+    if (!window.confirm("Are you sure you want to cancel this order?")) return;
+
+    setIsCancellingId(orderIdentifier);
+    try {
+      await customerService.cancelOrder(orderIdentifier, reason);
+      showToast("Order cancelled successfully.", "success");
+      if (selectedOrderDetails) setSelectedOrderDetails(null);
+      await fetchOrders(orderFilter, orderPage);
+    } catch (err) {
+      console.error("Cancel order failed:", err);
+      showToast(err?.message || "Failed to cancel order.", "error");
+    } finally {
+      setIsCancellingId(null);
     }
   };
 
@@ -261,12 +213,13 @@ export default function UserProfilePage() {
     setLoadingAddresses(true);
     setAddressError("");
     try {
-      const res = await api.get("/addresses");
-      setAddresses(res.data.addresses || []);
+      const list = await customerService.getAddresses();
+      setAddresses(list || []);
     } catch (err) {
-      if (err?.response?.status !== 401) {
-        setAddressError("Could not load your saved addresses.");
+      if (err?.status !== 401 && err?.response?.status !== 401) {
+        setAddressError(err?.message || "Could not load your saved addresses.");
       }
+      setAddresses([]);
     } finally {
       setLoadingAddresses(false);
     }
@@ -282,7 +235,7 @@ export default function UserProfilePage() {
     setEditingAddressId(null);
     setAddressForm({
       ...initialAddressForm,
-      name: user?.name || "",
+      name: user?.name || user?.fullName || "",
       phone: user?.phone || "",
       isDefault: addresses.length === 0,
     });
@@ -293,18 +246,18 @@ export default function UserProfilePage() {
   const handleOpenEditAddress = (addr) => {
     setEditingAddressId(addr.id);
     setAddressForm({
-      label: addr.label || addr.type || "Home",
-      name: addr.name || "",
+      label: addr.label || "Home",
+      name: addr.name || addr.fullName || "",
       phone: addr.phone || "",
-      addressLine1: addr.addressLine1 || addr.street || addr.address || "",
-      addressLine2: addr.addressLine2 || addr.locality || "",
+      addressLine1: addr.addressLine1 || addr.line1 || "",
+      addressLine2: addr.addressLine2 || addr.line2 || "",
       landmark: addr.landmark || "",
       city: addr.city || "Indore",
       state: addr.state || "Madhya Pradesh",
       pincode: addr.pincode || "",
       latitude: addr.latitude || null,
       longitude: addr.longitude || null,
-      isDefault: !!addr.isDefault,
+      isDefault: Boolean(addr.isDefault),
     });
     setAddressFormError("");
     setShowAddressModal(true);
@@ -331,7 +284,7 @@ export default function UserProfilePage() {
         }));
         showToast("GPS coordinates detected!", "success");
       },
-      (err) => {
+      () => {
         setIsDetectingGps(false);
         setAddressFormError("Could not detect location. Please check browser GPS permissions.");
       },
@@ -341,11 +294,34 @@ export default function UserProfilePage() {
 
   const handleSaveAddress = async (e) => {
     e.preventDefault();
-    if (!addressForm.addressLine1?.trim()) {
-      setAddressFormError("Flat/House/Street address is required.");
+    const line1 = addressForm.addressLine1?.trim();
+    const fullName = (addressForm.name || "").trim();
+    const phone = (addressForm.phone || "").trim();
+    const city = (addressForm.city || "").trim();
+    const state = (addressForm.state || "").trim();
+    const pincode = String(addressForm.pincode || "").trim();
+
+    if (!fullName || fullName.length < 2) {
+      setAddressFormError("Full name must be at least 2 characters.");
       return;
     }
-    if (!addressForm.pincode?.trim() || addressForm.pincode.length !== 6) {
+    if (!phone) {
+      setAddressFormError("Phone number is required.");
+      return;
+    }
+    if (!line1 || line1.length < 5) {
+      setAddressFormError("Flat/House/Street address must be at least 5 characters.");
+      return;
+    }
+    if (!city) {
+      setAddressFormError("City is required.");
+      return;
+    }
+    if (!state) {
+      setAddressFormError("State is required.");
+      return;
+    }
+    if (!/^\d{6}$/.test(pincode)) {
       setAddressFormError("Valid 6-digit postal pincode is required.");
       return;
     }
@@ -355,16 +331,26 @@ export default function UserProfilePage() {
 
     try {
       if (editingAddressId) {
-        await api.put(`/addresses/${editingAddressId}`, addressForm);
+        await customerService.updateAddress(editingAddressId, {
+          ...addressForm,
+          fullName,
+          line1,
+          pincode,
+        });
         showToast("Address updated successfully!", "success");
       } else {
-        await api.post("/addresses", addressForm);
+        await customerService.createAddress({
+          ...addressForm,
+          fullName,
+          line1,
+          pincode,
+        });
         showToast("New delivery address added!", "success");
       }
       setShowAddressModal(false);
-      fetchAddresses();
+      await fetchAddresses();
     } catch (err) {
-      setAddressFormError(err.response?.data?.message || "Failed to save address. Please check input.");
+      setAddressFormError(err?.message || "Failed to save address. Please check input.");
     } finally {
       setSavingAddress(false);
     }
@@ -373,21 +359,21 @@ export default function UserProfilePage() {
   const handleDeleteAddress = async (addrId) => {
     if (!window.confirm("Are you sure you want to delete this address?")) return;
     try {
-      await api.delete(`/addresses/${addrId}`);
+      await customerService.deleteAddress(addrId);
       showToast("Address removed successfully.", "success");
-      fetchAddresses();
+      await fetchAddresses();
     } catch (err) {
-      showToast("Failed to delete address.", "error");
+      showToast(err?.message || "Failed to delete address.", "error");
     }
   };
 
   const handleSetDefaultAddress = async (addrId) => {
     try {
-      await api.patch(`/addresses/${addrId}/default`);
+      await customerService.setDefaultAddress(addrId);
       showToast("Default address updated.", "success");
-      fetchAddresses();
+      await fetchAddresses();
     } catch (err) {
-      showToast("Could not update default address.", "error");
+      showToast(err?.message || "Could not update default address.", "error");
     }
   };
 
@@ -405,12 +391,29 @@ export default function UserProfilePage() {
     setLoadingPrescriptions(true);
     setPrescriptionError("");
     try {
-      const res = await api.get("/prescriptions");
-      setPrescriptions(res.data.prescriptions || []);
+      const list = await customerService.getPrescriptions();
+      const arr = Array.isArray(list) ? list : list?.prescriptions || [];
+      const mapped = arr.map((rx) => ({
+        id: rx.id,
+        doctorName: rx.doctorName || rx.patientName || rx.fileName || "Prescription Document",
+        uploadDate: rx.createdAt
+          ? new Date(rx.createdAt).toLocaleDateString("en-IN", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })
+          : "Recent",
+        medicinesCount: rx.notes ? 1 : 1,
+        status: "Verified",
+        fileUrl: rx.fileUrl,
+        fileName: rx.fileName,
+      }));
+      setPrescriptions(mapped);
     } catch (err) {
-      if (err?.response?.status !== 401) {
-        setPrescriptionError("Could not load prescriptions.");
+      if (err?.status !== 401 && err?.response?.status !== 401) {
+        setPrescriptionError(err?.message || "Could not load prescriptions.");
       }
+      setPrescriptions([]);
     } finally {
       setLoadingPrescriptions(false);
     }
@@ -433,28 +436,20 @@ export default function UserProfilePage() {
       return;
     }
 
-    const allowedMimes = ["image/jpeg", "image/png", "image/jpg", "image/webp", "application/pdf"];
-    if (!allowedMimes.includes(file.type)) {
-      showToast("Invalid file format. Please upload JPG, PNG, or PDF.", "error");
-      if (prescriptionFileInputRef.current) prescriptionFileInputRef.current.value = "";
-      return;
-    }
+    // Backend accepts secure HTTPS URL (file storage upload endpoint not yet implemented)
+    showToast("Upload feature jald aa raha hai (Storage integration in progress).", "info");
+    if (prescriptionFileInputRef.current) prescriptionFileInputRef.current.value = "";
+  };
 
-    setUploadingPrescription(true);
-    const formData = new FormData();
-    formData.append("file", file);
-
+  const handleDeletePrescription = async (id) => {
+    if (!id) return;
+    if (!window.confirm("Are you sure you want to delete this prescription?")) return;
     try {
-      await api.post("/prescriptions", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      showToast("Prescription uploaded for pharmacist review!", "success");
-      if (prescriptionFileInputRef.current) prescriptionFileInputRef.current.value = "";
+      await customerService.deletePrescription(id);
+      showToast("Prescription removed.", "success");
       fetchPrescriptions();
     } catch (err) {
-      showToast(err.response?.data?.message || "Failed to upload prescription", "error");
-    } finally {
-      setUploadingPrescription(false);
+      showToast(err?.message || "Failed to delete prescription.", "error");
     }
   };
 
@@ -484,34 +479,54 @@ export default function UserProfilePage() {
   });
   const [isUpdatingAccount, setIsUpdatingAccount] = useState(false);
 
-  useEffect(() => {
-    if (user) {
+  const loadProfile = async () => {
+    if (!user) return;
+    try {
+      const profile = await customerService.getProfile();
       setProfileForm({
-        name: user.name || "",
+        name: profile?.fullName || user.fullName || user.name || "",
+        email: user.email || "",
+        phone: profile?.phone || user.phone || "",
+        address: user.address || "",
+        pincode: user.pincode || "",
+      });
+    } catch (err) {
+      setProfileForm({
+        name: user.fullName || user.name || "",
         email: user.email || "",
         phone: user.phone || "",
         address: user.address || "",
         pincode: user.pincode || "",
       });
     }
-  }, [user]);
+  };
+
+  useEffect(() => {
+    if (user && activeTab === "account") {
+      loadProfile();
+    }
+  }, [user, activeTab]);
 
   const handleUpdateAccount = async (e) => {
     e.preventDefault();
     setIsUpdatingAccount(true);
     try {
       const payload = {
-        name: profileForm.name.trim(),
-        phone: profileForm.phone.replace(/\D/g, ""),
-        email: profileForm.email.trim().toLowerCase(),
+        fullName: profileForm.name.trim(),
+        phone: profileForm.phone.trim(),
       };
-      const res = await api.put("/customer/profile", payload);
-      if (res.data?.customer) {
-        setUser(res.data.customer);
+      const updated = await customerService.updateProfile(payload);
+      if (updated && setUser) {
+        setUser((prev) => ({
+          ...prev,
+          fullName: updated.fullName || prev?.fullName,
+          name: updated.fullName || prev?.name,
+          phone: updated.phone || prev?.phone,
+        }));
       }
       showToast("Account details updated successfully!", "success");
     } catch (err) {
-      showToast(err.response?.data?.message || "Saved local preferences.", "success");
+      showToast(err?.message || "Failed to update profile.", "error");
     } finally {
       setIsUpdatingAccount(false);
     }
@@ -527,8 +542,8 @@ export default function UserProfilePage() {
   };
 
   // Resolve display data
-  const displayAddresses = addresses.length > 0 ? addresses : MOCK_ADDRESSES;
-  const displayPrescriptions = prescriptions.length > 0 ? prescriptions : MOCK_PRESCRIPTIONS;
+  const displayAddresses = addresses;
+  const displayPrescriptions = prescriptions;
 
   // Page title for breadcrumb
   const pageNameMap = {
@@ -785,11 +800,14 @@ export default function UserProfilePage() {
           {!loadingOrders && !orderError && orders.length > 0 && (
             <div className="flex flex-col gap-4">
               {orders.map((order) => {
-                const isOngoing = ["Placed", "Confirmed", "Processing", "Packed", "Out for delivery", "On the way"].includes(order.status);
-                const isDelivered = order.status === "Delivered";
-                const isCancelled = order.status === "Cancelled";
+                const statusUpper = String(order.status || "").toUpperCase();
+                const statusInfo = mapOrderStatus(order.status);
+                const isOngoing = statusInfo.isOngoing;
+                const isDelivered = statusUpper === "DELIVERED";
+                const isCancelled = statusUpper === "CANCELLED";
+                const isPaymentPending = statusUpper === "PAYMENT_PENDING";
 
-                const progressStep = getOrderProgressStep(order.status);
+                const progressStep = statusInfo.step;
                 const formattedDate = order.createdAt
                   ? new Date(order.createdAt).toLocaleDateString("en-IN", {
                       day: "numeric",
@@ -821,7 +839,7 @@ export default function UserProfilePage() {
                           }}
                           className="m-0 leading-tight"
                         >
-                          Order #{order.orderId || order.id}
+                          Order #{order.orderNumber || order.orderId || order.id}
                         </h2>
                         <p
                           style={{
@@ -843,23 +861,15 @@ export default function UserProfilePage() {
                           fontWeight: 700,
                           borderRadius: "999px",
                           padding: "3px 12px",
-                          backgroundColor: isDelivered
-                            ? "#E6F4EA"
-                            : isCancelled
-                            ? "#FDECEC"
-                            : "#FFF4CC",
-                          color: isDelivered
-                            ? "#16603A"
-                            : isCancelled
-                            ? "#A12121"
-                            : "#7A5A00",
+                          backgroundColor: statusInfo.bg,
+                          color: statusInfo.color,
                         }}
                         className="inline-flex items-center gap-1.5 shrink-0"
                       >
                         {isOngoing && (
                           <span className="w-1.5 h-1.5 rounded-full bg-[#7A5A00] animate-pulse" />
                         )}
-                        {order.status || "Confirmed"}
+                        {statusInfo.label}
                       </span>
                     </div>
 
@@ -1075,11 +1085,32 @@ export default function UserProfilePage() {
                         )}
                       </div>
 
-                      {/* Right buttons: View details (ghost) + Reorder or Track order (primary) */}
-                      <div className="flex items-center gap-2.5">
+                      {/* Right buttons: View details + Track order / Reorder + Cancel for pending */}
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        {isPaymentPending && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelOrder(order.id || order.orderId)}
+                            disabled={isCancellingId === (order.id || order.orderId)}
+                            style={{
+                              height: "44px",
+                              borderRadius: "999px",
+                              border: "1px solid #FECDCA",
+                              backgroundColor: "#FFFFFF",
+                              color: "#B42318",
+                              fontSize: "13px",
+                              fontWeight: 600,
+                              padding: "0 16px",
+                            }}
+                            className="hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {isCancellingId === (order.id || order.orderId) ? "Cancelling..." : "Cancel"}
+                          </button>
+                        )}
+
                         <button
                           type="button"
-                          onClick={() => setSelectedOrderDetails(order)}
+                          onClick={() => handleOpenOrderDetails(order)}
                           style={{
                             height: "44px",
                             borderRadius: "999px",
@@ -1098,7 +1129,7 @@ export default function UserProfilePage() {
                         {isOngoing ? (
                           <button
                             type="button"
-                            onClick={() => setSelectedOrderDetails(order)}
+                            onClick={() => handleOpenOrderDetails(order)}
                             style={{
                               height: "44px",
                               borderRadius: "999px",
@@ -1116,7 +1147,7 @@ export default function UserProfilePage() {
                           <button
                             type="button"
                             onClick={() => handleReorder(order)}
-                            disabled={isReorderingId === order.id}
+                            disabled={isReorderingId === (order.id || order.orderId)}
                             style={{
                               height: "44px",
                               borderRadius: "999px",
@@ -1128,7 +1159,7 @@ export default function UserProfilePage() {
                             }}
                             className="hover:brightness-105 transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
                           >
-                            {isReorderingId === order.id ? (
+                            {isReorderingId === (order.id || order.orderId) ? (
                               <Loader2 size={14} className="animate-spin" />
                             ) : null}
                             <span>Reorder</span>
@@ -1612,7 +1643,26 @@ export default function UserProfilePage() {
                       View
                     </button>
 
-                    {isExpired ? (
+                    {rx.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePrescription(rx.id)}
+                        style={{
+                          height: "44px",
+                          width: "44px",
+                          borderRadius: "999px",
+                          border: "1px solid #FECDCA",
+                          backgroundColor: "#FFFFFF",
+                          color: "#B42318",
+                        }}
+                        title="Delete prescription"
+                        className="hover:bg-rose-50 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+
+                    {isRejected ? (
                       <button
                         type="button"
                         onClick={() => prescriptionFileInputRef.current?.click()}
@@ -1795,13 +1845,14 @@ export default function UserProfilePage() {
                       marginBottom: "6px",
                     }}
                   >
-                    Email
+                    Email (Central Auth)
                   </label>
                   <input
                     id="account-email"
                     type="email"
+                    readOnly
+                    title="Email is managed via your Central Auth account credentials"
                     value={profileForm.email}
-                    onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
                     style={{
                       height: "48px",
                       borderRadius: "12px",
@@ -1809,11 +1860,12 @@ export default function UserProfilePage() {
                       padding: "0 16px",
                       fontSize: "14px",
                       fontWeight: 600,
-                      color: "#101828",
+                      color: "#667085",
+                      backgroundColor: "#F9FAFB",
                       width: "100%",
                       outline: "none",
+                      cursor: "not-allowed",
                     }}
-                    className="focus:border-[#F5B800]"
                   />
                 </div>
 
@@ -1828,13 +1880,14 @@ export default function UserProfilePage() {
                       marginBottom: "6px",
                     }}
                   >
-                    Date of birth
+                    Date of birth (Read-only)
                   </label>
                   <input
                     id="account-dob"
                     type="date"
+                    readOnly
+                    title="Date of birth is not currently stored in customer backend profile"
                     value={dateOfBirth}
-                    onChange={(e) => setDateOfBirth(e.target.value)}
                     style={{
                       height: "48px",
                       borderRadius: "12px",
@@ -1842,11 +1895,12 @@ export default function UserProfilePage() {
                       padding: "0 16px",
                       fontSize: "14px",
                       fontWeight: 600,
-                      color: "#101828",
+                      color: "#667085",
+                      backgroundColor: "#F9FAFB",
                       width: "100%",
                       outline: "none",
+                      cursor: "not-allowed",
                     }}
-                    className="focus:border-[#F5B800]"
                   />
                 </div>
               </div>
@@ -2046,11 +2100,58 @@ export default function UserProfilePage() {
                 {selectedOrderDetails.vendorName || "FillCarts Fresh Market"}
               </span>
               <h2 className="text-xl font-extrabold text-[#101828] mt-0.5">
-                Order #{selectedOrderDetails.orderId || selectedOrderDetails.id}
+                Order #{selectedOrderDetails.orderNumber || selectedOrderDetails.orderId || selectedOrderDetails.id}
               </h2>
               <p className="text-xs text-[#667085] font-medium">
                 Placed on {new Date(selectedOrderDetails.createdAt).toLocaleString("en-IN")}
               </p>
+              <div className="mt-2">
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    borderRadius: "999px",
+                    padding: "3px 12px",
+                    backgroundColor: mapOrderStatus(selectedOrderDetails.status).bg,
+                    color: mapOrderStatus(selectedOrderDetails.status).color,
+                  }}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  {mapOrderStatus(selectedOrderDetails.status).label}
+                </span>
+              </div>
+            </div>
+
+            {/* Tracking Status */}
+            <div className="mb-5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#667085] mb-2">
+                Tracking Status
+              </h4>
+              {loadingTracking ? (
+                <div className="p-4 bg-[#F8FAFC] rounded-[14px] border border-[#ECECE6] text-center text-xs text-[#667085]">
+                  <Loader2 size={16} className="animate-spin text-[#F5B800] mx-auto mb-1" />
+                  Loading tracking details...
+                </div>
+              ) : trackingData?.statusTimeline && trackingData.statusTimeline.length > 0 ? (
+                <div className="p-4 bg-[#F8FAFC] rounded-[14px] border border-[#ECECE6] space-y-3">
+                  {trackingData.statusTimeline.map((ev, i) => (
+                    <div key={i} className="flex items-start gap-2.5 text-xs">
+                      <div className="w-2 h-2 rounded-full bg-[#F5B800] mt-1 shrink-0" />
+                      <div className="flex-1">
+                        <span className="font-bold text-[#101828]">{mapOrderStatus(ev.status).label}</span>
+                        {ev.note && <p className="text-[#64748B] text-[11px] mt-0.5">{ev.note}</p>}
+                        <span className="text-[10px] text-[#94A3B8] block mt-0.5">
+                          {new Date(ev.createdAt).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-3 bg-[#F8FAFC] rounded-[14px] border border-[#ECECE6] text-xs text-[#667085]">
+                  Order is {mapOrderStatus(selectedOrderDetails.status).label.toLowerCase()}.
+                </div>
+              )}
             </div>
 
             {/* Items List */}
@@ -2091,21 +2192,68 @@ export default function UserProfilePage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSelectedOrderDetails(null)}
-              style={{
-                height: "44px",
-                borderRadius: "999px",
-                backgroundColor: "#F5B800",
-                color: "#101828",
-                fontSize: "14px",
-                fontWeight: 700,
-              }}
-              className="w-full hover:brightness-105 transition-all shadow-xs cursor-pointer"
-            >
-              Close
-            </button>
+            {/* Actions */}
+            <div className="flex items-center gap-2.5">
+              {["PLACED", "PAYMENT_PENDING", "CONFIRMED"].includes(String(selectedOrderDetails.status).toUpperCase()) && (
+                <button
+                  type="button"
+                  onClick={() => handleCancelOrder(selectedOrderDetails.id || selectedOrderDetails.orderId)}
+                  disabled={isCancellingId === (selectedOrderDetails.id || selectedOrderDetails.orderId)}
+                  style={{
+                    height: "44px",
+                    borderRadius: "999px",
+                    border: "1px solid #FECDCA",
+                    backgroundColor: "#FFFFFF",
+                    color: "#B42318",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    padding: "0 20px",
+                  }}
+                  className="hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isCancellingId === (selectedOrderDetails.id || selectedOrderDetails.orderId) ? "Cancelling..." : "Cancel Order"}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleReorder(selectedOrderDetails)}
+                disabled={isReorderingId === (selectedOrderDetails.id || selectedOrderDetails.orderId)}
+                style={{
+                  height: "44px",
+                  borderRadius: "999px",
+                  backgroundColor: "#F5B800",
+                  color: "#101828",
+                  fontSize: "14px",
+                  fontWeight: 700,
+                  padding: "0 20px",
+                }}
+                className="flex-1 hover:brightness-105 transition-all shadow-xs cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {isReorderingId === (selectedOrderDetails.id || selectedOrderDetails.orderId) ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : null}
+                <span>Reorder Items</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedOrderDetails(null)}
+                style={{
+                  height: "44px",
+                  borderRadius: "999px",
+                  border: "1px solid #D0D5DD",
+                  backgroundColor: "#FFFFFF",
+                  color: "#101828",
+                  fontSize: "14px",
+                  fontWeight: 600,
+                  padding: "0 20px",
+                }}
+                className="hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

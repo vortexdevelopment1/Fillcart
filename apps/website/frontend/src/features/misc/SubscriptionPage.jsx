@@ -12,7 +12,7 @@ import Footer from "../../components/layout/Footer.jsx";
 import Navbar from "../../components/layout/Navbar.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import { getProductImage } from "../../lib/utils/productImages.js";
-import api from "../../services/api.js";
+import apiClient from "../../services/apiClient.js";
 
 // Subscription Categories
 const categories = [
@@ -432,7 +432,7 @@ export default function SubscriptionPage() {
   // Fetch saved addresses if available
   useEffect(() => {
     if (user) {
-      api.get("/addresses")
+      apiClient.get("/addresses")
         .then((res) => {
           setSavedAddresses(res.data.addresses || []);
         })

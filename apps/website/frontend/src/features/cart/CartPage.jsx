@@ -5,7 +5,7 @@ import { getProductImage } from "../../lib/utils/productImages.js";
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import Logo from "../../components/common/Logo.jsx";
-import api from "../../services/api.js";
+import customerService from "../../services/customerService.js";
 import {
   Trash2, Plus, Minus, ShoppingCart,
   Percent, ArrowLeft, AlertCircle, Sparkles, ChevronRight
@@ -21,6 +21,13 @@ export default function CartPage() {
     cartCount,
     cartTotal,
     cartSavings,
+    deliveryFee: ctxDeliveryFee,
+    tax: ctxTax,
+    discount: ctxDiscount,
+    grandTotal: ctxGrandTotal,
+    appliedCoupon: ctxAppliedCoupon,
+    applyCoupon: ctxApplyCoupon,
+    removeCoupon: ctxRemoveCoupon,
     user
   } = useCart();
 
@@ -28,7 +35,7 @@ export default function CartPage() {
 
   // Promo code states
   const [promoCode, setPromoCode] = useState("");
-  const [appliedPromo, setAppliedPromo] = useState(() => {
+  const [localPromo, setLocalPromo] = useState(() => {
     const saved = typeof window !== "undefined" ? sessionStorage.getItem("fillcart_applied_coupon") : null;
     if (saved === "FILLCARTS20") {
       return { code: "FILLCARTS20", type: "percent", value: 20, description: "20% off on all items" };
@@ -42,6 +49,15 @@ export default function CartPage() {
     return saved ? { code: saved, type: "custom", value: 0, description: "Coupon applied" } : null;
   });
   const [promoError, setPromoError] = useState("");
+  const [promoLoading, setPromoLoading] = useState(false);
+
+  const appliedPromo = user && ctxAppliedCoupon
+    ? {
+        code: ctxAppliedCoupon.code,
+        description: ctxAppliedCoupon.description || `Coupon ${ctxAppliedCoupon.code} applied`,
+        value: ctxAppliedCoupon.discountValue,
+      }
+    : localPromo;
 
   const [pastItems, setPastItems] = useState([]);
 
@@ -50,19 +66,20 @@ export default function CartPage() {
     const loadPastItems = async () => {
       if (user) {
         try {
-          const res = await api.get("/orders");
-          const ordersList = res.data.orders || [];
+          const res = await customerService.getOrders({ limit: 10 });
+          const ordersList = res?.orders || [];
           const itemsMap = new Map();
-          ordersList.forEach(order => {
+          ordersList.forEach((order) => {
             if (Array.isArray(order.items)) {
-              order.items.forEach(item => {
-                itemsMap.set(item.id, item);
+              order.items.forEach((item) => {
+                const key = item.productId || item.id || item.name;
+                itemsMap.set(key, item);
               });
             }
           });
           setPastItems(Array.from(itemsMap.values()));
         } catch (e) {
-          if (e?.response?.status !== 401) {
+          if (e?.status !== 401 && e?.response?.status !== 401) {
             console.error("Failed to load purchase history", e);
           }
         }
@@ -72,7 +89,7 @@ export default function CartPage() {
   }, [user]);
 
   // Promo code handlers
-  const handleApplyPromo = (e) => {
+  const handleApplyPromo = async (e) => {
     e.preventDefault();
     setPromoError("");
     const cleanCode = promoCode.trim().toUpperCase();
@@ -82,20 +99,35 @@ export default function CartPage() {
       return;
     }
 
+    if (user && typeof ctxApplyCoupon === "function") {
+      setPromoLoading(true);
+      try {
+        await ctxApplyCoupon(cleanCode);
+        setPromoCode("");
+        sessionStorage.setItem("fillcart_applied_coupon", cleanCode);
+      } catch (err) {
+        setPromoError(err?.message || "Invalid or ineligible coupon code.");
+      } finally {
+        setPromoLoading(false);
+      }
+      return;
+    }
+
+    // Guest fallback
     if (cleanCode === "FILLCARTS20") {
-      setAppliedPromo({ code: "FILLCARTS20", type: "percent", value: 20, description: "20% off on all items" });
+      setLocalPromo({ code: "FILLCARTS20", type: "percent", value: 20, description: "20% off on all items" });
       setPromoCode("");
       sessionStorage.setItem("fillcart_applied_coupon", "FILLCARTS20");
     } else if (cleanCode === "WELCOME100") {
       if (cartTotal >= 500) {
-        setAppliedPromo({ code: "WELCOME100", type: "flat", value: 100, description: "Flat ₹100 off on orders above ₹500" });
+        setLocalPromo({ code: "WELCOME100", type: "flat", value: 100, description: "Flat ₹100 off on orders above ₹500" });
         setPromoCode("");
         sessionStorage.setItem("fillcart_applied_coupon", "WELCOME100");
       } else {
         setPromoError("This coupon is only applicable for orders above ₹500.");
       }
     } else if (cleanCode === "FREEDEL") {
-      setAppliedPromo({ code: "FREEDEL", type: "freedel", value: 0, description: "Free delivery applied" });
+      setLocalPromo({ code: "FREEDEL", type: "freedel", value: 0, description: "Free delivery applied" });
       setPromoCode("");
       sessionStorage.setItem("fillcart_applied_coupon", "FREEDEL");
     } else {
@@ -103,8 +135,15 @@ export default function CartPage() {
     }
   };
 
-  const handleRemovePromo = () => {
-    setAppliedPromo(null);
+  const handleRemovePromo = async () => {
+    if (user && typeof ctxRemoveCoupon === "function") {
+      try {
+        await ctxRemoveCoupon();
+      } catch (e) {
+        console.warn("Could not remove server coupon:", e);
+      }
+    }
+    setLocalPromo(null);
     sessionStorage.removeItem("fillcart_applied_coupon");
   };
 
@@ -119,15 +158,23 @@ export default function CartPage() {
 
   const deliveryThreshold = 299;
   const standardDeliveryFee = 39;
-  const taxesAndHandling = 15;
+  const taxesAndHandling = user ? ctxTax : 15;
 
-  // Compute shipping fee
-  const isFreeDelivery = cartTotal >= deliveryThreshold || (appliedPromo && appliedPromo.code === "FREEDEL");
-  const deliveryFee = cartTotal === 0 ? 0 : (isFreeDelivery ? 0 : standardDeliveryFee);
+  // Compute delivery fee
+  const isFreeDelivery = user
+    ? ctxDeliveryFee === 0 && cartTotal > 0
+    : cartTotal >= deliveryThreshold || (appliedPromo && appliedPromo.code === "FREEDEL");
+  const deliveryFee = user
+    ? ctxDeliveryFee
+    : cartTotal === 0
+    ? 0
+    : isFreeDelivery
+    ? 0
+    : standardDeliveryFee;
 
   // Compute discount
-  let discount = 0;
-  if (appliedPromo) {
+  let discount = user ? ctxDiscount : 0;
+  if (!user && appliedPromo) {
     if (appliedPromo.type === "percent") {
       discount = Math.round(cartTotal * (appliedPromo.value / 100));
     } else if (appliedPromo.type === "flat") {
@@ -135,8 +182,11 @@ export default function CartPage() {
     }
   }
 
-  const grandTotal = Math.max(0, cartTotal - discount + deliveryFee + taxesAndHandling);
-  const totalSavingsAmount = cartSavings + discount + (isFreeDelivery && cartTotal > 0 ? standardDeliveryFee : 0);
+  const grandTotal = user
+    ? ctxGrandTotal
+    : Math.max(0, cartTotal - discount + deliveryFee + taxesAndHandling);
+  const totalSavingsAmount =
+    cartSavings + discount + (isFreeDelivery && cartTotal > 0 ? standardDeliveryFee : 0);
 
   return (
     <div className="bg-white min-h-screen text-[#111925] font-sans" style={{ fontFamily: "'Manrope', sans-serif" }}>
@@ -320,9 +370,10 @@ export default function CartPage() {
                     />
                     <button
                       type="submit"
-                      className="bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] text-xs font-extrabold rounded-full px-5 py-2 transition-colors cursor-pointer shadow-xs"
+                      disabled={promoLoading}
+                      className="bg-[#FEC201] hover:bg-[#F5B800] disabled:opacity-50 text-[#111925] text-xs font-extrabold rounded-full px-5 py-2 transition-colors cursor-pointer shadow-xs"
                     >
-                      Apply
+                      {promoLoading ? "..." : "Apply"}
                     </button>
                   </form>
                 )}

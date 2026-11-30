@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ShoppingBag,
   AlertCircle,
@@ -7,127 +7,122 @@ import {
   RefreshCw,
   X,
   ArrowRight,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
 } from "lucide-react";
 import ProfileLayout from "./ProfileLayout.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
-import api from "../../services/api.js";
-
-// TODO: connect API (fallback mock data for Orders when none returned from backend)
-const MOCK_ORDERS = [
-  {
-    id: "ord-101",
-    orderId: "FC-84920",
-    vendorName: "City Artisan Bakery",
-    createdAt: new Date().toISOString(),
-    status: "Processing",
-    total: 450,
-    items: [
-      { name: "Sourdough Bread Loaf", quantity: 1, price: 180, image: "" },
-      { name: "Almond Croissant", quantity: 2, price: 135, image: "" },
-    ],
-    itemSummary: "Sourdough Bread Loaf, Almond Croissant",
-  },
-  {
-    id: "ord-102",
-    orderId: "FC-78392",
-    vendorName: "Fresh Mart Supermarket",
-    createdAt: "2026-11-15T10:30:00.000Z",
-    status: "Delivered",
-    total: 780,
-    items: [
-      { name: "Farm Fresh Cow Milk 1L", quantity: 2, price: 68, image: "" },
-      { name: "Whole Wheat Atta 5kg", quantity: 1, price: 245, image: "" },
-      { name: "Organic Honey 500g", quantity: 1, price: 399, image: "" },
-    ],
-    itemSummary: "Farm Fresh Cow Milk 1L, Whole Wheat Atta 5kg, Organic Honey",
-  },
-  {
-    id: "ord-103",
-    orderId: "FC-62911",
-    vendorName: "MedPlus Pharmacy & Wellness",
-    createdAt: "2026-11-02T14:15:00.000Z",
-    status: "Cancelled",
-    total: 320,
-    items: [
-      { name: "Paracetamol 650mg Strip", quantity: 2, price: 60, image: "" },
-      { name: "Vitamin C Chewable Tablets", quantity: 1, price: 200, image: "" },
-    ],
-    itemSummary: "Paracetamol 650mg, Vitamin C Tablets",
-  },
-];
+import customerService, { mapOrderStatus } from "../../services/customerService.js";
 
 export default function ProfileOrders() {
-  const { user, addToCart } = useCart();
+  const navigate = useNavigate();
+  const { user, refreshCart } = useCart();
   const [orders, setOrders] = useState([]);
   const [orderFilter, setOrderFilter] = useState("All");
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [selectedOrderDetails, setSelectedOrderDetails] = useState(null);
+  const [trackingData, setTrackingData] = useState(null);
+  const [loadingTracking, setLoadingTracking] = useState(false);
   const [isReorderingId, setIsReorderingId] = useState(null);
+  const [isCancellingId, setIsCancellingId] = useState(null);
+  const [actionMessage, setActionMessage] = useState("");
 
-  const fetchOrders = async (statusFilter = orderFilter) => {
+  const showActionMessage = (msg) => {
+    setActionMessage(msg);
+    setTimeout(() => setActionMessage(""), 4000);
+  };
+
+  const fetchOrders = async () => {
+    if (!user) {
+      setOrders([]);
+      setLoadingOrders(false);
+      return;
+    }
     setLoadingOrders(true);
     setOrderError("");
     try {
-      const params = { page: 1, limit: 10 };
-      if (statusFilter && statusFilter !== "All") {
-        params.status = statusFilter;
-      }
-      const res = await api.get("/orders", { params });
-      setOrders(res.data?.orders || []);
+      const res = await customerService.getOrders({ page: 1, limit: 20 });
+      setOrders(res?.orders || []);
     } catch (err) {
-      if (err?.response?.status !== 401) {
-        setOrderError("Unable to load orders. Showing offline preview.");
+      if (err?.status !== 401 && err?.response?.status !== 401) {
+        setOrderError(err?.message || "Unable to load your orders. Please try again.");
       }
+      setOrders([]);
     } finally {
       setLoadingOrders(false);
     }
   };
 
   useEffect(() => {
-    fetchOrders(orderFilter);
-  }, [user, orderFilter]);
+    fetchOrders();
+  }, [user]);
+
+  const handleOpenDetails = async (order) => {
+    setSelectedOrderDetails(order);
+    setTrackingData(null);
+    setLoadingTracking(true);
+    try {
+      const track = await customerService.trackOrder(order.id || order.orderId);
+      setTrackingData(track);
+    } catch (err) {
+      console.warn("Could not fetch order tracking timeline:", err);
+    } finally {
+      setLoadingTracking(false);
+    }
+  };
 
   const handleReorder = async (order) => {
-    if (!order?.items || order.items.length === 0) return;
-    setIsReorderingId(order.id);
+    const orderIdentifier = order.id || order.orderId;
+    if (!orderIdentifier) return;
+    setIsReorderingId(order.id || order.orderId);
 
     try {
-      order.items.forEach((item) => {
-        addToCart({
-          id: item.productId || item.id || Math.random().toString(),
-          name: item.name,
-          price: item.price,
-          image: item.image,
-          unit: item.unit || "1 unit",
-          quantity: item.quantity || 1,
-        });
-      });
+      const result = await customerService.reorder(orderIdentifier);
+      if (typeof refreshCart === "function") {
+        await refreshCart();
+      }
+      showActionMessage(result?.message || "Order items re-added to your cart!");
+      navigate("/cart");
     } catch (err) {
-      console.warn("Reorder error:", err);
+      console.error("Reorder failed:", err);
+      showActionMessage(err?.message || "Failed to reorder. Items may be out of stock.");
     } finally {
       setIsReorderingId(null);
     }
   };
 
-  // 4-step progress tracker for ongoing orders
-  const getOrderProgressStep = (status) => {
-    const s = (status || "").toLowerCase();
-    if (s.includes("delivered")) return 3;
-    if (s.includes("out") || s.includes("way")) return 2;
-    if (s.includes("pack") || s.includes("process") || s.includes("confirm")) return 1;
-    return 0; // Placed
+  const handleCancelOrder = async (order, reason = "Cancelled by customer") => {
+    const orderIdentifier = order.id || order.orderId;
+    if (!orderIdentifier) return;
+    if (!window.confirm("Are you sure you want to cancel this order?")) return;
+
+    setIsCancellingId(orderIdentifier);
+    try {
+      await customerService.cancelOrder(orderIdentifier, reason);
+      showActionMessage("Order cancelled successfully.");
+      if (selectedOrderDetails && (selectedOrderDetails.id === orderIdentifier || selectedOrderDetails.orderId === orderIdentifier)) {
+        setSelectedOrderDetails(null);
+      }
+      await fetchOrders();
+    } catch (err) {
+      console.error("Cancel order failed:", err);
+      showActionMessage(err?.message || "Failed to cancel order.");
+    } finally {
+      setIsCancellingId(null);
+    }
   };
 
-  // Determine display orders (fallback to mock if empty)
-  const displayOrders = orders.length > 0 ? orders : MOCK_ORDERS;
-  const filteredOrders = displayOrders.filter((order) => {
+  // Filter orders according to tab
+  const filteredOrders = orders.filter((order) => {
+    const status = String(order.status || "").toUpperCase();
     if (orderFilter === "All") return true;
     if (orderFilter === "Ongoing") {
-      return ["Placed", "Confirmed", "Processing", "Packed", "Out for delivery", "On the way"].includes(order.status);
+      return ["PLACED", "CONFIRMED", "PACKED", "OUT_FOR_DELIVERY", "PAYMENT_PENDING"].includes(status);
     }
-    if (orderFilter === "Delivered") return order.status === "Delivered";
-    if (orderFilter === "Cancelled") return order.status === "Cancelled";
+    if (orderFilter === "Delivered") return status === "DELIVERED";
+    if (orderFilter === "Cancelled") return status === "CANCELLED";
     return true;
   });
 
@@ -295,11 +290,14 @@ export default function ProfileOrders() {
       {!loadingOrders && filteredOrders.length > 0 && (
         <div className="flex flex-col gap-4">
           {filteredOrders.map((order) => {
-            const isOngoing = ["Placed", "Confirmed", "Processing", "Packed", "Out for delivery", "On the way"].includes(order.status);
-            const isDelivered = order.status === "Delivered";
-            const isCancelled = order.status === "Cancelled";
+            const statusUpper = String(order.status || "").toUpperCase();
+            const statusInfo = mapOrderStatus(order.status);
+            const isOngoing = statusInfo.isOngoing;
+            const isDelivered = statusUpper === "DELIVERED";
+            const isCancelled = statusUpper === "CANCELLED";
+            const isPaymentPending = statusUpper === "PAYMENT_PENDING";
 
-            const progressStep = getOrderProgressStep(order.status);
+            const progressStep = statusInfo.step;
             const formattedDate = order.createdAt
               ? new Date(order.createdAt).toLocaleDateString("en-IN", {
                   day: "numeric",
@@ -331,7 +329,7 @@ export default function ProfileOrders() {
                       }}
                       className="m-0 leading-tight"
                     >
-                      Order #{order.orderId || order.id}
+                      Order #{order.orderNumber || order.orderId || order.id}
                     </h2>
                     <p
                       style={{
@@ -353,23 +351,15 @@ export default function ProfileOrders() {
                       fontWeight: 700,
                       borderRadius: "999px",
                       padding: "3px 12px",
-                      backgroundColor: isDelivered
-                        ? "#E6F4EA"
-                        : isCancelled
-                        ? "#FDECEC"
-                        : "#FFF4CC",
-                      color: isDelivered
-                        ? "#16603A"
-                        : isCancelled
-                        ? "#A12121"
-                        : "#7A5A00",
+                      backgroundColor: statusInfo.bg,
+                      color: statusInfo.color,
                     }}
                     className="inline-flex items-center gap-1.5 shrink-0"
                   >
                     {isOngoing && (
                       <span className="w-1.5 h-1.5 rounded-full bg-[#7A5A00] animate-pulse" />
                     )}
-                    {order.status || "Confirmed"}
+                    {statusInfo.label}
                   </span>
                 </div>
 
@@ -585,11 +575,32 @@ export default function ProfileOrders() {
                     )}
                   </div>
 
-                  {/* Right buttons: View details (ghost) + Reorder or Track order (primary) */}
-                  <div className="flex items-center gap-2.5">
+                  {/* Right buttons: View details + Track order / Reorder + Cancel for pending */}
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    {isPaymentPending && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelOrder(order, "Cancelled by customer before payment")}
+                        disabled={isCancellingId === (order.id || order.orderId)}
+                        style={{
+                          height: "44px",
+                          borderRadius: "999px",
+                          border: "1px solid #FECDCA",
+                          backgroundColor: "#FFFFFF",
+                          color: "#B42318",
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          padding: "0 16px",
+                        }}
+                        className="hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {isCancellingId === (order.id || order.orderId) ? "Cancelling..." : "Cancel"}
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => setSelectedOrderDetails(order)}
+                      onClick={() => handleOpenDetails(order)}
                       style={{
                         height: "44px",
                         borderRadius: "999px",
@@ -608,7 +619,7 @@ export default function ProfileOrders() {
                     {isOngoing ? (
                       <button
                         type="button"
-                        onClick={() => setSelectedOrderDetails(order)}
+                        onClick={() => handleOpenDetails(order)}
                         style={{
                           height: "44px",
                           borderRadius: "999px",
@@ -626,7 +637,7 @@ export default function ProfileOrders() {
                       <button
                         type="button"
                         onClick={() => handleReorder(order)}
-                        disabled={isReorderingId === order.id}
+                        disabled={isReorderingId === (order.id || order.orderId)}
                         style={{
                           height: "44px",
                           borderRadius: "999px",
@@ -638,7 +649,7 @@ export default function ProfileOrders() {
                         }}
                         className="hover:brightness-105 transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
                       >
-                        {isReorderingId === order.id ? (
+                        {isReorderingId === (order.id || order.orderId) ? (
                           <Loader2 size={14} className="animate-spin" />
                         ) : null}
                         <span>Reorder</span>
@@ -652,7 +663,14 @@ export default function ProfileOrders() {
         </div>
       )}
 
-      {/* ORDER DETAIL MODAL */}
+      {/* Action Notification Toast */}
+      {actionMessage && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[99999] px-5 py-3 rounded-2xl bg-[#0B2616] text-emerald-50 text-xs font-bold shadow-md">
+          {actionMessage}
+        </div>
+      )}
+
+      {/* ORDER DETAIL & TRACKING MODAL */}
       {selectedOrderDetails && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[99999] flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white rounded-[20px] w-full max-w-[calc(100vw-32px)] sm:max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-7 shadow-xl relative text-left border border-[#ECECE6]">
@@ -669,11 +687,58 @@ export default function ProfileOrders() {
                 {selectedOrderDetails.vendorName || "FillCarts Fresh Market"}
               </span>
               <h2 className="text-xl font-extrabold text-[#101828] mt-0.5">
-                Order #{selectedOrderDetails.orderId || selectedOrderDetails.id}
+                Order #{selectedOrderDetails.orderNumber || selectedOrderDetails.orderId || selectedOrderDetails.id}
               </h2>
               <p className="text-xs text-[#667085] font-medium">
                 Placed on {new Date(selectedOrderDetails.createdAt).toLocaleString("en-IN")}
               </p>
+              <div className="mt-2">
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    borderRadius: "999px",
+                    padding: "3px 12px",
+                    backgroundColor: mapOrderStatus(selectedOrderDetails.status).bg,
+                    color: mapOrderStatus(selectedOrderDetails.status).color,
+                  }}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  {mapOrderStatus(selectedOrderDetails.status).label}
+                </span>
+              </div>
+            </div>
+
+            {/* Tracking Timeline */}
+            <div className="mb-5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#667085] mb-2">
+                Tracking Status
+              </h4>
+              {loadingTracking ? (
+                <div className="p-4 bg-[#F8FAFC] rounded-[14px] border border-[#ECECE6] text-center text-xs text-[#667085]">
+                  <Loader2 size={16} className="animate-spin text-[#F5B800] mx-auto mb-1" />
+                  Loading tracking details...
+                </div>
+              ) : trackingData?.statusTimeline && trackingData.statusTimeline.length > 0 ? (
+                <div className="p-4 bg-[#F8FAFC] rounded-[14px] border border-[#ECECE6] space-y-3">
+                  {trackingData.statusTimeline.map((ev, i) => (
+                    <div key={i} className="flex items-start gap-2.5 text-xs">
+                      <div className="w-2 h-2 rounded-full bg-[#F5B800] mt-1 shrink-0" />
+                      <div className="flex-1">
+                        <span className="font-bold text-[#101828]">{mapOrderStatus(ev.status).label}</span>
+                        {ev.note && <p className="text-[#64748B] text-[11px] mt-0.5">{ev.note}</p>}
+                        <span className="text-[10px] text-[#94A3B8] block mt-0.5">
+                          {new Date(ev.createdAt).toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-3 bg-[#F8FAFC] rounded-[14px] border border-[#ECECE6] text-xs text-[#667085]">
+                  Order is {mapOrderStatus(selectedOrderDetails.status).label.toLowerCase()}.
+                </div>
+              )}
             </div>
 
             {/* Items List */}
@@ -714,21 +779,68 @@ export default function ProfileOrders() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSelectedOrderDetails(null)}
-              style={{
-                height: "44px",
-                borderRadius: "999px",
-                backgroundColor: "#F5B800",
-                color: "#101828",
-                fontSize: "14px",
-                fontWeight: 700,
-              }}
-              className="w-full hover:brightness-105 transition-all shadow-xs cursor-pointer"
-            >
-              Close
-            </button>
+            {/* Modal Actions */}
+            <div className="flex items-center gap-2.5">
+              {["PLACED", "PAYMENT_PENDING", "CONFIRMED"].includes(String(selectedOrderDetails.status).toUpperCase()) && (
+                <button
+                  type="button"
+                  onClick={() => handleCancelOrder(selectedOrderDetails)}
+                  disabled={isCancellingId === (selectedOrderDetails.id || selectedOrderDetails.orderId)}
+                  style={{
+                    height: "44px",
+                    borderRadius: "999px",
+                    border: "1px solid #FECDCA",
+                    backgroundColor: "#FFFFFF",
+                    color: "#B42318",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    padding: "0 20px",
+                  }}
+                  className="hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isCancellingId === (selectedOrderDetails.id || selectedOrderDetails.orderId) ? "Cancelling..." : "Cancel Order"}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleReorder(selectedOrderDetails)}
+                disabled={isReorderingId === (selectedOrderDetails.id || selectedOrderDetails.orderId)}
+                style={{
+                  height: "44px",
+                  borderRadius: "999px",
+                  backgroundColor: "#F5B800",
+                  color: "#101828",
+                  fontSize: "14px",
+                  fontWeight: 700,
+                  padding: "0 20px",
+                }}
+                className="flex-1 hover:brightness-105 transition-all shadow-xs cursor-pointer inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {isReorderingId === (selectedOrderDetails.id || selectedOrderDetails.orderId) ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : null}
+                <span>Reorder Items</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedOrderDetails(null)}
+                style={{
+                  height: "44px",
+                  borderRadius: "999px",
+                  border: "1px solid #D0D5DD",
+                  backgroundColor: "#FFFFFF",
+                  color: "#101828",
+                  fontSize: "14px",
+                  fontWeight: 600,
+                  padding: "0 20px",
+                }}
+                className="hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

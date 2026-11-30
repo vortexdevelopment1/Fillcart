@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Plus, Edit3, Trash2, X, Navigation, Loader2 } from "lucide-react";
 import ProfileLayout from "./ProfileLayout.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
-import api from "../../services/api.js";
+import customerService from "../../services/customerService.js";
 
 const INDIAN_STATES = [
   "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
@@ -13,38 +13,11 @@ const INDIAN_STATES = [
   "Delhi NCR", "Chandigarh", "Jammu and Kashmir", "Ladakh", "Puducherry",
 ];
 
-// TODO: connect API (fallback mock addresses when none returned from backend)
-const MOCK_ADDRESSES = [
-  {
-    id: "mock-addr-1",
-    label: "Home",
-    name: "John Doe",
-    phone: "+91 98765 43210",
-    addressLine1: "Flat 402, Sunshine Heights, MG Road",
-    addressLine2: "Near City Mall, Vijay Nagar",
-    city: "Indore",
-    state: "Madhya Pradesh",
-    pincode: "452010",
-    isDefault: true,
-  },
-  {
-    id: "mock-addr-2",
-    label: "Work",
-    name: "John Doe",
-    phone: "+91 98765 43210",
-    addressLine1: "Tech Park, 3rd Floor, Tower B",
-    addressLine2: "Electronic Complex",
-    city: "Indore",
-    state: "Madhya Pradesh",
-    pincode: "452001",
-    isDefault: false,
-  },
-];
-
 export default function ProfileAddresses() {
   const { user } = useCart();
   const [addresses, setAddresses] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState(null);
   const [isDetectingGps, setIsDetectingGps] = useState(false);
@@ -53,7 +26,7 @@ export default function ProfileAddresses() {
 
   const initialForm = {
     label: "Home",
-    name: user?.name || "",
+    name: user?.name || user?.fullName || "",
     phone: user?.phone || "",
     addressLine1: "",
     addressLine2: "",
@@ -66,27 +39,34 @@ export default function ProfileAddresses() {
 
   const fetchAddresses = async () => {
     setLoading(true);
+    setError("");
     try {
-      const res = await api.get("/addresses");
-      if (res.data?.addresses?.length > 0) {
-        setAddresses(res.data.addresses);
-      }
+      const list = await customerService.getAddresses();
+      setAddresses(list || []);
     } catch (err) {
-      // Offline / unauthenticated fallback to mock
+      if (err?.status !== 401 && err?.response?.status !== 401) {
+        setError(err?.message || "Failed to load delivery addresses. Please try again.");
+      }
+      setAddresses([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAddresses();
+    if (user) {
+      fetchAddresses();
+    } else {
+      setAddresses([]);
+      setLoading(false);
+    }
   }, [user]);
 
   const handleOpenAddAddress = () => {
     setEditingAddressId(null);
     setAddressForm({
       ...initialForm,
-      name: user?.name || "",
+      name: user?.name || user?.fullName || "",
       phone: user?.phone || "",
       isDefault: addresses.length === 0,
     });
@@ -98,14 +78,14 @@ export default function ProfileAddresses() {
     setEditingAddressId(addr.id);
     setAddressForm({
       label: addr.label || "Home",
-      name: addr.name || "",
+      name: addr.name || addr.fullName || "",
       phone: addr.phone || "",
-      addressLine1: addr.addressLine1 || addr.address || "",
-      addressLine2: addr.addressLine2 || "",
+      addressLine1: addr.addressLine1 || addr.line1 || "",
+      addressLine2: addr.addressLine2 || addr.line2 || "",
       city: addr.city || "Indore",
       state: addr.state || "Madhya Pradesh",
       pincode: addr.pincode || "",
-      isDefault: !!addr.isDefault,
+      isDefault: Boolean(addr.isDefault),
     });
     setAddressFormError("");
     setShowAddressModal(true);
@@ -139,30 +119,60 @@ export default function ProfileAddresses() {
 
   const handleSaveAddress = async (e) => {
     e.preventDefault();
-    if (!addressForm.addressLine1?.trim()) {
-      setAddressFormError("House / Flat / Street address is required.");
+    const line1 = addressForm.addressLine1?.trim();
+    const fullName = (addressForm.name || "").trim();
+    const phone = (addressForm.phone || "").trim();
+    const city = (addressForm.city || "").trim();
+    const state = (addressForm.state || "").trim();
+    const pincode = String(addressForm.pincode || "").trim();
+
+    if (!fullName || fullName.length < 2) {
+      setAddressFormError("Full name must be at least 2 characters.");
       return;
     }
+    if (!phone) {
+      setAddressFormError("Phone number is required.");
+      return;
+    }
+    if (!line1 || line1.length < 5) {
+      setAddressFormError("Address line 1 must be at least 5 characters.");
+      return;
+    }
+    if (!city) {
+      setAddressFormError("City is required.");
+      return;
+    }
+    if (!state) {
+      setAddressFormError("State is required.");
+      return;
+    }
+    if (!/^\d{6}$/.test(pincode)) {
+      setAddressFormError("Pincode must be a 6-digit postal code.");
+      return;
+    }
+
     setSavingAddress(true);
+    setAddressFormError("");
     try {
       if (editingAddressId) {
-        await api.put(`/addresses/${editingAddressId}`, addressForm);
+        await customerService.updateAddress(editingAddressId, {
+          ...addressForm,
+          fullName,
+          line1,
+          pincode,
+        });
       } else {
-        await api.post("/addresses", addressForm);
+        await customerService.createAddress({
+          ...addressForm,
+          fullName,
+          line1,
+          pincode,
+        });
       }
       setShowAddressModal(false);
-      fetchAddresses();
+      await fetchAddresses();
     } catch (err) {
-      // Local fallback update for mock addresses
-      if (editingAddressId) {
-        setAddresses((prev) =>
-          prev.map((a) => (a.id === editingAddressId ? { ...a, ...addressForm } : a))
-        );
-      } else {
-        const newAddr = { ...addressForm, id: `local-${Date.now()}` };
-        setAddresses((prev) => [...prev, newAddr]);
-      }
-      setShowAddressModal(false);
+      setAddressFormError(err?.message || "Failed to save address. Please verify the fields.");
     } finally {
       setSavingAddress(false);
     }
@@ -170,20 +180,24 @@ export default function ProfileAddresses() {
 
   const handleDeleteAddress = async (id) => {
     try {
-      await api.delete(`/addresses/${id}`);
+      await customerService.deleteAddress(id);
       fetchAddresses();
     } catch (err) {
-      setAddresses((prev) => prev.filter((a) => a.id !== id));
+      console.error("Failed to delete address:", err);
+      alert(err?.message || "Failed to delete address.");
     }
   };
 
-  const handleSetDefault = (id) => {
-    setAddresses((prev) =>
-      prev.map((a) => ({ ...a, isDefault: a.id === id }))
-    );
+  const handleSetDefault = async (id) => {
+    try {
+      await customerService.setDefaultAddress(id);
+      fetchAddresses();
+    } catch (err) {
+      console.error("Failed to set default address:", err);
+    }
   };
 
-  const displayAddresses = addresses.length > 0 ? addresses : MOCK_ADDRESSES;
+  const displayAddresses = addresses;
 
   return (
     <ProfileLayout activeTab="addresses" pageName="Addresses">
@@ -241,9 +255,71 @@ export default function ProfileAddresses() {
         </button>
       </div>
 
+      {/* Error / Retry Banner */}
+      {error && (
+        <div
+          style={{
+            backgroundColor: "#FDECEC",
+            border: "1px solid #FECDCA",
+            borderRadius: "16px",
+            padding: "16px 20px",
+          }}
+          className="flex items-center justify-between gap-3 text-xs font-bold text-[#A12121]"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={fetchAddresses}
+            className="px-3 py-1 bg-white border border-[#FECDCA] rounded-full text-[#A12121] hover:bg-rose-50 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Loading State */}
+      {loading && (
+        <div
+          style={{
+            backgroundColor: "#FFFFFF",
+            border: "1px solid #ECECE6",
+            borderRadius: "20px",
+            padding: "48px 24px",
+          }}
+          className="flex flex-col items-center justify-center gap-2"
+        >
+          <Loader2 size={24} className="animate-spin text-[#F5B800]" />
+          <p style={{ fontSize: "14px", color: "#667085", fontWeight: 600 }}>
+            Loading addresses...
+          </p>
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!loading && displayAddresses.length === 0 && (
+        <div
+          style={{
+            backgroundColor: "#FFFFFF",
+            border: "1px solid #ECECE6",
+            borderRadius: "20px",
+            boxShadow: "0 1px 2px rgba(16,24,40,.04)",
+            padding: "48px 24px",
+          }}
+          className="text-center flex flex-col items-center justify-center gap-2"
+        >
+          <h3 style={{ fontSize: "18px", fontWeight: 800, color: "#101828" }} className="m-0">
+            No saved addresses
+          </h3>
+          <p style={{ fontSize: "14px", color: "#667085" }} className="m-0">
+            You haven't added any delivery addresses yet. Click "Add new address" above to save one.
+          </p>
+        </div>
+      )}
+
       {/* 2. 2-column grid of address cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {displayAddresses.map((addr) => (
+      {!loading && displayAddresses.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {displayAddresses.map((addr) => (
           <div
             key={addr.id}
             style={{
@@ -428,6 +504,7 @@ export default function ProfileAddresses() {
           <span style={{ fontSize: "15px", fontWeight: 700 }}>Add a new address</span>
         </div>
       </div>
+      )}
 
       {/* Modal for adding/editing address */}
       {showAddressModal && (

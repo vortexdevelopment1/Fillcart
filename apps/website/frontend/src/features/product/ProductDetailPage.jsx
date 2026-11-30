@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   Star,
@@ -18,13 +18,18 @@ import {
   X,
   RotateCcw,
   CheckCircle2,
+  Edit2,
+  Trash2,
+  MessageSquare,
 } from "lucide-react";
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import ImageViewer from "../../components/common/ImageViewer.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import { useWishlist } from "../../lib/context/WishlistContext.jsx";
+import { useAuth } from "../../lib/context/AuthContext.jsx";
 import catalogService from "../../services/catalogService.js";
+import customerService from "../../services/customerService.js";
 import ErrorState from "../../components/common/ui/ErrorState.jsx";
 
 const MAX_THUMBS = 5;
@@ -60,13 +65,26 @@ export default function ProductDetailPage() {
   const slugOrId = rawSlug || rawId;
   const navigate = useNavigate();
 
-  const { cart, addToCart, removeFromCart } = useCart();
+  const { cart, addToCart, removeFromCart, setShowLoginModal } = useCart();
   const wishlistContext = useWishlist ? useWishlist() : null;
+  const { user, isAuthenticated } = useAuth();
 
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  // Delivery slots state (real backend from /delivery-slots)
+  const [deliverySlots, setDeliverySlots] = useState(DELIVERY_SLOT_OPTIONS);
+
+  // Review management states
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState("");
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState(null);
+  const [editingReviewId, setEditingReviewId] = useState(null);
 
   const fetchProduct = useCallback(async () => {
     if (!slugOrId) return;
@@ -83,11 +101,11 @@ export default function ProductDetailPage() {
         reviews: [],
       };
       try {
-        const revRes = await catalogService.getProductReviews(slugOrId, { page: 1, limit: 10 });
+        const revRes = await customerService.getProductReviews(slugOrId, { page: 1, limit: 10 });
         const dist = revRes.summary?.distribution || {};
         const total = revRes.summary?.count || revRes.items?.length || 0;
         reviewsData = {
-          average: revRes.summary?.average ?? productData.rating,
+          average: revRes.summary?.average ?? productData.rating ?? 0,
           totalReviews: total,
           breakdown: [5, 4, 3, 2, 1].map((stars) => {
             const count = dist[stars] || 0;
@@ -99,7 +117,8 @@ export default function ProductDetailPage() {
           }),
           reviews: (revRes.items || []).map((rev) => ({
             id: rev.id,
-            name: rev.user?.fullName || rev.userName || "Verified Customer",
+            userId: rev.userId,
+            author: rev.displayName || rev.user?.fullName || rev.userName || "Verified Customer",
             rating: rev.rating,
             date: rev.createdAt
               ? new Date(rev.createdAt).toLocaleDateString("en-IN", {
@@ -108,8 +127,9 @@ export default function ProductDetailPage() {
                   year: "numeric",
                 })
               : "Recent",
-            verified: true,
-            text: rev.comment || rev.title || "",
+            verified: Boolean(rev.isVerifiedPurchase ?? true),
+            title: rev.title || "",
+            comment: rev.comment || rev.text || "",
           })),
         };
       } catch (revErr) {
@@ -170,6 +190,155 @@ export default function ProductDetailPage() {
   useEffect(() => {
     fetchProduct();
   }, [fetchProduct]);
+
+  // Load dynamic delivery slots from real backend /delivery-slots
+  useEffect(() => {
+    let isMounted = true;
+    async function loadDeliverySlots() {
+      try {
+        const slots = await customerService.getDeliverySlots(2);
+        if (isMounted && Array.isArray(slots) && slots.length > 0) {
+          const formatted = slots.map((s) => ({
+            id: s.id,
+            label: s.label,
+            badge: s.badge || null,
+          }));
+          setDeliverySlots(formatted);
+          if (formatted[0]?.label) {
+            setScheduleDate(formatted[0].label);
+          }
+        }
+      } catch (err) {
+        console.warn("Delivery slots loading failed:", err);
+      }
+    }
+    loadDeliverySlots();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const refreshReviews = useCallback(async () => {
+    if (!slugOrId) return;
+    try {
+      const revRes = await customerService.getProductReviews(slugOrId, { page: 1, limit: 20 });
+      const dist = revRes.summary?.distribution || {};
+      const total = revRes.summary?.count || revRes.items?.length || 0;
+      const reviewsData = {
+        average: revRes.summary?.average ?? 0,
+        totalReviews: total,
+        breakdown: [5, 4, 3, 2, 1].map((stars) => {
+          const count = dist[stars] || 0;
+          return {
+            stars,
+            count,
+            percentage: total > 0 ? Math.round((count / total) * 100) : 0,
+          };
+        }),
+        reviews: (revRes.items || []).map((rev) => ({
+          id: rev.id,
+          userId: rev.userId,
+          author: rev.displayName || rev.user?.fullName || rev.userName || "Verified Customer",
+          rating: rev.rating,
+          date: rev.createdAt
+            ? new Date(rev.createdAt).toLocaleDateString("en-IN", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })
+            : "Recent",
+          verified: Boolean(rev.isVerifiedPurchase ?? true),
+          title: rev.title || "",
+          comment: rev.comment || rev.text || "",
+        })),
+      };
+      setProduct((prev) =>
+        prev
+          ? {
+              ...prev,
+              reviewsData,
+              rating: reviewsData.average,
+              reviewsCount: total,
+            }
+          : prev
+      );
+    } catch (err) {
+      console.warn("Reviews refresh failed:", err);
+    }
+  }, [slugOrId]);
+
+  const handleOpenWriteReview = () => {
+    if (!isAuthenticated) {
+      if (typeof setShowLoginModal === "function") {
+        setShowLoginModal(true);
+      }
+      return;
+    }
+    setReviewRating(5);
+    setReviewTitle("");
+    setReviewComment("");
+    setReviewError(null);
+    setEditingReviewId(null);
+    setShowReviewForm(true);
+  };
+
+  const handleEditMyReview = (rev) => {
+    setReviewRating(rev.rating || 5);
+    setReviewTitle(rev.title || "");
+    setReviewComment(rev.comment || "");
+    setReviewError(null);
+    setEditingReviewId(rev.id);
+    setShowReviewForm(true);
+  };
+
+  const handleDeleteMyReview = async () => {
+    if (!window.confirm("Are you sure you want to delete your review?")) return;
+    try {
+      setReviewSubmitting(true);
+      await customerService.deleteMyReview(slugOrId);
+      setShowReviewForm(false);
+      setEditingReviewId(null);
+      await refreshReviews();
+    } catch (err) {
+      alert(err.message || "Failed to delete review");
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (!reviewComment.trim()) {
+      setReviewError("Please write a comment for your review.");
+      return;
+    }
+    setReviewSubmitting(true);
+    setReviewError(null);
+    try {
+      if (editingReviewId) {
+        await customerService.updateMyReview(slugOrId, {
+          rating: reviewRating,
+          title: reviewTitle,
+          comment: reviewComment,
+        });
+      } else {
+        await customerService.createReview(slugOrId, {
+          rating: reviewRating,
+          title: reviewTitle,
+          comment: reviewComment,
+        });
+      }
+      setShowReviewForm(false);
+      setEditingReviewId(null);
+      setReviewTitle("");
+      setReviewComment("");
+      await refreshReviews();
+    } catch (err) {
+      setReviewError(err.message || "Failed to save review.");
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
 
   // Gallery state
   const [activeThumbIdx, setActiveThumbIdx] = useState(0);
@@ -1148,7 +1317,7 @@ export default function ProductDetailPage() {
                         <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
                           Select Delivery Slot
                         </div>
-                        {DELIVERY_SLOT_OPTIONS.map((slot) => {
+                        {deliverySlots.map((slot) => {
                           const isSelected = scheduleDate === slot.label;
                           return (
                             <button
@@ -1780,49 +1949,205 @@ export default function ProductDetailPage() {
                 </div>
               </div>
 
-              {/* Sample Reviews */}
-              <div className="flex flex-col gap-6">
-                {product.reviewsData?.reviews?.map((rev) => (
-                  <div
-                    key={rev.id}
-                    className="p-4 rounded-[16px] bg-[#F8FAFC] border border-[#F1F5F9] flex flex-col gap-2"
+              {/* Review Actions & Form */}
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare size={18} className="text-[#F5B800]" />
+                    <h3 className="font-bold text-base text-[#0F172A]">Customer Feedback</h3>
+                  </div>
+                  {!showReviewForm && (
+                    <button
+                      type="button"
+                      onClick={handleOpenWriteReview}
+                      className="px-4 py-2 rounded-xl bg-[#FFF4DA] text-[#92400E] hover:bg-[#FDE68A] transition-colors text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Edit2 size={13} />
+                      Write a Review
+                    </button>
+                  )}
+                </div>
+
+                {/* Inline Review Form (Write or Edit) */}
+                {showReviewForm && (
+                  <form
+                    onSubmit={handleSubmitReview}
+                    className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col gap-4"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-[#0F172A]">
-                          {rev.author}
-                        </span>
-                        {rev.verified && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669]">
-                            <CheckCircle2 size={13} /> Verified Purchase
-                          </span>
-                        )}
+                      <span className="font-bold text-sm text-[#0F172A]">
+                        {editingReviewId ? "Edit Your Review" : "Write a Review"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowReviewForm(false);
+                          setEditingReviewId(null);
+                        }}
+                        className="text-[#94A3B8] hover:text-[#0F172A] text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    {reviewError && (
+                      <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
+                        {reviewError}
                       </div>
-                      <span className="text-xs text-[#94A3B8]">{rev.date}</span>
+                    )}
+
+                    {/* Star Rating Selector */}
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-bold text-[#475569]">Your Rating</label>
+                      <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            className="p-1 cursor-pointer transition-transform hover:scale-110"
+                          >
+                            <Star
+                              size={20}
+                              className={
+                                star <= reviewRating
+                                  ? "fill-[#F59E0B] text-[#F59E0B]"
+                                  : "text-[#CBD5E1]"
+                              }
+                            />
+                          </button>
+                        ))}
+                        <span className="text-xs font-bold text-[#64748B] ml-2">
+                          {reviewRating} of 5 Stars
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Star
-                          key={star}
-                          size={12}
-                          className={
-                            star <= rev.rating
-                              ? "fill-[#F59E0B] text-[#F59E0B]"
-                              : "text-[#CBD5E1]"
-                          }
-                        />
-                      ))}
+                    {/* Review Title */}
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-bold text-[#475569]">Title (optional)</label>
+                      <input
+                        type="text"
+                        value={reviewTitle}
+                        onChange={(e) => setReviewTitle(e.target.value)}
+                        placeholder="e.g. Excellent freshness and taste"
+                        className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] focus:outline-none focus:border-[#F5B800] focus:ring-1 focus:ring-[#F5B800]"
+                      />
                     </div>
 
-                    <h4 className="font-bold text-sm text-[#0F172A] mt-1">
-                      {rev.title}
-                    </h4>
-                    <p className="text-sm text-[#475569] leading-relaxed">
-                      {rev.comment}
-                    </p>
+                    {/* Review Comment */}
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-bold text-[#475569]">Your Review *</label>
+                      <textarea
+                        rows={3}
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="Share your experience with this item..."
+                        required
+                        className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] focus:outline-none focus:border-[#F5B800] focus:ring-1 focus:ring-[#F5B800] resize-none"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowReviewForm(false);
+                          setEditingReviewId(null);
+                        }}
+                        className="px-4 py-2 rounded-xl border border-[#CBD5E1] text-[#475569] text-xs font-bold hover:bg-slate-100 transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={reviewSubmitting}
+                        className="px-5 py-2 rounded-xl bg-[#F5B800] hover:bg-[#E0A700] text-[#0F172A] text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                      >
+                        {reviewSubmitting
+                          ? "Submitting..."
+                          : editingReviewId
+                          ? "Update Review"
+                          : "Submit Review"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              {/* Sample Reviews */}
+              <div className="flex flex-col gap-6">
+                {(!product.reviewsData?.reviews || product.reviewsData.reviews.length === 0) ? (
+                  <div className="py-8 text-center text-[#64748B] text-xs font-medium bg-[#F8FAFC] rounded-2xl border border-dashed border-[#CBD5E1]">
+                    No reviews yet. Be the first to share your thoughts!
                   </div>
-                ))}
+                ) : (
+                  product.reviewsData?.reviews?.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="p-4 rounded-[16px] bg-[#F8FAFC] border border-[#F1F5F9] flex flex-col gap-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-sm text-[#0F172A]">
+                            {rev.author}
+                          </span>
+                          {rev.verified && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669]">
+                              <CheckCircle2 size={13} /> Verified Purchase
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs text-[#94A3B8]">{rev.date}</span>
+                          {isAuthenticated && rev.userId === user?.id && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleEditMyReview(rev)}
+                                className="p-1 text-[#64748B] hover:text-[#0F172A] transition-colors cursor-pointer"
+                                title="Edit Review"
+                              >
+                                <Edit2 size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleDeleteMyReview}
+                                className="p-1 text-[#64748B] hover:text-red-500 transition-colors cursor-pointer"
+                                title="Delete Review"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            size={12}
+                            className={
+                              star <= rev.rating
+                                ? "fill-[#F59E0B] text-[#F59E0B]"
+                                : "text-[#CBD5E1]"
+                            }
+                          />
+                        ))}
+                      </div>
+
+                      {rev.title && (
+                        <h4 className="font-bold text-sm text-[#0F172A] mt-1">
+                          {rev.title}
+                        </h4>
+                      )}
+                      <p className="text-sm text-[#475569] leading-relaxed">
+                        {rev.comment}
+                      </p>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}

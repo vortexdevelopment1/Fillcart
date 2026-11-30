@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import { useWishlist } from "../../lib/context/WishlistContext.jsx";
-import api from "../../services/api.js";
+import customerService from "../../services/customerService.js";
 import SearchDropdown from "../navigation/SearchDropdown.jsx";
 import Logo from "../common/Logo.jsx";
 import CartIcon from "../common/CartIcon.jsx";
@@ -155,9 +155,32 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [moreMenuOpen]);
 
-  // Saved addresses (local state)
+  // Saved addresses (authenticated user)
   useEffect(() => {
-    setLoadingAddresses(false);
+    let isMounted = true;
+    if (user) {
+      setLoadingAddresses(true);
+      customerService
+        .getAddresses()
+        .then((addrs) => {
+          if (isMounted) {
+            setSavedAddresses(addrs || []);
+          }
+        })
+        .catch((err) => {
+          console.warn("Could not load navbar addresses:", err);
+          if (isMounted) setSavedAddresses([]);
+        })
+        .finally(() => {
+          if (isMounted) setLoadingAddresses(false);
+        });
+    } else {
+      setSavedAddresses([]);
+      setLoadingAddresses(false);
+    }
+    return () => {
+      isMounted = false;
+    };
   }, [user]);
 
   // Handle GPS detection

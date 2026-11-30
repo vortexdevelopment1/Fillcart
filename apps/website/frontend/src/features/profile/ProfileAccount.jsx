@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import ProfileLayout from "./ProfileLayout.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
-import api from "../../services/api.js";
+import customerService from "../../services/customerService.js";
 
 export default function ProfileAccount() {
   const { user, setUser } = useCart();
@@ -17,40 +17,68 @@ export default function ProfileAccount() {
     offers: true,
     reminders: false,
   });
+  const [loadingProfile, setLoadingProfile] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
-
-  useEffect(() => {
-    if (user) {
-      setProfileForm({
-        name: user.name || "",
-        email: user.email || "",
-        phone: user.phone || "",
-      });
-    }
-  }, [user]);
+  const [updateError, setUpdateError] = useState("");
 
   const showToast = (msg) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(""), 3000);
+    setTimeout(() => setToastMessage(""), 4000);
   };
+
+  const loadProfile = async () => {
+    if (!user) return;
+    setLoadingProfile(true);
+    setUpdateError("");
+    try {
+      const profile = await customerService.getProfile();
+      setProfileForm({
+        name: profile?.fullName || user.fullName || user.name || "",
+        email: user.email || "",
+        phone: profile?.phone || user.phone || "",
+      });
+    } catch (err) {
+      if (err?.status !== 401 && err?.response?.status !== 401) {
+        console.warn("Could not fetch /me/profile:", err);
+      }
+      setProfileForm({
+        name: user.fullName || user.name || "",
+        email: user.email || "",
+        phone: user.phone || "",
+      });
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  useEffect(() => {
+    loadProfile();
+  }, [user]);
 
   const handleUpdate = async (e) => {
     e.preventDefault();
     setIsUpdating(true);
+    setUpdateError("");
     try {
       const payload = {
-        name: profileForm.name.trim(),
-        phone: profileForm.phone.replace(/\D/g, ""),
-        email: profileForm.email.trim().toLowerCase(),
+        fullName: profileForm.name.trim(),
+        phone: profileForm.phone.trim(),
       };
-      const res = await api.put("/customer/profile", payload);
-      if (res.data?.customer && setUser) {
-        setUser(res.data.customer);
+      const updated = await customerService.updateProfile(payload);
+      if (updated && setUser) {
+        setUser((prev) => ({
+          ...prev,
+          fullName: updated.fullName || prev?.fullName,
+          name: updated.fullName || prev?.name,
+          phone: updated.phone || prev?.phone,
+        }));
       }
       showToast("Account details updated successfully!");
     } catch (err) {
-      showToast("Saved local preferences.");
+      const errorMsg = err?.message || "Failed to update profile. Please try again.";
+      setUpdateError(errorMsg);
+      showToast(errorMsg);
     } finally {
       setIsUpdating(false);
     }
@@ -199,13 +227,14 @@ export default function ProfileAccount() {
                   marginBottom: "6px",
                 }}
               >
-                Email
+                Email (Central Auth)
               </label>
               <input
                 id="account-email"
                 type="email"
+                readOnly
+                title="Email is managed via your Central Auth account credentials"
                 value={profileForm.email}
-                onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
                 style={{
                   height: "48px",
                   borderRadius: "12px",
@@ -213,11 +242,12 @@ export default function ProfileAccount() {
                   padding: "0 16px",
                   fontSize: "14px",
                   fontWeight: 600,
-                  color: "#101828",
+                  color: "#667085",
+                  backgroundColor: "#F9FAFB",
                   width: "100%",
                   outline: "none",
+                  cursor: "not-allowed",
                 }}
-                className="focus:border-[#F5B800]"
               />
             </div>
 
@@ -232,13 +262,14 @@ export default function ProfileAccount() {
                   marginBottom: "6px",
                 }}
               >
-                Date of birth
+                Date of birth (Read-only)
               </label>
               <input
                 id="account-dob"
                 type="date"
+                readOnly
+                title="Date of birth is not currently stored in customer backend profile"
                 value={dateOfBirth}
-                onChange={(e) => setDateOfBirth(e.target.value)}
                 style={{
                   height: "48px",
                   borderRadius: "12px",
@@ -246,11 +277,12 @@ export default function ProfileAccount() {
                   padding: "0 16px",
                   fontSize: "14px",
                   fontWeight: 600,
-                  color: "#101828",
+                  color: "#667085",
+                  backgroundColor: "#F9FAFB",
                   width: "100%",
                   outline: "none",
+                  cursor: "not-allowed",
                 }}
-                className="focus:border-[#F5B800]"
               />
             </div>
           </div>

@@ -1,112 +1,238 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import api from "../../services/api.js";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import customerService from "../../services/customerService.js";
 import { useCart } from "./CartContext.jsx";
 
 const WishlistContext = createContext(null);
 
-export function WishlistProvider({ children }) {
-  const cartContext = useCart() || {};
-  const { user, setShowLoginModal } = cartContext;
+const GUEST_WISHLIST_KEY = "fillcarts_guest_wishlist";
 
+function formatWishlistItem(item) {
+  if (!item) return null;
+  const product = item.product || {};
+  return {
+    ...product,
+    id: product.id || item.productId || item.id,
+    productId: item.productId || product.id,
+    wishlistId: item.id,
+    slug: product.slug || item.slug,
+    name: product.name || item.name || "Product",
+    price: Number(product.price ?? item.price ?? 0),
+    mrp: Number(product.mrp ?? product.oldPrice ?? item.mrp ?? 0),
+    image: product.image || product.primaryImageUrl || item.image || "",
+    store: product.store || item.store || "",
+    categoryKey: product.categoryKey || item.categoryKey || "",
+    categoryName: product.categoryName || item.categoryName || "",
+    wishlistedAt: item.createdAt || new Date().toISOString(),
+  };
+}
+
+export function WishlistProvider({ children }) {
+  const { user, setShowLoginModal } = useCart() || {};
   const [wishlist, setWishlist] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  // Load wishlist from localStorage
-  const fetchWishlist = useCallback(() => {
-    const userKey = user
-      ? `fillcarts_wishlist_${user.phone || user.email || user.id}`
-      : "fillcarts_guest_wishlist";
-    const stored = localStorage.getItem(userKey);
-    if (stored) {
-      try {
-        setWishlist(JSON.parse(stored));
-        return;
-      } catch (err) {}
+  /**
+   * Fetch wishlist from backend (if logged in) or from localStorage (if guest)
+   */
+  const fetchWishlist = useCallback(async () => {
+    if (!user) {
+      const stored = localStorage.getItem(GUEST_WISHLIST_KEY);
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setWishlist(parsed);
+            return;
+          }
+        } catch (err) {}
+      }
+      setWishlist([]);
+      return;
     }
-    setWishlist([]);
+
+    setLoading(true);
+    setError(null);
+    try {
+      const serverItems = await customerService.getWishlist();
+      const formatted = (serverItems || []).map(formatWishlistItem).filter(Boolean);
+      setWishlist(formatted);
+    } catch (err) {
+      console.warn("Failed to load wishlist from server:", err);
+      setError(err?.message || "Could not load wishlist");
+      setWishlist([]);
+    } finally {
+      setLoading(false);
+    }
   }, [user]);
 
-  // Sync wishlist whenever authenticated user changes
+  /**
+   * Handle user login: merge guest wishlist into server wishlist
+   */
+  const prevUserRef = useRef(null);
+
   useEffect(() => {
-    fetchWishlist();
+    let isMounted = true;
+
+    async function syncOnLogin() {
+      if (user && !prevUserRef.current) {
+        // User just logged in: check guest wishlist
+        const stored = localStorage.getItem(GUEST_WISHLIST_KEY);
+        if (stored) {
+          try {
+            const guestItems = JSON.parse(stored);
+            if (Array.isArray(guestItems) && guestItems.length > 0) {
+              const productIds = guestItems
+                .map((it) => it.productId || it.slug || it.id)
+                .filter(Boolean);
+
+              if (productIds.length > 0) {
+                await customerService.mergeWishlist(productIds);
+              }
+            }
+          } catch (mergeErr) {
+            console.warn("Guest wishlist merge error:", mergeErr);
+          } finally {
+            localStorage.removeItem(GUEST_WISHLIST_KEY);
+          }
+        }
+      }
+      prevUserRef.current = user;
+      if (isMounted) {
+        fetchWishlist();
+      }
+    }
+
+    syncOnLogin();
+
+    return () => {
+      isMounted = false;
+    };
   }, [user, fetchWishlist]);
 
-  // Check if product is in wishlist
+  // Persist guest wishlist to localStorage when not authenticated
+  useEffect(() => {
+    if (!user) {
+      localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(wishlist));
+    }
+  }, [wishlist, user]);
+
+  /**
+   * Check if a product ID or slug is in wishlist
+   */
   const isInWishlist = useCallback(
-    (productId) => {
-      if (!productId) return false;
-      const cleanTargetId = String(productId).trim();
+    (identifier) => {
+      if (!identifier) return false;
+      const target = String(identifier).trim().toLowerCase();
       return wishlist.some((item) => {
         if (!item) return false;
-        const itemId = String(item.id || item.productId || item._id || "");
-        const mongoId = item._id ? String(item._id) : "";
-        const customId = item.productId ? String(item.productId) : "";
-        return (
-          itemId === cleanTargetId ||
-          mongoId === cleanTargetId ||
-          customId === cleanTargetId
-        );
+        const itemId = String(item.id || "").trim().toLowerCase();
+        const prodId = String(item.productId || "").trim().toLowerCase();
+        const slug = String(item.slug || "").trim().toLowerCase();
+        return itemId === target || prodId === target || slug === target;
       });
     },
     [wishlist]
   );
 
-  // Add product to local wishlist
+  /**
+   * Add product to wishlist
+   */
   const addToWishlist = async (product) => {
     if (!product) return false;
-    const prodId = product.productId || product._id || product.id;
-    if (!prodId) return false;
+    const prodId = product.productId || product.id;
+    const slug = product.slug;
+    if (!prodId && !slug) return false;
 
-    setWishlist((prev) => {
-      const exists = prev.some((item) => {
-        const iId = String(item.id || item.productId || item._id || "");
-        return iId === String(prodId);
-      });
-      if (exists) return prev;
-      const updated = [
-        {
-          ...product,
-          id: product.productId || product.id || String(product._id),
-          wishlistedAt: new Date().toISOString(),
-        },
-        ...prev,
-      ];
-      const userKey = user
-        ? `fillcarts_wishlist_${user.phone || user.email || user.id}`
-        : "fillcarts_guest_wishlist";
-      localStorage.setItem(userKey, JSON.stringify(updated));
-      return updated;
-    });
-    return true;
-  };
-
-  // Remove product from local wishlist
-  const removeFromWishlist = async (productId) => {
-    if (!productId) return false;
-    const cleanTargetId = String(productId).trim();
-
-    setWishlist((prev) => {
-      const updated = prev.filter((item) => {
-        if (!item) return false;
-        const itemId = String(item.id || item.productId || item._id || "");
-        const mongoId = item._id ? String(item._id) : "";
-        const customId = item.productId ? String(item.productId) : "";
-        return (
-          itemId !== cleanTargetId &&
-          mongoId !== cleanTargetId &&
-          customId !== cleanTargetId
+    if (!user) {
+      // Guest local wishlist
+      setWishlist((prev) => {
+        const exists = prev.some(
+          (item) =>
+            item &&
+            (String(item.id) === String(prodId) ||
+              String(item.productId) === String(prodId) ||
+              String(item.slug) === String(slug))
         );
+        if (exists) return prev;
+        return [
+          {
+            ...product,
+            id: prodId || slug,
+            productId: prodId,
+            slug,
+            wishlistedAt: new Date().toISOString(),
+          },
+          ...prev,
+        ];
       });
-      const userKey = user
-        ? `fillcarts_wishlist_${user.phone || user.email || user.id}`
-        : "fillcarts_guest_wishlist";
-      localStorage.setItem(userKey, JSON.stringify(updated));
-      return updated;
-    });
-    return true;
+      return true;
+    }
+
+    // Authenticated: Call backend
+    try {
+      const createdItem = await customerService.addWishlistItem({
+        productId: prodId,
+        slug,
+      });
+      const formatted = formatWishlistItem(createdItem);
+      if (formatted) {
+        setWishlist((prev) => [formatted, ...prev.filter((it) => it.id !== formatted.id)]);
+      } else {
+        await fetchWishlist();
+      }
+      return true;
+    } catch (err) {
+      console.error("Failed to add to server wishlist:", err);
+      throw err;
+    }
   };
 
-  // Toggle wishlist state
+  /**
+   * Remove product from wishlist
+   */
+  const removeFromWishlist = async (productIdOrSlug) => {
+    if (!productIdOrSlug) return false;
+    const target = String(productIdOrSlug).trim().toLowerCase();
+
+    if (!user) {
+      // Guest local wishlist
+      setWishlist((prev) =>
+        prev.filter((item) => {
+          if (!item) return false;
+          const itemId = String(item.id || "").trim().toLowerCase();
+          const prodId = String(item.productId || "").trim().toLowerCase();
+          const slug = String(item.slug || "").trim().toLowerCase();
+          return itemId !== target && prodId !== target && slug !== target;
+        })
+      );
+      return true;
+    }
+
+    // Authenticated: Call backend DELETE /wishlist/items/:productId
+    try {
+      // Optimistic update
+      setWishlist((prev) =>
+        prev.filter((item) => {
+          if (!item) return false;
+          const itemId = String(item.id || "").trim().toLowerCase();
+          const prodId = String(item.productId || "").trim().toLowerCase();
+          const slug = String(item.slug || "").trim().toLowerCase();
+          return itemId !== target && prodId !== target && slug !== target;
+        })
+      );
+      await customerService.removeWishlistItem(productIdOrSlug);
+      return true;
+    } catch (err) {
+      console.error("Failed to remove from server wishlist:", err);
+      await fetchWishlist();
+      throw err;
+    }
+  };
+
+  /**
+   * Toggle wishlist status for a product
+   */
   const toggleWishlist = async (product) => {
     if (!product) return false;
     if (!user) {
@@ -116,7 +242,7 @@ export function WishlistProvider({ children }) {
       return false;
     }
 
-    const prodId = product.productId || product._id || product.id;
+    const prodId = product.productId || product.id || product.slug;
     if (!prodId) return false;
 
     if (isInWishlist(prodId)) {
@@ -136,6 +262,7 @@ export function WishlistProvider({ children }) {
         wishlist,
         wishlistCount,
         loading,
+        error,
         isInWishlist,
         addToWishlist,
         removeFromWishlist,

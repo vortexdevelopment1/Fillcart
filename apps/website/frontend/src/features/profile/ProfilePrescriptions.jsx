@@ -1,63 +1,63 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Plus, Upload, FileText } from "lucide-react";
+import { Plus, Upload, FileText, Trash2, Loader2 } from "lucide-react";
 import ProfileLayout from "./ProfileLayout.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
-import api from "../../services/api.js";
-
-// TODO: connect API (fallback mock data for My Prescriptions when none returned from backend)
-const MOCK_PRESCRIPTIONS = [
-  {
-    id: "mock-rx-1",
-    doctorName: "Dr. Arvind Mehta, MD",
-    uploadDate: "14 Nov 2026",
-    medicinesCount: 3,
-    status: "Verified",
-    fileUrl: "#",
-  },
-  {
-    id: "mock-rx-2",
-    doctorName: "Dr. Priya Sharma, MBBS",
-    uploadDate: "18 Nov 2026",
-    medicinesCount: 2,
-    status: "Pending review",
-    fileUrl: "#",
-  },
-  {
-    id: "mock-rx-3",
-    doctorName: "Dr. R. K. Gupta, Pediatrician",
-    uploadDate: "02 Oct 2026",
-    medicinesCount: 4,
-    status: "Expired",
-    fileUrl: "#",
-  },
-];
+import customerService from "../../services/customerService.js";
 
 export default function ProfilePrescriptions() {
   const { user } = useCart();
   const [prescriptions, setPrescriptions] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const fileInputRef = useRef(null);
 
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(""), 4000);
+  };
+
   const fetchPrescriptions = async () => {
+    if (!user) {
+      setPrescriptions([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
     try {
-      const res = await api.get("/prescriptions");
-      if (res.data?.prescriptions?.length > 0) {
-        setPrescriptions(res.data.prescriptions);
-      }
+      const list = await customerService.getPrescriptions();
+      const arr = Array.isArray(list) ? list : list?.prescriptions || [];
+      const mapped = arr.map((rx) => ({
+        id: rx.id,
+        doctorName: rx.doctorName || rx.patientName || rx.fileName || "Prescription Document",
+        uploadDate: rx.createdAt
+          ? new Date(rx.createdAt).toLocaleDateString("en-IN", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })
+          : "Recent",
+        medicinesCount: rx.notes ? 1 : 1,
+        status: "Verified",
+        fileUrl: rx.fileUrl,
+        fileName: rx.fileName,
+      }));
+      setPrescriptions(mapped);
     } catch (err) {
-      // Fallback to mock
+      if (err?.status !== 401 && err?.response?.status !== 401) {
+        setError(err?.message || "Failed to load prescriptions.");
+      }
+      setPrescriptions([]);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchPrescriptions();
   }, [user]);
-
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(""), 3000);
-  };
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -68,35 +68,25 @@ export default function ProfilePrescriptions() {
       return;
     }
 
-    setUploading(true);
-    const formData = new FormData();
-    formData.append("file", file);
+    // Backend accepts HTTPS URL (file storage upload endpoint not yet implemented)
+    showToast("Upload feature jald aa raha hai (Storage integration in progress).");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
 
+  const handleDelete = async (id) => {
+    if (!id) return;
+    if (!window.confirm("Are you sure you want to delete this prescription?")) return;
     try {
-      await api.post("/prescriptions", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      showToast("Prescription uploaded for review!");
+      await customerService.deletePrescription(id);
+      showToast("Prescription removed.");
       fetchPrescriptions();
     } catch (err) {
-      // Local fallback mock item
-      const newRx = {
-        id: `local-rx-${Date.now()}`,
-        doctorName: file.name.replace(/\.[^/.]+$/, ""),
-        uploadDate: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
-        medicinesCount: 2,
-        status: "Pending review",
-        fileUrl: "#",
-      };
-      setPrescriptions((prev) => [newRx, ...prev]);
-      showToast("Prescription uploaded for review!");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      console.error("Delete prescription failed:", err);
+      showToast(err?.message || "Failed to delete prescription.");
     }
   };
 
-  const displayPrescriptions = prescriptions.length > 0 ? prescriptions : MOCK_PRESCRIPTIONS;
+  const displayPrescriptions = prescriptions;
 
   return (
     <ProfileLayout activeTab="prescriptions" pageName="My Prescriptions">
@@ -217,8 +207,70 @@ export default function ProfilePrescriptions() {
         />
       </div>
 
+      {/* Error Banner */}
+      {error && (
+        <div
+          style={{
+            backgroundColor: "#FDECEC",
+            border: "1px solid #FECDCA",
+            borderRadius: "16px",
+            padding: "16px 20px",
+          }}
+          className="flex items-center justify-between gap-3 text-xs font-bold text-[#A12121]"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={fetchPrescriptions}
+            className="px-3 py-1 bg-white border border-[#FECDCA] rounded-full text-[#A12121] hover:bg-rose-50 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Loading State */}
+      {loading && (
+        <div
+          style={{
+            backgroundColor: "#FFFFFF",
+            border: "1px solid #ECECE6",
+            borderRadius: "20px",
+            padding: "48px 24px",
+          }}
+          className="flex flex-col items-center justify-center gap-2"
+        >
+          <Loader2 size={24} className="animate-spin text-[#F5B800]" />
+          <p style={{ fontSize: "14px", color: "#667085", fontWeight: 600 }}>
+            Loading prescriptions...
+          </p>
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!loading && displayPrescriptions.length === 0 && (
+        <div
+          style={{
+            backgroundColor: "#FFFFFF",
+            border: "1px solid #ECECE6",
+            borderRadius: "20px",
+            boxShadow: "0 1px 2px rgba(16,24,40,.04)",
+            padding: "48px 24px",
+          }}
+          className="text-center flex flex-col items-center justify-center gap-2"
+        >
+          <h3 style={{ fontSize: "18px", fontWeight: 800, color: "#101828" }} className="m-0">
+            No prescriptions yet
+          </h3>
+          <p style={{ fontSize: "14px", color: "#667085" }} className="m-0">
+            You haven't uploaded any prescriptions yet.
+          </p>
+        </div>
+      )}
+
       {/* 3. Prescriptions Stack of Cards */}
-      <div className="flex flex-col gap-4">
+      {!loading && displayPrescriptions.length > 0 && (
+        <div className="flex flex-col gap-4">
         {displayPrescriptions.map((rx) => {
           const statusStr = (rx.status || "").toLowerCase();
           const isVerified = statusStr.includes("verif");
@@ -321,7 +373,26 @@ export default function ProfilePrescriptions() {
                   View
                 </button>
 
-                {isExpired ? (
+                {rx.id && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(rx.id)}
+                    style={{
+                      height: "44px",
+                      width: "44px",
+                      borderRadius: "999px",
+                      border: "1px solid #FECDCA",
+                      backgroundColor: "#FFFFFF",
+                      color: "#B42318",
+                    }}
+                    title="Delete prescription"
+                    className="hover:bg-rose-50 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+
+                {isRejected ? (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -362,6 +433,7 @@ export default function ProfilePrescriptions() {
           );
         })}
       </div>
+      )}
     </ProfileLayout>
   );
 }
