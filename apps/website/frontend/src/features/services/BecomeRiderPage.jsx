@@ -3,6 +3,7 @@ import { Bike, DollarSign, Clock, Shield, ArrowRight, ExternalLink, CheckCircle2
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import { PageHeader, Card, Input, Select, Button, Badge } from "../../components/common/ui/index.js";
+import { contentService, getErrorMessage } from "../../services/contentService.js";
 
 export default function BecomeRiderPage() {
   const [formData, setFormData] = useState({
@@ -16,15 +17,29 @@ export default function BecomeRiderPage() {
 
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState(null);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMessage(null);
     setLoading(true);
-    // Simulate submission
-    setTimeout(() => {
+
+    try {
+      await contentService.submitRiderApplication({
+        fullName: formData.fullName,
+        phone: formData.phone,
+        email: formData.email,
+        city: formData.city,
+        vehicleType: formData.vehicleType,
+        hasLicense: formData.hasLicense,
+      });
       setLoading(false);
       setSubmitted(true);
-    }, 600);
+    } catch (err) {
+      setLoading(false);
+      const msg = getErrorMessage(err, "Failed to submit rider application. Please try again.");
+      setErrorMessage(msg);
+    }
   };
 
   return (
@@ -130,6 +145,14 @@ export default function BecomeRiderPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
+                  >
+                    {errorMessage}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input
                     label="Full Name (as per Aadhaar)"

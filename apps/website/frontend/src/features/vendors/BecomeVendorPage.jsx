@@ -4,6 +4,7 @@ import { Store, TrendingUp, ShieldCheck, Zap, ArrowRight, ExternalLink, CheckCir
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import { PageHeader, Card, Input, Select, Button, Badge } from "../../components/common/ui/index.js";
+import { contentService, getErrorMessage } from "../../services/contentService.js";
 
 export default function BecomeVendorPage() {
   const [formData, setFormData] = useState({
@@ -18,15 +19,30 @@ export default function BecomeVendorPage() {
 
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState(null);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMessage(null);
     setLoading(true);
-    // Simulate submission
-    setTimeout(() => {
+
+    try {
+      await contentService.submitVendorApplication({
+        storeName: formData.storeName,
+        ownerName: formData.ownerName,
+        phone: formData.phone,
+        email: formData.email,
+        category: formData.category,
+        city: formData.city,
+        address: formData.address,
+      });
       setLoading(false);
       setSubmitted(true);
-    }, 600);
+    } catch (err) {
+      setLoading(false);
+      const msg = getErrorMessage(err, "Failed to submit vendor application. Please try again.");
+      setErrorMessage(msg);
+    }
   };
 
   return (
@@ -132,6 +148,14 @@ export default function BecomeVendorPage() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
+                  >
+                    {errorMessage}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input
                     label="Store / Business Name"

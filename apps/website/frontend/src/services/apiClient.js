@@ -56,7 +56,20 @@ http.interceptors.response.use(
     // If backend response matches { success: true, data: ... }, unwrap and return data
     if (response.data && typeof response.data === "object" && "success" in response.data) {
       if (response.data.success) {
-        return response.data.data !== undefined ? response.data.data : response.data;
+        if (response.data.data !== undefined) {
+          const extraKeys = Object.keys(response.data).filter(
+            (k) => k !== "success" && k !== "data" && k !== "error"
+          );
+          if (extraKeys.length > 0 && typeof response.data.data === "object" && response.data.data !== null) {
+            extraKeys.forEach((k) => {
+              try {
+                response.data.data[k] = response.data[k];
+              } catch (_) {}
+            });
+          }
+          return response.data.data;
+        }
+        return response.data;
       }
       // If backend explicitly returned { success: false, error: ... } with 200 OK
       const err = new Error(response.data.error?.message || "Request failed");

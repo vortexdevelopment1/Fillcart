@@ -112,6 +112,7 @@ export default function AppRoutes() {
       <Route path="/subscriptions" element={<SubscriptionPage />} />
       <Route path="/careers" element={<CareersPage />} />
       <Route path="/blog" element={<BlogPage />} />
+      <Route path="/blog/:slug" element={<BlogPage />} />
       <Route path="/terms" element={<LegalPage />} />
       <Route path="/privacy" element={<LegalPage />} />
       <Route path="/contact" element={<ContactPage />} />

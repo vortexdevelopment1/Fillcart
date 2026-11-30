@@ -13,6 +13,7 @@ import {
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import { contactData } from "../../lib/data/contactData.js";
+import { contentService, getErrorMessage } from "../../services/contentService.js";
 
 export default function ContactPage() {
   const [formData, setFormData] = useState({
@@ -24,6 +25,7 @@ export default function ContactPage() {
   });
 
   const [formErrors, setFormErrors] = useState({});
+  const [submitError, setSubmitError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
@@ -50,6 +52,9 @@ export default function ContactPage() {
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (formErrors[name]) {
       setFormErrors((prev) => ({ ...prev, [name]: "" }));
+    }
+    if (submitError) {
+      setSubmitError(null);
     }
   };
 
@@ -91,8 +96,9 @@ export default function ContactPage() {
     return errors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError(null);
     const errors = validate();
 
     if (Object.keys(errors).length > 0) {
@@ -106,14 +112,21 @@ export default function ContactPage() {
     setFormErrors({});
     setIsSubmitting(true);
 
-    // ============================================================
-    // TODO: connect to backend later
-    // Frontend only simulation: 800ms timer, no network request
-    // ============================================================
-    setTimeout(() => {
+    try {
+      await contentService.submitContact({
+        fullName: formData.fullName,
+        email: formData.email,
+        phone: formData.phone,
+        subject: formData.subject,
+        message: formData.message,
+      });
       setIsSubmitting(false);
       setIsSubmitted(true);
-    }, 800);
+    } catch (err) {
+      setIsSubmitting(false);
+      const msg = getErrorMessage(err, "Failed to send message. Please try again.");
+      setSubmitError(msg);
+    }
   };
 
   const handleReset = () => {
@@ -125,6 +138,7 @@ export default function ContactPage() {
       message: "",
     });
     setFormErrors({});
+    setSubmitError(null);
     setIsSubmitted(false);
   };
 
@@ -356,6 +370,15 @@ export default function ContactPage() {
                   aria-label="Contact form"
                   className="flex flex-col gap-[20px]"
                 >
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="p-3.5 rounded-[12px] bg-[#FEF2F2] border border-[#FCA5A5] text-[#991B1B] text-[13px] font-semibold flex items-center gap-2"
+                    >
+                      <span>{submitError}</span>
+                    </div>
+                  )}
+
                   {/* Row 1: Full Name & Email Address */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-[20px]">
                     {/* Full Name */}

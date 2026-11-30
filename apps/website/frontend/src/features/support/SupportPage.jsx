@@ -21,6 +21,7 @@ import {
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import { faqCategories, supportContact } from "../../lib/data/faqData.js";
+import { contentService, getErrorMessage } from "../../services/contentService.js";
 
 /** Helper to render category icon */
 function getCategoryIcon(iconName, isActive) {
@@ -107,6 +108,9 @@ export default function SupportPage() {
     description: "",
   });
   const [ticketSubmitted, setTicketSubmitted] = useState(false);
+  const [ticketSubmitting, setTicketSubmitting] = useState(false);
+  const [ticketError, setTicketError] = useState(null);
+  const [ticketNumber, setTicketNumber] = useState(null);
   const [ticketCatOpen, setTicketCatOpen] = useState(false);
   const ticketCatRef = useRef(null);
 
@@ -246,13 +250,30 @@ export default function SupportPage() {
     faqCategories.find((c) => c.id === activeCategoryId) || faqCategories[0];
 
   // Ticket submission handler
-  const handleTicketSubmit = (e) => {
+  const handleTicketSubmit = async (e) => {
     e.preventDefault();
+    setTicketError(null);
     if (!ticketForm.subject.trim() || !ticketForm.description.trim()) {
-      alert("Please fill in subject and description.");
+      setTicketError("Please fill in subject and description.");
       return;
     }
-    setTicketSubmitted(true);
+
+    setTicketSubmitting(true);
+    try {
+      const res = await contentService.submitSupportMessage({
+        subject: ticketForm.subject,
+        category: ticketForm.category,
+        orderId: ticketForm.orderId,
+        description: ticketForm.description,
+      });
+      setTicketNumber(res?.ticketNumber || null);
+      setTicketSubmitting(false);
+      setTicketSubmitted(true);
+    } catch (err) {
+      setTicketSubmitting(false);
+      const msg = getErrorMessage(err, "Failed to submit support ticket. Please try again.");
+      setTicketError(msg);
+    }
   };
 
   // Chat message send handler
@@ -955,14 +976,17 @@ export default function SupportPage() {
                 <p className="text-xs text-slate-600 font-medium">
                   Ticket{" "}
                   <strong>
-                    #TKT-{Math.floor(100000 + Math.random() * 900000)}
+                    {ticketNumber ? `#${ticketNumber}` : "Registered"}
                   </strong>{" "}
-                  has been registered. Our resolution officer will respond
+                  has been submitted. Our resolution team will review and respond
                   within 2 hours.
                 </p>
                 <button
                   type="button"
-                  onClick={() => setShowTicketModal(false)}
+                  onClick={() => {
+                    setShowTicketModal(false);
+                    setTicketSubmitted(false);
+                  }}
                   style={{ backgroundColor: "#F5B800", color: "#101828" }}
                   className="font-extrabold text-xs px-6 py-2.5 rounded-full shadow-sm cursor-pointer mt-2"
                 >
@@ -971,6 +995,14 @@ export default function SupportPage() {
               </div>
             ) : (
               <form onSubmit={handleTicketSubmit} className="space-y-4 text-xs">
+                {ticketError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold text-xs"
+                  >
+                    {ticketError}
+                  </div>
+                )}
                 <div className="relative" ref={ticketCatRef}>
                   <label className="block font-extrabold text-[#101828] mb-1 select-none">
                     Issue Category *
@@ -1095,10 +1127,11 @@ export default function SupportPage() {
                   </button>
                   <button
                     type="submit"
+                    disabled={ticketSubmitting}
                     style={{ backgroundColor: "#F5B800", color: "#101828" }}
-                    className="font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-md cursor-pointer hover:bg-[#e5ac00]"
+                    className="font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-md cursor-pointer hover:bg-[#e5ac00] disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-1.5"
                   >
-                    Submit Ticket
+                    {ticketSubmitting ? "Submitting..." : "Submit Ticket"}
                   </button>
                 </div>
               </form>

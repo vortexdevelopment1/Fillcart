@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
+import { contentService, getErrorMessage } from "../../services/contentService.js";
 import {
   Briefcase, MapPin, Clock, ArrowRight, CheckCircle2, Users, Heart,
   Zap, ShieldCheck, Search, ChevronRight, X, Sparkles, Building2, Code,
@@ -47,74 +48,31 @@ const hyperlocalImpact = [
   }
 ];
 
-const hyperlocalJobs = [
-  {
-    id: "geo-eng",
-    title: "Senior Geospatial & Dispatch Engineer",
-    department: "Engineering",
-    deptIcon: Code,
-    location: "Bengaluru, IN / Remote",
-    type: "Full-Time",
-    exp: "4-7 Years",
-    tag: "Core Tech",
-    desc: "Build H3 grid spatial indexes, rider-vendor matching engines, and sub-100ms order dispatch pipelines using Node.js & Go.",
-    requirements: ["Deep experience with PostGIS, H3, or Uber H3 spatial indexing", "High-concurrency microservices architecture", "WebSocket & Redis real-time state management"]
-  },
-  {
-    id: "merch-lead",
-    title: "Merchant POS & Kirana Onboarding Lead",
-    department: "Merchant Success",
-    deptIcon: Store,
-    location: "Delhi NCR, IN (On-Site)",
-    type: "Full-Time",
-    exp: "3-5 Years",
-    tag: "Field Operations",
-    desc: "Lead field teams digitizing local kiranas, pharmacy stores, and fresh fruit vendors with our lightweight POS & inventory app.",
-    requirements: ["Proven experience in retail merchant acquisition or SMB sales", "Deep understanding of kirana supply chain dynamics", "Fluency in local market expansion"]
-  },
-  {
-    id: "fleet-ops",
-    title: "Delivery Fleet Safety & Operations Manager",
-    department: "Fleet Operations",
-    deptIcon: Bike,
-    location: "Mumbai, IN (Hybrid)",
-    type: "Full-Time",
-    exp: "3-6 Years",
-    tag: "Fleet Welfare",
-    desc: "Manage rider onboarding, safety compliance, daily payout infrastructure, and localized rider hub management.",
-    requirements: ["Experience managing 1000+ rider fleet operations", "Strong data analytics & rider retention strategies", "Passion for driver safety and fair payout standards"]
-  },
-  {
-    id: "micro-hub",
-    title: "Hyperlocal Micro-Fulfillment Manager",
-    department: "City Logistics",
-    deptIcon: Building2,
-    location: "Pune, IN (On-Site)",
-    type: "Full-Time",
-    exp: "2-5 Years",
-    tag: "City Ops",
-    desc: "Oversee pincode-level dark hubs, inventory accuracy, and express packing turnarounds under 3 minutes.",
-    requirements: ["Experience in quick-commerce or e-commerce dark store management", "Six Sigma or LEAN fulfillment process optimization", "Team leadership over 30+ warehouse associates"]
-  },
-  {
-    id: "mob-android",
-    title: "Lead Mobile Engineer (Merchant & Rider Apps)",
-    department: "Engineering",
-    deptIcon: Code,
-    location: "Remote / Hybrid",
-    type: "Full-Time",
-    exp: "4-6 Years",
-    tag: "Mobile",
-    desc: "Architect offline-first, low-bandwidth resilient Android apps used by thousands of shopkeepers and delivery partners daily.",
-    requirements: ["React Native / Android Kotlin experience", "Offline synchronization & SQLite local caching", "Push notification & background location tracking reliability"]
+function getDeptIcon(department) {
+  switch (department) {
+    case "Engineering":
+      return Code;
+    case "Merchant Success":
+      return Store;
+    case "Fleet Operations":
+      return Bike;
+    case "City Logistics":
+      return Building2;
+    default:
+      return Briefcase;
   }
-];
+}
 
 export default function CareersPage() {
   const [selectedDept, setSelectedDept] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedJob, setSelectedJob] = useState(null);
   const [showAppForm, setShowAppForm] = useState(false);
+
+  // Job Openings API State
+  const [openings, setOpenings] = useState([]);
+  const [loadingOpenings, setLoadingOpenings] = useState(true);
+  const [openingsError, setOpeningsError] = useState(null);
 
   // Application Form State
   const [appForm, setAppForm] = useState({
@@ -125,32 +83,75 @@ export default function CareersPage() {
     resumeName: "",
     coverNote: ""
   });
+  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [formError, setFormError] = useState(null);
   const [formSubmitted, setFormSubmitted] = useState(false);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadOpenings() {
+      setLoadingOpenings(true);
+      setOpeningsError(null);
+      try {
+        const data = await contentService.getCareerOpenings({
+          department: selectedDept !== "All" ? selectedDept : undefined,
+          q: searchQuery || undefined,
+        });
+        if (isMounted) {
+          setOpenings(data);
+          setLoadingOpenings(false);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setOpeningsError(getErrorMessage(err, "Failed to load career openings."));
+          setLoadingOpenings(false);
+        }
+      }
+    }
+    loadOpenings();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedDept, searchQuery]);
 
   const departments = ["All", "Engineering", "Merchant Success", "Fleet Operations", "City Logistics"];
-
-  const filteredJobs = hyperlocalJobs.filter((job) => {
-    const matchesDept = selectedDept === "All" || job.department === selectedDept;
-    const matchesQuery =
-      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.desc.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesDept && matchesQuery;
-  });
 
   const handleApplyClick = (job) => {
     setSelectedJob(job);
     setShowAppForm(true);
     setFormSubmitted(false);
+    setFormError(null);
   };
 
-  const handleFormSubmit = (e) => {
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
-    if (!appForm.name || !appForm.email || !appForm.phone) {
-      alert("Please fill in your name, email, and phone number.");
+    setFormError(null);
+    if (!appForm.name.trim() || !appForm.email.trim() || !appForm.phone.trim()) {
+      setFormError("Please fill in your full name, email, and phone number.");
       return;
     }
-    setFormSubmitted(true);
+
+    setFormSubmitting(true);
+    try {
+      await contentService.submitCareerApplication({
+        fullName: appForm.name,
+        email: appForm.email,
+        phone: appForm.phone,
+        experience: appForm.experience,
+        jobId: selectedJob?.id,
+        jobTitle: selectedJob?.title,
+        department: selectedJob?.department,
+        resumeName: appForm.resumeName || undefined,
+        coverNote: appForm.coverNote || undefined,
+      });
+      setFormSubmitting(false);
+      setFormSubmitted(true);
+    } catch (err) {
+      setFormSubmitting(false);
+      const msg = getErrorMessage(err, "Failed to submit career application. Please try again.");
+      setFormError(msg);
+    }
   };
 
   return (
@@ -183,7 +184,7 @@ export default function CareersPage() {
                 href="#open-positions"
                 className="bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] font-extrabold px-7 py-3.5 rounded-xl text-xs sm:text-sm transition-all shadow-md flex items-center gap-2 cursor-pointer group"
               >
-                <span>View Open Positions ({hyperlocalJobs.length})</span>
+                <span>View Open Positions ({openings.length})</span>
                 <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
               </a>
 
@@ -306,7 +307,23 @@ export default function CareersPage() {
 
           {/* Job Listings Grid */}
           <div className="space-y-4">
-            {filteredJobs.length === 0 ? (
+            {loadingOpenings ? (
+              <div className="bg-white border border-[#ECEEF2] rounded-3xl p-12 text-center max-w-md mx-auto shadow-xs space-y-3">
+                <Briefcase size={36} className="text-[#FEC201] mx-auto animate-pulse" />
+                <h3 className="text-base font-extrabold text-[#111925]">Loading career openings...</h3>
+                <p className="text-xs text-slate-500 font-medium">Fetching active opportunities from FillCarts teams.</p>
+              </div>
+            ) : openingsError ? (
+              <div className="bg-white border border-red-200 rounded-3xl p-8 text-center max-w-md mx-auto shadow-xs space-y-3">
+                <p className="text-xs font-bold text-red-600">{openingsError}</p>
+                <button
+                  onClick={() => { setSelectedDept("All"); setSearchQuery(""); }}
+                  className="bg-[#FEC201] text-[#111925] font-extrabold text-xs px-5 py-2.5 rounded-full shadow-sm cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : openings.length === 0 ? (
               <div className="bg-white border border-[#ECEEF2] rounded-3xl p-12 text-center max-w-md mx-auto shadow-xs">
                 <Briefcase size={36} className="text-slate-300 mx-auto mb-3" />
                 <h3 className="text-base font-extrabold text-[#111925]">No matching roles found</h3>
@@ -319,9 +336,12 @@ export default function CareersPage() {
                 </button>
               </div>
             ) : (
-              filteredJobs.map((job) => {
-                const DeptIcon = job.deptIcon || Briefcase;
+              openings.map((job) => {
+                const DeptIcon = getDeptIcon(job.department);
                 const deptImage = DEPARTMENT_IMAGE_MAP[job.department] || DEPARTMENT_IMAGE_MAP.Engineering;
+                const jobDesc = job.description || job.desc || "";
+                const jobExp = job.experience || job.exp || "Relevant experience";
+                const jobTag = job.tag || job.department || "Full-Time";
 
                 return (
                   <div
@@ -340,7 +360,7 @@ export default function CareersPage() {
                               {job.department}
                             </span>
                             <span className="text-[10px] font-black uppercase text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-                              {job.tag}
+                              {jobTag}
                             </span>
                           </div>
 
@@ -350,8 +370,8 @@ export default function CareersPage() {
 
                           <div className="flex items-center gap-4 text-xs font-semibold text-slate-500 flex-wrap">
                             <span className="flex items-center gap-1"><MapPin size={13} className="text-[#111925]" /> {job.location}</span>
-                            <span className="flex items-center gap-1"><Clock size={13} className="text-slate-400" /> {job.type}</span>
-                            <span className="flex items-center gap-1"><Briefcase size={13} className="text-slate-400" /> {job.exp}</span>
+                            <span className="flex items-center gap-1"><Clock size={13} className="text-slate-400" /> {job.type || "Full-Time"}</span>
+                            <span className="flex items-center gap-1"><Briefcase size={13} className="text-slate-400" /> {jobExp}</span>
                           </div>
                         </div>
                       </div>
@@ -374,7 +394,7 @@ export default function CareersPage() {
                     </div>
 
                     <p className="text-xs text-slate-600 font-medium leading-relaxed pt-2 border-t border-slate-100">
-                      {job.desc}
+                      {jobDesc}
                     </p>
                   </div>
                 );
@@ -478,6 +498,15 @@ export default function CareersPage() {
               </div>
             ) : (
               <form onSubmit={handleFormSubmit} className="space-y-4 text-xs">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold text-xs"
+                  >
+                    {formError}
+                  </div>
+                )}
+
                 <div>
                   <label className="block font-extrabold text-[#111925] mb-1">Full Name *</label>
                   <input
@@ -532,9 +561,30 @@ export default function CareersPage() {
 
                 <div>
                   <label className="block font-extrabold text-[#111925] mb-1">Attach Resume / CV (PDF / DOCX)</label>
-                  <div className="border border-dashed border-slate-300 bg-[#FFFFFF] rounded-xl p-3 text-center cursor-pointer hover:border-[#FEC201]">
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    className="hidden"
+                    accept=".pdf,.doc,.docx"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        setAppForm((prev) => ({ ...prev, resumeName: file.name }));
+                      }
+                    }}
+                  />
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="border border-dashed border-slate-300 bg-[#FFFFFF] rounded-xl p-3 text-center cursor-pointer hover:border-[#FEC201] transition-colors"
+                  >
                     <Upload size={18} className="text-slate-400 mx-auto mb-1" />
-                    <span className="text-[11px] text-slate-500 font-semibold">Click to upload your resume</span>
+                    {appForm.resumeName ? (
+                      <span className="text-[11px] text-[#16803C] font-bold flex items-center justify-center gap-1">
+                        <CheckCircle2 size={13} /> {appForm.resumeName}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-500 font-semibold">Click to upload your resume (Optional)</span>
+                    )}
                   </div>
                 </div>
 
@@ -559,9 +609,10 @@ export default function CareersPage() {
                   </button>
                   <button
                     type="submit"
-                    className="bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] font-extrabold px-6 py-2.5 rounded-xl text-xs shadow-md transition-colors cursor-pointer"
+                    disabled={formSubmitting}
+                    className="bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] font-extrabold px-6 py-2.5 rounded-xl text-xs shadow-md transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-1.5"
                   >
-                    Submit Application
+                    {formSubmitting ? "Submitting..." : "Submit Application"}
                   </button>
                 </div>
               </form>
