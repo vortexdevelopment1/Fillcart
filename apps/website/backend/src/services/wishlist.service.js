@@ -49,4 +49,30 @@ export class WishlistService {
     await this.wishlistRepo.removeItem(userId, resolvedProductId);
     return { message: "Product removed from wishlist" };
   }
+
+  async mergeWishlist(userId, productIds) {
+    const skippedIds = [];
+    const validProductIds = [];
+
+    for (const rawId of productIds) {
+      const product = await this.wishlistRepo.findProduct(rawId);
+      if (!product || !product.isActive) {
+        skippedIds.push(rawId);
+      } else {
+        validProductIds.push(product.id);
+      }
+    }
+
+    // Add unique valid products idempotently
+    const uniqueIds = Array.from(new Set(validProductIds));
+    for (const pId of uniqueIds) {
+      await this.wishlistRepo.addItem(userId, pId);
+    }
+
+    const wishlist = await this.getWishlist(userId);
+    return {
+      wishlist,
+      skippedIds,
+    };
+  }
 }

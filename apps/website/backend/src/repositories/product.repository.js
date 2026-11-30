@@ -20,7 +20,19 @@ export class ProductRepository {
     });
   }
 
-  async findMany({ categorySlug, storeSlug, q, sort = "popular", page = 1, limit = 20 } = {}) {
+  async findMany({
+    categorySlug,
+    storeSlug,
+    brand,
+    subcategory,
+    inStock,
+    minPrice,
+    maxPrice,
+    q,
+    sort = "popular",
+    page = 1,
+    limit = 20,
+  } = {}) {
     const where = { isActive: true };
 
     if (categorySlug) {
@@ -28,18 +40,79 @@ export class ProductRepository {
     }
 
     if (storeSlug) {
-      where.storeProducts = {
-        some: {
-          store: { slug: storeSlug },
-        },
-      };
+      where.OR = [
+        { store: { slug: storeSlug } },
+        { storeProducts: { some: { store: { slug: storeSlug } } } },
+      ];
+    }
+
+    if (brand) {
+      const brandList = brand
+        .split(",")
+        .map((b) => b.trim())
+        .filter(Boolean);
+      if (brandList.length === 1) {
+        where.brand = { equals: brandList[0], mode: "insensitive" };
+      } else if (brandList.length > 1) {
+        where.brand = { in: brandList };
+      }
+    }
+
+    if (subcategory) {
+      where.subcategory = { equals: subcategory, mode: "insensitive" };
+    }
+
+    if (inStock !== undefined && inStock !== null) {
+      where.inStock = Boolean(inStock);
+    }
+
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      where.price = {};
+      if (minPrice !== undefined) where.price.gte = minPrice;
+      if (maxPrice !== undefined) where.price.lte = maxPrice;
     }
 
     if (q) {
-      where.OR = [
+      const qFilter = [
         { name: { contains: q, mode: "insensitive" } },
         { brand: { contains: q, mode: "insensitive" } },
       ];
+      if (where.OR) {
+        where.AND = [{ OR: where.OR }, { OR: qFilter }];
+        delete where.OR;
+      } else {
+        where.OR = qFilter;
+      }
+    }
+
+    const skip = (page - 1) * limit;
+
+    if (sort === "discount") {
+      // Sort in-memory by percentage discount (mrp - price) / mrp DESC
+      const allMatching = await prisma.product.findMany({
+        where,
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          store: { select: { id: true, name: true, slug: true } },
+        },
+      });
+
+      allMatching.sort((a, b) => {
+        const mrpA = Number(a.mrp) || Number(a.price) || 0;
+        const priceA = Number(a.price) || 0;
+        const discA = mrpA > priceA && mrpA > 0 ? (mrpA - priceA) / mrpA : 0;
+
+        const mrpB = Number(b.mrp) || Number(b.price) || 0;
+        const priceB = Number(b.price) || 0;
+        const discB = mrpB > priceB && mrpB > 0 ? (mrpB - priceB) / mrpB : 0;
+
+        if (discB !== discA) return discB - discA;
+        return a.id.localeCompare(b.id);
+      });
+
+      const total = allMatching.length;
+      const items = allMatching.slice(skip, skip + limit);
+      return { items, total };
     }
 
     let orderBy = [{ isPopular: "desc" }, { id: "asc" }];
@@ -47,9 +120,9 @@ export class ProductRepository {
       orderBy = [{ price: "asc" }, { id: "asc" }];
     } else if (sort === "price_desc") {
       orderBy = [{ price: "desc" }, { id: "asc" }];
+    } else if (sort === "rating") {
+      orderBy = [{ rating: "desc" }, { reviewCount: "desc" }, { id: "asc" }];
     }
-
-    const skip = (page - 1) * limit;
 
     const [items, total] = await Promise.all([
       prisma.product.findMany({

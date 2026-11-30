@@ -18,3 +18,9 @@ export const removeWishlistItem = asyncHandler(async (req, res) => {
   const data = await wishlistService.removeItem(req.user.id, productId);
   res.status(200).json({ success: true, data });
 });
+
+export const mergeWishlist = asyncHandler(async (req, res) => {
+  const { productIds } = req.validated.body;
+  const data = await wishlistService.mergeWishlist(req.user.id, productIds);
+  res.status(200).json({ success: true, data });
+});

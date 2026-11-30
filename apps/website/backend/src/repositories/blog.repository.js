@@ -39,6 +39,16 @@ export class BlogRepository {
     return prisma.blogPost.count({ where });
   }
 
+  async findDistinctCategories() {
+    const records = await prisma.blogPost.findMany({
+      where: { isPublished: true },
+      select: { category: true },
+      distinct: ["category"],
+      orderBy: { category: "asc" },
+    });
+    return records.map((r) => r.category).filter(Boolean);
+  }
+
   async findPublishedBlogBySlug(slug) {
     const post = await prisma.blogPost.findUnique({
       where: { slug },

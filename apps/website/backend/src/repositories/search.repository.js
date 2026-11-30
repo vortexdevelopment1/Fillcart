@@ -1,16 +1,50 @@
 import { prisma } from "../db/prisma.js";
 
 export class SearchRepository {
-  async searchAll(q, limit = 8) {
-    const [products, stores, categories] = await Promise.all([
-      prisma.product.findMany({
-        where: {
-          isActive: true,
+  async searchAll(queryOrOptions, maybeLimit) {
+    let q;
+    let limit = 8;
+    let category;
+    let store;
+
+    if (typeof queryOrOptions === "object" && queryOrOptions !== null) {
+      q = queryOrOptions.q;
+      limit = queryOrOptions.limit ?? 8;
+      category = queryOrOptions.category;
+      store = queryOrOptions.store;
+    } else {
+      q = queryOrOptions;
+      limit = maybeLimit ?? 8;
+    }
+
+    const productWhere = {
+      isActive: true,
+      AND: [
+        {
           OR: [
             { name: { contains: q, mode: "insensitive" } },
             { brand: { contains: q, mode: "insensitive" } },
           ],
         },
+      ],
+    };
+
+    if (category) {
+      productWhere.AND.push({ category: { slug: category } });
+    }
+
+    if (store) {
+      productWhere.AND.push({
+        OR: [
+          { store: { slug: store } },
+          { storeProducts: { some: { store: { slug: store } } } },
+        ],
+      });
+    }
+
+    const [products, stores, categories] = await Promise.all([
+      prisma.product.findMany({
+        where: productWhere,
         include: {
           category: {
             select: { id: true, name: true, slug: true },

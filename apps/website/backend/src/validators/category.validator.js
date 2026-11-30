@@ -10,3 +10,9 @@ export const getCategoriesSchema = z.object({
     })
     .passthrough(),
 });
+
+export const getCategoryBySlugSchema = z.object({
+  params: z.object({
+    slug: z.string().trim().min(1, "Category slug is required"),
+  }),
+});

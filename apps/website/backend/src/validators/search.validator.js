@@ -7,12 +7,14 @@ export const searchQuerySchema = z.object({
       .trim()
       .min(2, "Search query must be at least 2 characters")
       .max(100, "Search query cannot exceed 100 characters"),
+    category: z.string().trim().optional(),
+    store: z.string().trim().optional(),
     limit: z
       .coerce
       .number()
       .int()
       .min(1, "Limit must be at least 1")
-      .max(20, "Limit cannot exceed 20")
+      .max(50, "Limit cannot exceed 50")
       .default(8),
   }),
 });

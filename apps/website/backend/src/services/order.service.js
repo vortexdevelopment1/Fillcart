@@ -17,9 +17,19 @@ export class OrderService {
   formatOrderResponse(order) {
     if (!order) return null;
     const s = serialize(order);
+    const items = (s.items || []).map((it) => ({
+      ...it,
+      name: it.nameSnapshot || it.name || "",
+      image: it.imageSnapshot || it.image || "",
+      price: it.unitPriceSnapshot ?? it.price ?? 0,
+      quantity: it.quantity ?? 1,
+      lineTotal: it.lineTotal ?? ((it.unitPriceSnapshot ?? it.price ?? 0) * (it.quantity ?? 1)),
+    }));
     return {
       ...s,
       orderId: s.orderNumber || s.id, // Compatibility helper for frontend ProfileOrders.jsx
+      vendorName: s.store?.name || s.vendorName || null,
+      items,
     };
   }
 

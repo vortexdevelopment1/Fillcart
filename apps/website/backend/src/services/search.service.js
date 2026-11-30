@@ -6,8 +6,23 @@ export class SearchService {
     this.searchRepo = new SearchRepository();
   }
 
-  async searchAll(q, limit = 8) {
-    const raw = await this.searchRepo.searchAll(q, limit);
+  async searchAll(queryOrOptions, maybeLimit) {
+    let q;
+    let limit = 8;
+    let category;
+    let store;
+
+    if (typeof queryOrOptions === "object" && queryOrOptions !== null) {
+      q = queryOrOptions.q;
+      limit = queryOrOptions.limit ?? 8;
+      category = queryOrOptions.category;
+      store = queryOrOptions.store;
+    } else {
+      q = queryOrOptions;
+      limit = maybeLimit ?? 8;
+    }
+
+    const raw = await this.searchRepo.searchAll({ q, limit, category, store });
 
     return {
       products: raw.products.map(formatProduct),

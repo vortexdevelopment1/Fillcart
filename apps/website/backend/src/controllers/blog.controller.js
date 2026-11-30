@@ -10,6 +10,7 @@ export const getBlogs = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: result.posts,
+    categories: result.categories,
     pagination: result.pagination,
   });
 });

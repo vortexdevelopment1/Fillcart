@@ -11,6 +11,11 @@ export class ProductService {
     const { items, total } = await this.productRepo.findMany({
       categorySlug: query.category,
       storeSlug: query.store,
+      brand: query.brand,
+      subcategory: query.subcategory,
+      inStock: query.inStock,
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
       q: query.q,
       sort: query.sort,
       page: query.page,

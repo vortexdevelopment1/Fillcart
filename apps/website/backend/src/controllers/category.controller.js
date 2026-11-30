@@ -13,3 +13,12 @@ export const getCategories = asyncHandler(async (req, res) => {
     data: categories,
   });
 });
+
+export const getCategoryBySlug = asyncHandler(async (req, res) => {
+  const category = await categoryService.getCategoryBySlug(req.validated.params.slug);
+
+  res.json({
+    success: true,
+    data: category,
+  });
+});

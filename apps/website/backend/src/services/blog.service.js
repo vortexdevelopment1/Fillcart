@@ -11,15 +11,17 @@ export class BlogService {
     const safeLimit = Math.min(50, Math.max(1, limit));
     const skip = (safePage - 1) * safeLimit;
 
-    const [posts, total] = await Promise.all([
+    const [posts, total, categories] = await Promise.all([
       this.blogRepo.findPublishedBlogs({ category, skip, take: safeLimit }),
       this.blogRepo.countPublishedBlogs({ category }),
+      this.blogRepo.findDistinctCategories(),
     ]);
 
     const totalPages = Math.ceil(total / safeLimit);
 
     return {
       posts,
+      categories,
       pagination: {
         total,
         page: safePage,

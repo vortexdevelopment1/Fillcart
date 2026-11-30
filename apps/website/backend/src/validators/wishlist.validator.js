@@ -17,3 +17,12 @@ export const deleteWishlistItemSchema = z.object({
     productId: z.string().trim().min(1, "Product identifier is required"),
   }),
 });
+
+export const mergeWishlistSchema = z.object({
+  body: z.object({
+    productIds: z
+      .array(z.string().trim().min(1, "Product identifier cannot be empty"))
+      .min(1, "productIds array cannot be empty")
+      .max(100, "Cannot merge more than 100 products at once"),
+  }),
+});

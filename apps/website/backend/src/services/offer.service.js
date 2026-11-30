@@ -1,5 +1,5 @@
 import { OfferRepository } from "../repositories/offer.repository.js";
-import { serialize } from "../utils/serialize.js";
+import { formatOffer } from "../utils/serialize.js";
 
 export class OfferService {
   constructor() {
@@ -8,6 +8,6 @@ export class OfferService {
 
   async getOffers({ type } = {}) {
     const offers = await this.offerRepo.findAll({ type });
-    return offers.map(serialize);
+    return offers.map(formatOffer);
   }
 }
