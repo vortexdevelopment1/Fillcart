@@ -3,6 +3,7 @@ import 'package:fillcart_customer/features/authentication/presentation/screens/e
 import 'package:fillcart_customer/features/authentication/presentation/screens/sign_up_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// Customer Login Screen accurately matching Figma design.
 class LoginScreen extends StatefulWidget {
@@ -322,22 +323,58 @@ class _LoginScreenState extends State<LoginScreen> {
                                       GestureDetector(
                                         onTap: _onGetOtp,
                                         behavior: HitTestBehavior.opaque,
-                                        child: Image.asset(
-                                          AppAssets.appleIcon,
-                                          width: 62,
+                                        child: Container(
+                                          width: 56,
                                           height: 46,
-                                          fit: BoxFit.contain,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: const Color(0xFFE5E7EB),
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.03),
+                                                blurRadius: 4,
+                                                offset: const Offset(0, 1),
+                                              ),
+                                            ],
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: SvgPicture.asset(
+                                            AppAssets.appleIcon,
+                                            width: 20,
+                                            height: 22,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 20),
                                       GestureDetector(
                                         onTap: _onGetOtp,
                                         behavior: HitTestBehavior.opaque,
-                                        child: Image.asset(
-                                          AppAssets.googleIcon,
-                                          width: 62,
+                                        child: Container(
+                                          width: 56,
                                           height: 46,
-                                          fit: BoxFit.contain,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: const Color(0xFFE5E7EB),
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.03),
+                                                blurRadius: 4,
+                                                offset: const Offset(0, 1),
+                                              ),
+                                            ],
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: SvgPicture.asset(
+                                            AppAssets.googleIcon,
+                                            width: 20,
+                                            height: 20,
+                                          ),
                                         ),
                                       ),
                                     ],

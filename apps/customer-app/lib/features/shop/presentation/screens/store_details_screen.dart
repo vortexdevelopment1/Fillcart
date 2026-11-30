@@ -3,7 +3,7 @@ import 'package:fillcart_customer/features/shop/data/models/product_model.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/cart_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/category_listing_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/product_details_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/search_screen.dart';
+import 'package:fillcart_customer/features/search/presentation/screens/search_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/widgets/product_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,8 +27,8 @@ class StoreDetailsScreen extends StatefulWidget {
     this.rating = 4.8,
     this.reviewsCount = '1.2k reviews',
     this.deliveryTime = '15–20 mins',
-    this.imagePath = 'assets/images/image 71.png',
-    this.coverImagePath = 'assets/images/unsplash_F6-U5fGAOik.png',
+    this.imagePath = 'assets/images/features_store1.png',
+    this.coverImagePath = 'assets/images/store_banner_blue.jpg',
     this.initialCartBarIndex = 0,
     this.autoCycleCartBar = true,
   });
@@ -70,7 +70,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'bs_2',
@@ -82,7 +82,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 15,
         rating: 4.9,
         reviewCount: '5.2K',
-        imagePath: 'assets/images/nature_fresh_atta.png',
+        imagePath: 'assets/products/nature_fresh_atta.png',
       ),
       const ProductItem(
         id: 'bs_3',
@@ -94,7 +94,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 10,
         rating: 4.7,
         reviewCount: '4K',
-        imagePath: 'assets/images/aashirvaad_atta.png',
+        imagePath: 'assets/products/aashirvaad_atta.png',
       ),
     ];
 
@@ -109,7 +109,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'dp_2',
@@ -121,7 +121,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 15,
         rating: 4.9,
         reviewCount: '5.2K',
-        imagePath: 'assets/images/nature_fresh_atta.png',
+        imagePath: 'assets/products/nature_fresh_atta.png',
       ),
       const ProductItem(
         id: 'dp_3',
@@ -133,7 +133,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 10,
         rating: 4.7,
         reviewCount: '4K',
-        imagePath: 'assets/images/aashirvaad_atta.png',
+        imagePath: 'assets/products/aashirvaad_atta.png',
       ),
     ];
 
@@ -148,7 +148,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'tp_2',
@@ -160,7 +160,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 15,
         rating: 4.9,
         reviewCount: '5.2K',
-        imagePath: 'assets/images/nature_fresh_atta.png',
+        imagePath: 'assets/products/nature_fresh_atta.png',
       ),
       const ProductItem(
         id: 'tp_3',
@@ -172,7 +172,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         discountPercent: 10,
         rating: 4.7,
         reviewCount: '4K',
-        imagePath: 'assets/images/aashirvaad_atta.png',
+        imagePath: 'assets/products/aashirvaad_atta.png',
       ),
     ];
   }
@@ -216,7 +216,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFFFCF3),
+        backgroundColor: const Color(0xFFFFFCF4),
         body: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Column(
@@ -240,17 +240,17 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                 items: [
                   _StoreCategoryItem(
                     name: 'Atta, Dal &\nRice',
-                    imagePath: 'assets/images/home-image/Group 149.png',
+                    imagePath: 'assets/products/Atta&Dal.png',
                     onTap: () => _onCategoryTap('Atta, Dal & Rice'),
                   ),
                   _StoreCategoryItem(
                     name: 'Oil, Ghee &\nMasala',
-                    imagePath: 'assets/images/home-image/Group 154.png',
+                    imagePath: 'assets/products/Oil&Ghee.png',
                     onTap: () => _onCategoryTap('Oil, Ghee & Masala'),
                   ),
                   _StoreCategoryItem(
                     name: 'Dry Fruits &\nBreakfast',
-                    imagePath: 'assets/images/home-image/image 1.png',
+                    imagePath: 'assets/products/DryFruits&Breakfast.png',
                     onTap: () => _onCategoryTap('Dry Fruits & Breakfast'),
                   ),
                 ],
@@ -263,17 +263,17 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                 items: [
                   _StoreCategoryItem(
                     name: 'Fruits &\nVeggies',
-                    imagePath: 'assets/images/image 5.png',
+                    imagePath: 'assets/products/Fruits_Veggies.png',
                     onTap: () => _onCategoryTap('Fruits & Veggies'),
                   ),
                   _StoreCategoryItem(
                     name: 'Dairy',
-                    imagePath: 'assets/images/home-image/Group 156.png',
+                    imagePath: 'assets/products/Dairy.png',
                     onTap: () => _onCategoryTap('Dairy'),
                   ),
                   _StoreCategoryItem(
                     name: 'Egg, Meat &\nFish',
-                    imagePath: 'assets/images/home-image/Group 157.png',
+                    imagePath: 'assets/products/Non_veg.png',
                     onTap: () => _onCategoryTap('Egg, Meat & Fish'),
                   ),
                 ],
@@ -286,32 +286,32 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                 items: [
                   _StoreCategoryItem(
                     name: 'Hot & Cold\nBeverages',
-                    imagePath: 'assets/images/home-image/Group 158.png',
+                    imagePath: 'assets/products/Hot&Cold_Beverage.png',
                     onTap: () => _onCategoryTap('Hot & Cold Beverages'),
                   ),
                   _StoreCategoryItem(
                     name: 'Namkeen &\nChips',
-                    imagePath: 'assets/images/home-image/Frame 2147227351.png',
+                    imagePath: 'assets/products/Namkeen&Chips.png',
                     onTap: () => _onCategoryTap('Namkeen & Chips'),
                   ),
                   _StoreCategoryItem(
                     name: 'Biscuits,\nCookies',
-                    imagePath: 'assets/images/home-image/image 60.png',
+                    imagePath: 'assets/products/Biscuits_cookies.png',
                     onTap: () => _onCategoryTap('Biscuits & Cookies'),
                   ),
                   _StoreCategoryItem(
                     name: 'Sweets &\nChocolates',
-                    imagePath: 'assets/images/home-image/Group 160.png',
+                    imagePath: 'assets/products/Sweets&Choclates.png',
                     onTap: () => _onCategoryTap('Sweets & Chocolates'),
                   ),
                   _StoreCategoryItem(
                     name: 'Instant &\nFrozen Food',
-                    imagePath: 'assets/images/home-image/Group 161.png',
+                    imagePath: 'assets/products/Instant_Frozen_Foods.png',
                     onTap: () => _onCategoryTap('Instant & Frozen Food'),
                   ),
                   _StoreCategoryItem(
                     name: 'Sauces &\nSpreads',
-                    imagePath: 'assets/images/home-image/Group 162-1.png',
+                    imagePath: 'assets/products/Sauses&Spreads.png',
                     onTap: () => _onCategoryTap('Sauces & Spreads'),
                   ),
                 ],
@@ -844,16 +844,15 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                       ),
                     ],
                   ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        right: 8,
-                        child: Text(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(9, 8, 6, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
                           item.name,
                           style: const TextStyle(
-                            fontSize: 12,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: Color(0xFF1F1F1F),
                             height: 1.15,
@@ -861,24 +860,23 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      Positioned(
-                        right: 4,
-                        bottom: 4,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 82, maxHeight: 58),
-                          child: Image.asset(
-                            item.imagePath,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Icon(
-                              Icons.category_outlined,
-                              size: 28,
-                              color: Color(0xFF9E9E9E),
+                        const SizedBox(height: 4),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomRight,
+                            child: Image.asset(
+                              item.imagePath,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.category_outlined,
+                                size: 28,
+                                color: Color(0xFF9E9E9E),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1044,7 +1042,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
               children: [
                 _buildMiniProductCard(
                   discountText: '20% off',
-                  imagePath: 'assets/images/image 28.png',
+                  imagePath: 'assets/products/Paper_Product.png',
                   title: 'Vim Dishwash',
                   priceText: '₹220',
                   oldPriceText: '₹280',
@@ -1052,7 +1050,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                 const SizedBox(width: 8),
                 _buildMiniProductCard(
                   discountText: '20% off',
-                  imagePath: 'assets/images/image 29.png',
+                  imagePath: 'assets/products/home_cleaning.png',
                   title: 'Harpic cleaner',
                   priceText: '₹150',
                   oldPriceText: '₹190',
@@ -1060,7 +1058,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                 const SizedBox(width: 8),
                 _buildMiniProductCard(
                   discountText: '20% off',
-                  imagePath: 'assets/images/home-image/Group 150.png',
+                  imagePath: 'assets/products/Laundary&Essentials.png',
                   title: 'Surf excel',
                   priceText: '₹170',
                   oldPriceText: '₹210',
@@ -1177,36 +1175,38 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
     return Container(
       color: const Color(0xFFF6F5F2),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
+        alignment: Alignment.centerLeft,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.shopping_cart_outlined,
-                size: 32,
-                color: const Color(0xFF9CA3AF).withValues(alpha: 0.7),
+          Positioned(
+            right: 12,
+            bottom: 0,
+            child: Opacity(
+              opacity: 0.16,
+              child: Image.asset(
+                'assets/images/neighborhood_cart.png',
+                height: 110,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.star_rounded,
-                size: 20,
-                color: Color(0xFFF59E0B),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Your\nneighborhood,\nnow online. ⭐',
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF4B5563),
-              height: 1.25,
-              letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 30),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              Text(
+                'Your\nneighborhood,\nnow online. ⭐',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF4B5563),
+                  height: 1.25,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              SizedBox(height: 16),
+            ],
+          ),
         ],
       ),
     );

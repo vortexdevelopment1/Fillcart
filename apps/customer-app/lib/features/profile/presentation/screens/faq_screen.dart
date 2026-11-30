@@ -47,11 +47,11 @@ class _FaqScreenState extends State<FaqScreen> {
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Color(0xFFFFFCF3),
+        systemNavigationBarColor: Color(0xFFFFFCF4),
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFFFCF3),
+        backgroundColor: const Color(0xFFFFFCF4),
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

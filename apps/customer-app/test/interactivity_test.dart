@@ -3,7 +3,7 @@ import 'package:fillcart_customer/features/authentication/presentation/screens/l
 import 'package:fillcart_customer/features/home/presentation/screens/customer_home_screen.dart';
 import 'package:fillcart_customer/features/location/presentation/screens/confirm_location_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/category_listing_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/orders_screen.dart';
+import 'package:fillcart_customer/features/orders/presentation/screens/orders_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/store_details_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

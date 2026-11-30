@@ -3,4 +3,4 @@ analyzer:
     - build/**
     - android/**
     - web/**
-include: ../../analysis_options.yaml
+include: package:fillcart_shared/analysis_options.yaml

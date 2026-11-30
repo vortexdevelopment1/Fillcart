@@ -1,7 +1,7 @@
 import 'package:fillcart_customer/features/home/presentation/screens/customer_home_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/categories_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/orders_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/search_screen.dart';
+import 'package:fillcart_customer/features/categories/presentation/screens/categories_screen.dart';
+import 'package:fillcart_customer/features/orders/presentation/screens/orders_screen.dart';
+import 'package:fillcart_customer/features/search/presentation/screens/search_screen.dart';
 import 'package:flutter/material.dart';
 
 /// Authoritative bottom navigation bar for storefront screens matching Figma designs.

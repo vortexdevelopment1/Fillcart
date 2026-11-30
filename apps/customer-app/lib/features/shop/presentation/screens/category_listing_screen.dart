@@ -1,11 +1,13 @@
 import 'package:fillcart_customer/features/shop/data/models/product_model.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/cart_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/product_details_screen.dart';
+import 'package:fillcart_customer/features/search/presentation/screens/search_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/widgets/product_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-/// Category Listing Screen matching Figma reference media_1795523028096_68b6a4f8.jpg.
+/// Category Listing Screen matching Figma reference.
 class CategoryListingScreen extends StatefulWidget {
   final String categoryTitle;
 
@@ -37,7 +39,6 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
       } else if (newSort == 'Discount: High to Low') {
         _products.sort((a, b) => b.discountPercent.compareTo(a.discountPercent));
       } else {
-        // Default Popular
         _products.sort((a, b) => a.id.compareTo(b.id));
       }
     });
@@ -57,19 +58,19 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
         discountPercent: 18,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'cat_p2',
-        title: 'Fortune Atta',
+        title: 'Fortune Moong dal',
         weight: '1 kg',
-        optionsCount: '2 options',
-        currentPrice: 59,
+        optionsCount: '4 options',
+        currentPrice: 129,
         originalPrice: 160,
-        discountPercent: 17,
-        rating: 4.8,
-        reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        discountPercent: 19,
+        rating: 4.7,
+        reviewCount: '2K',
+        imagePath: 'assets/products/fortune_moong_dal.png',
       ),
       const ProductItem(
         id: 'cat_p3',
@@ -81,31 +82,31 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'cat_p4',
-        title: 'Fortune Atta',
-        weight: '1 kg',
-        optionsCount: '2 options',
-        currentPrice: 59,
-        originalPrice: 160,
-        discountPercent: 17,
-        rating: 4.8,
-        reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        title: 'Nature Fresh Atta',
+        weight: '10 kg',
+        optionsCount: '1 option',
+        currentPrice: 480,
+        originalPrice: 565,
+        discountPercent: 15,
+        rating: 4.9,
+        reviewCount: '5.2K',
+        imagePath: 'assets/products/nature_fresh_atta.png',
       ),
       const ProductItem(
         id: 'cat_p5',
-        title: 'Fortune Atta',
-        weight: '1 kg',
-        optionsCount: '2 options',
-        currentPrice: 59,
-        originalPrice: 160,
-        discountPercent: 17,
-        rating: 4.8,
-        reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        title: 'Aashirvaad Wheat Atta',
+        weight: '5 kg',
+        optionsCount: '3 options',
+        currentPrice: 230,
+        originalPrice: 255,
+        discountPercent: 10,
+        rating: 4.7,
+        reviewCount: '4K',
+        imagePath: 'assets/products/aashirvaad_atta.png',
       ),
       const ProductItem(
         id: 'cat_p6',
@@ -117,7 +118,7 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'cat_p7',
@@ -129,7 +130,7 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'cat_p8',
@@ -141,7 +142,7 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 1.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
     ];
   }
@@ -162,6 +163,14 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
     );
   }
 
+  void _onOpenSearch() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SearchScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -172,9 +181,9 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFCFBF7),
+        backgroundColor: const Color(0xFFFFFCF4),
         appBar: AppBar(
-          backgroundColor: const Color(0xFFFCFBF7),
+          backgroundColor: const Color(0xFFFFFCF4),
           elevation: 0,
           leadingWidth: 56,
           leading: Padding(
@@ -190,7 +199,16 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                     shape: BoxShape.circle,
                     border: Border.all(color: const Color(0xFFE5E7EB)),
                   ),
-                  child: const Icon(Icons.arrow_back, color: Color(0xFF1E1E1E), size: 18),
+                  alignment: Alignment.center,
+                  child: SvgPicture.asset(
+                    'assets/svg/Back.svg',
+                    width: 16,
+                    height: 16,
+                    colorFilter: const ColorFilter.mode(
+                      Color(0xFF1E1E1E),
+                      BlendMode.srcIn,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -205,35 +223,51 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
           ),
           actions: [
             Center(
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.search, color: Color(0xFF1E1E1E), size: 19),
-                  onPressed: () {},
+              child: GestureDetector(
+                onTap: _onOpenSearch,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  alignment: Alignment.center,
+                  child: SvgPicture.asset(
+                    'assets/svg/search.svg',
+                    width: 18,
+                    height: 18,
+                    colorFilter: const ColorFilter.mode(
+                      Color(0xFF1E1E1E),
+                      BlendMode.srcIn,
+                    ),
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
             Center(
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.shopping_bag_outlined, color: Color(0xFF1E1E1E), size: 19),
-                  onPressed: _onOpenCart,
+              child: GestureDetector(
+                onTap: _onOpenCart,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  alignment: Alignment.center,
+                  child: SvgPicture.asset(
+                    'assets/svg/Cart.svg',
+                    width: 18,
+                    height: 18,
+                    colorFilter: const ColorFilter.mode(
+                      Color(0xFF1E1E1E),
+                      BlendMode.srcIn,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -292,11 +326,14 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  // Filter Pill with funnel icon matching Figma
+                  // Filter Pill with funnel SVG icon matching Figma
                   GestureDetector(
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Filter dialog opened'), duration: Duration(milliseconds: 500)),
+                        const SnackBar(
+                          content: Text('Filter options applied'),
+                          duration: Duration(milliseconds: 500),
+                        ),
                       );
                     },
                     child: Container(
@@ -308,10 +345,18 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(Icons.filter_alt_outlined, size: 15, color: Color(0xFF1F1F1F)),
-                          SizedBox(width: 6),
-                          Text(
+                        children: [
+                          SvgPicture.asset(
+                            'assets/svg/Filter.svg',
+                            width: 14,
+                            height: 14,
+                            colorFilter: const ColorFilter.mode(
+                              Color(0xFF1F1F1F),
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
                             'Filter',
                             style: TextStyle(
                               fontSize: 12.5,
@@ -326,7 +371,7 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
 
                   const Spacer(),
 
-                  // Sort Dropdown Pill (Opens and works properly)
+                  // Sort Dropdown Pill
                   PopupMenuButton<String>(
                     onSelected: _onSortChanged,
                     itemBuilder: (context) => [
@@ -337,8 +382,8 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                       const PopupMenuItem(value: 'Discount: High to Low', child: Text('Discount: High to Low')),
                     ],
                     child: Container(
-                      constraints: const BoxConstraints(maxWidth: 180),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      constraints: const BoxConstraints(maxWidth: 185),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
@@ -348,19 +393,39 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Flexible(
-                            child: Text(
-                              'Sort: $_selectedSort',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF1F1F1F),
+                            child: Text.rich(
+                              TextSpan(
+                                text: 'Sort: ',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w400,
+                                  color: Color(0xFF6B7280),
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: _selectedSort,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF1F1F1F),
+                                    ),
+                                  ),
+                                ],
                               ),
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.keyboard_arrow_down, size: 16, color: Color(0xFF4B5563)),
+                          const SizedBox(width: 6),
+                          SvgPicture.asset(
+                            'assets/svg/down_arrow.svg',
+                            width: 11,
+                            height: 11,
+                            colorFilter: const ColorFilter.mode(
+                              Color(0xFF4B5563),
+                              BlendMode.srcIn,
+                            ),
+                          ),
                         ],
                       ),
                     ),

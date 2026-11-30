@@ -13,6 +13,10 @@ const packages = [
     path: resolve(rootDir, 'packages/flutter_shared'),
   },
   {
+    name: 'apps/customer-app',
+    path: resolve(rootDir, 'apps/customer-app'),
+  },
+  {
     name: 'apps/vendor-app',
     path: resolve(rootDir, 'apps/vendor-app'),
   },

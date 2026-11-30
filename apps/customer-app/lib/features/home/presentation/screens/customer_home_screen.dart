@@ -9,8 +9,9 @@ import 'package:fillcart_customer/features/shop/presentation/widgets/product_car
 import 'package:fillcart_customer/features/shop/presentation/widgets/storefront_bottom_nav.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-/// Full Customer Home Storefront Screen accurately matching the Figma reference media_1795585531818_2c137b31.jpg.
+/// Full Customer Home Storefront Screen pixel-accurately matching the Figma reference.
 class CustomerHomeScreen extends StatefulWidget {
   const CustomerHomeScreen({super.key});
 
@@ -31,13 +32,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         id: 'p1',
         title: 'Fortune Atta',
         weight: '1 kg',
-        optionsCount: '2 options',
+        optionsCount: '2 option',
         currentPrice: 59,
-        originalPrice: 160,
+        originalPrice: 65,
         discountPercent: 17,
         rating: 4.8,
         reviewCount: '3.5K',
-        imagePath: 'assets/images/image 61 copy.png',
+        imagePath: 'assets/products/fortune_atta.png',
       ),
       const ProductItem(
         id: 'p2',
@@ -49,19 +50,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         discountPercent: 15,
         rating: 4.9,
         reviewCount: '5.2K',
-        imagePath: 'assets/images/image 51.png',
+        imagePath: 'assets/products/nature_fresh_atta.png',
       ),
       const ProductItem(
         id: 'p3',
         title: 'Aashirvaad Wheat Atta',
         weight: '5 kg',
-        optionsCount: '3 options',
+        optionsCount: '3 option',
         currentPrice: 230,
         originalPrice: 255,
         discountPercent: 10,
         rating: 4.7,
         reviewCount: '4K',
-        imagePath: 'assets/images/image 50.png',
+        imagePath: 'assets/products/aashirvaad_atta.png',
       ),
     ];
   }
@@ -100,7 +101,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFEFCF6),
+        backgroundColor: const Color(0xFFFFFCF4),
         body: Stack(
           children: [
             // Scrollable Content
@@ -116,7 +117,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
                     const SizedBox(height: 12),
 
-                    // ₹100 OFF Hero Promo Banner (image 69.png)
+                    // ₹100 OFF Hero Promo Banner
                     _buildHeroOfferBanner(),
 
                     const SizedBox(height: 16),
@@ -127,17 +128,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       items: [
                         _CategoryItem(
                           name: 'Atta, Dal &\nRice',
-                          primaryImage: 'assets/images/home-image/Group 149.png',
+                          primaryImage: 'assets/products/Atta&Dal.png',
                           onTap: () => _onCategoryTap('Atta, Dal & Rice'),
                         ),
                         _CategoryItem(
                           name: 'Oil, Ghee &\nMasala',
-                          primaryImage: 'assets/images/home-image/Group 154.png',
+                          primaryImage: 'assets/products/Oil&Ghee.png',
                           onTap: () => _onCategoryTap('Oil, Ghee & Masala'),
                         ),
                         _CategoryItem(
                           name: 'Dry Fruits &\nCereals',
-                          primaryImage: 'assets/images/home-image/image 1.png',
+                          primaryImage: 'assets/products/DryFruits&Breakfast.png',
+                          secondaryImage: 'assets/products/DryFruits&Breakfast1.png',
                           onTap: () => _onCategoryTap('Dry Fruits & Cereals'),
                         ),
                       ],
@@ -149,18 +151,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       items: [
                         _CategoryItem(
                           name: 'Fruits &\nVeggies',
-                          primaryImage: 'assets/images/image 5.png',
-                          secondaryImage: 'assets/images/image 6.png',
+                          primaryImage: 'assets/products/Fruits_Veggies.png',
+                          secondaryImage: 'assets/products/Fruits_Veggies1.png',
                           onTap: () => _onCategoryTap('Fruits & Veggies'),
                         ),
                         _CategoryItem(
                           name: 'Dairy',
-                          primaryImage: 'assets/images/home-image/Group 156.png',
+                          primaryImage: 'assets/products/Dairy.png',
                           onTap: () => _onCategoryTap('Dairy'),
                         ),
                         _CategoryItem(
                           name: 'Eggs, Meat &\nFish',
-                          primaryImage: 'assets/images/home-image/Group 157.png',
+                          primaryImage: 'assets/products/Non_veg.png',
                           onTap: () => _onCategoryTap('Eggs, Meat & Fish'),
                         ),
                       ],
@@ -172,33 +174,33 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       items: [
                         _CategoryItem(
                           name: 'Hot & Cold\nBeverages',
-                          primaryImage: 'assets/images/home-image/Group 158.png',
+                          primaryImage: 'assets/products/Hot&Cold_Beverage.png',
                           onTap: () => _onCategoryTap('Hot & Cold Beverages'),
                         ),
                         _CategoryItem(
                           name: 'Namkeen &\nChips',
-                          primaryImage: 'assets/images/home-image/Frame 2147227351.png',
+                          primaryImage: 'assets/products/Namkeen&Chips.png',
                           onTap: () => _onCategoryTap('Namkeen & Chips'),
                         ),
                         _CategoryItem(
                           name: 'Biscuits &\nCookies',
-                          primaryImage: 'assets/images/home-image/image 60.png',
-                          secondaryImage: 'assets/images/home-image/image 59.png',
+                          primaryImage: 'assets/products/Biscuits_cookies.png',
+                          secondaryImage: 'assets/products/Biscuits_cookies1.png',
                           onTap: () => _onCategoryTap('Biscuits & Cookies'),
                         ),
                         _CategoryItem(
                           name: 'Sweets &\nChocolates',
-                          primaryImage: 'assets/images/home-image/Group 160.png',
+                          primaryImage: 'assets/products/Sweets&Choclates.png',
                           onTap: () => _onCategoryTap('Sweets & Chocolates'),
                         ),
                         _CategoryItem(
                           name: 'Instant &\nFrozen Food',
-                          primaryImage: 'assets/images/home-image/Group 161.png',
+                          primaryImage: 'assets/products/Instant_Frozen_Foods.png',
                           onTap: () => _onCategoryTap('Instant & Frozen Food'),
                         ),
                         _CategoryItem(
                           name: 'Sauces &\nSpreads',
-                          primaryImage: 'assets/images/home-image/Group 162-1.png',
+                          primaryImage: 'assets/products/Sauses&Spreads.png',
                           onTap: () => _onCategoryTap('Sauces & Spreads'),
                         ),
                       ],
@@ -210,32 +212,32 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       items: [
                         _CategoryItem(
                           name: 'Bath, Body\n& Oral Care',
-                          primaryImage: 'assets/images/home-image/Group 162.png',
+                          primaryImage: 'assets/products/Bath&Oral_Essentails.png',
                           onTap: () => _onCategoryTap('Beauty & Care'),
                         ),
                         _CategoryItem(
                           name: 'Hair',
-                          primaryImage: 'assets/images/home-image/image 18.png',
+                          primaryImage: 'assets/products/Hair.png',
                           onTap: () => _onCategoryTap('Hair Care'),
                         ),
                         _CategoryItem(
                           name: 'Skin & Face',
-                          primaryImage: 'assets/images/home-image/Group 163.png',
+                          primaryImage: 'assets/products/Skin_Care.png',
                           onTap: () => _onCategoryTap('Skin & Face'),
                         ),
                         _CategoryItem(
                           name: "Men's\nGrooming",
-                          primaryImage: 'assets/images/home-image/image 21.png',
+                          primaryImage: "assets/products/Men's_Grooming.png",
                           onTap: () => _onCategoryTap("Men's Grooming"),
                         ),
                         _CategoryItem(
                           name: 'Sexual\nWellness',
-                          primaryImage: 'assets/images/home-image/Group 164.png',
+                          primaryImage: 'assets/products/Sexual_Wellness.png',
                           onTap: () => _onCategoryTap('Sexual Wellness'),
                         ),
                         _CategoryItem(
                           name: 'Baby Care',
-                          primaryImage: 'assets/images/home-image/Group 165.png',
+                          primaryImage: 'assets/products/Baby_care.png',
                           onTap: () => _onCategoryTap('Baby Care'),
                         ),
                       ],
@@ -247,17 +249,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       items: [
                         _CategoryItem(
                           name: 'Notebooks',
-                          primaryImage: 'assets/images/home-image/Group 166.png',
+                          primaryImage: 'assets/products/Notebooks.png',
                           onTap: () => _onCategoryTap('Notebooks'),
                         ),
                         _CategoryItem(
                           name: 'Pens, Pencils\n& Glue',
-                          primaryImage: 'assets/images/home-image/Group 167.png',
+                          primaryImage: 'assets/products/Pencils&Pens.png',
                           onTap: () => _onCategoryTap('Pens & Pencils'),
                         ),
                         _CategoryItem(
                           name: 'Files &\nFolders',
-                          primaryImage: 'assets/images/home-image/Group 168.png',
+                          primaryImage: 'assets/products/Files&Folder.png',
                           onTap: () => _onCategoryTap('Files & Folders'),
                         ),
                       ],
@@ -269,17 +271,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       items: [
                         _CategoryItem(
                           name: 'Home\nCleaning',
-                          primaryImage: 'assets/images/home-image/image 3.png',
+                          primaryImage: 'assets/products/home_cleaning.png',
                           onTap: () => _onCategoryTap('Home Cleaning'),
                         ),
                         _CategoryItem(
                           name: 'Laundry\nEssentials',
-                          primaryImage: 'assets/images/home-image/Group 150.png',
+                          primaryImage: 'assets/products/Laundary&Essentials.png',
                           onTap: () => _onCategoryTap('Laundry Essentials'),
                         ),
                         _CategoryItem(
                           name: 'Paper\nProducts',
-                          primaryImage: 'assets/images/home-image/image 78.png',
+                          primaryImage: 'assets/products/Paper_Product.png',
                           onTap: () => _onCategoryTap('Paper Products'),
                         ),
                       ],
@@ -291,17 +293,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       items: [
                         _CategoryItem(
                           name: 'Home\nElectronics',
-                          primaryImage: 'assets/images/home-image/Group 169.png',
+                          primaryImage: 'assets/products/Electronics_Appliances.png',
                           onTap: () => _onCategoryTap('Home Electronics'),
                         ),
                         _CategoryItem(
                           name: 'Mobile &\nAccessories',
-                          primaryImage: 'assets/images/home-image/Group 170.png',
+                          primaryImage: 'assets/products/Mobile_Acceciories.png',
                           onTap: () => _onCategoryTap('Mobile & Accessories'),
                         ),
                         _CategoryItem(
                           name: 'Computer &\nTech',
-                          primaryImage: 'assets/images/home-image/image 38.png',
+                          primaryImage: 'assets/products/Computer_tech.png',
                           onTap: () => _onCategoryTap('Computer & Tech'),
                         ),
                       ],
@@ -309,8 +311,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
                     const SizedBox(height: 16),
 
-                    // Spider-Man Merch Promo Banner (Offer Card Component 2.png)
-                    _buildSpidermanBanner(),
+                    // Spider-Man Merch Promo Banner Carousel
+                    _buildPromoCarouselBanner(),
 
                     const SizedBox(height: 20),
 
@@ -375,7 +377,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             Color(0xFFFBD145),
             Color(0xFFFDE88F),
             Color(0xFFFEF7D8),
-            Color(0xFFFEFCF6),
+            Color(0xFFFFFCF4),
           ],
           stops: [0.0, 0.45, 0.75, 0.90, 1.0],
         ),
@@ -402,15 +404,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     behavior: HitTestBehavior.opaque,
                     child: Row(
                       children: [
-                        Image.asset(
-                          'assets/card-icons/Group 168.png',
-                          width: 24,
-                          height: 28,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.location_on,
-                            color: Color(0xFF1E1E1E),
-                            size: 24,
-                          ),
+                        SvgPicture.asset(
+                          'assets/svg/location.svg',
+                          width: 22,
+                          height: 26,
                         ),
                         const SizedBox(width: 8),
                         Column(
@@ -472,11 +469,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                             ],
                           ),
                           alignment: Alignment.center,
-                          child: Image.asset(
-                            'assets/card-icons/Button.png',
-                            width: 22,
-                            height: 22,
-                            errorBuilder: (_, _, _) => const Icon(Icons.favorite_border, size: 20, color: Color(0xFF1E1E1E)),
+                          child: SvgPicture.asset(
+                            'assets/svg/Heart.svg',
+                            width: 18,
+                            height: 16,
                           ),
                         ),
                       ),
@@ -490,18 +486,25 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         child: Container(
                           width: 36,
                           height: 36,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF3B82F6),
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.5),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Image.asset(
-                            'assets/images/user_avatar_highres.png',
+                            'assets/images/Avtar.png',
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const Icon(
                               Icons.person,
-                              color: Colors.white,
-                              size: 22,
+                              color: Color(0xFF3B82F6),
+                              size: 24,
                             ),
                           ),
                         ),
@@ -534,10 +537,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.search,
-                        color: Color(0xFF757575),
-                        size: 20,
+                      SvgPicture.asset(
+                        'assets/svg/search.svg',
+                        width: 18,
+                        height: 18,
                       ),
                       const SizedBox(width: 10),
                       const Expanded(
@@ -564,15 +567,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                             const SnackBar(content: Text('Voice Search opened'), duration: Duration(milliseconds: 600)),
                           );
                         },
-                        child: Image.asset(
-                          'assets/card-icons/Group.png',
+                        child: SvgPicture.asset(
+                          'assets/svg/mic.svg',
                           width: 18,
                           height: 18,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.mic_none_rounded,
-                            color: Color(0xFF757575),
-                            size: 20,
-                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -582,15 +580,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                             const SnackBar(content: Text('Visual Search opened'), duration: Duration(milliseconds: 600)),
                           );
                         },
-                        child: Image.asset(
-                          'assets/card-icons/solar_camera-linear.png',
+                        child: SvgPicture.asset(
+                          'assets/svg/camera.svg',
                           width: 19,
                           height: 19,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.camera_alt_outlined,
-                            color: Color(0xFF757575),
-                            size: 20,
-                          ),
                         ),
                       ),
                     ],
@@ -613,10 +606,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   Widget _buildFilterBar() {
     final tabs = [
-      {'name': 'All', 'icon': 'assets/card-icons/All.png'},
-      {'name': 'GROCERY', 'icon': 'assets/card-icons/icons8-grocery-94 1.png'},
-      {'name': 'PAN', 'icon': 'assets/card-icons/Fresh.png'},
-      {'name': 'MORE STORE', 'icon': 'assets/card-icons/Essential.png'},
+      {'name': 'All', 'icon': 'assets/card_icons/All.png'},
+      {'name': 'GROCERY', 'icon': 'assets/card_icons/grocery.png'},
+      {'name': 'FRESH', 'icon': 'assets/card_icons/Fresh.png'},
+      {'name': 'ESSENTIAL', 'icon': 'assets/card_icons/Essential.png'},
+      {'name': 'BEAUTY', 'icon': 'assets/card_icons/Beauty.png'},
+      {'name': 'STATIONERY', 'icon': 'assets/card_icons/Stationery.png'},
     ];
 
     return SingleChildScrollView(
@@ -635,7 +630,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             behavior: HitTestBehavior.opaque,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              margin: const EdgeInsets.only(right: 8),
+              margin: const EdgeInsets.only(right: 6),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -646,7 +641,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         tab['icon']!,
                         width: 18,
                         height: 18,
-                        errorBuilder: (_, _, _) => const Icon(Icons.storefront, size: 16),
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.category_outlined,
+                          size: 16,
+                          color: Color(0xFF1F1F1F),
+                        ),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -686,17 +686,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         onTap: () => _onCategoryTap('Atta, Dal & Rice'),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Image.asset(
-            'assets/images/image 69.png',
-            fit: BoxFit.fill,
-            width: double.infinity,
-            errorBuilder: (_, _, _) => Container(
-              height: 120,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFF5B014), Color(0xFFFFD54F)],
+          child: AspectRatio(
+            aspectRatio: 720 / 300,
+            child: Image.asset(
+              'assets/images/Banner.png',
+              fit: BoxFit.cover,
+              width: double.infinity,
+              errorBuilder: (_, _, _) => Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFF5B014), Color(0xFFFFD54F)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                borderRadius: BorderRadius.circular(16),
               ),
             ),
           ),
@@ -763,17 +765,15 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            children: [
-              // Category Title at Top-Left (Exact Figma layout)
-              Positioned(
-                top: 8,
-                left: 8,
-                right: 8,
-                child: Text(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(9, 8, 6, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   item.name,
                   style: const TextStyle(
-                    fontSize: 12.0,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF1F1F1F),
                     height: 1.15,
@@ -781,68 +781,77 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-              ),
-
-              // Bottom-Right Product Images Container
-              Positioned(
-                right: 6,
-                bottom: 6,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (item.secondaryImage != null)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 3),
-                        child: Image.asset(
-                          item.secondaryImage!,
-                          height: 48,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                      ),
-                    if (item.primaryImage != null)
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: 92,
-                          maxHeight: 64,
-                        ),
-                        child: Image.asset(
-                          item.primaryImage!,
-                          height: 60,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.category_outlined,
-                            size: 32,
-                            color: Color(0xFF9E9E9E),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (item.secondaryImage != null)
+                          Flexible(
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 2),
+                              child: Image.asset(
+                                item.secondaryImage!,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                              ),
+                            ),
                           ),
-                        ),
-                      )
-                    else
-                      const SizedBox(height: 60),
-                  ],
+                        if (item.primaryImage != null)
+                          Flexible(
+                            child: Image.asset(
+                              item.primaryImage!,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.category_outlined,
+                                size: 32,
+                                color: Color(0xFF9E9E9E),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildSpidermanBanner() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: GestureDetector(
-        onTap: () => _onCategoryTap('Atta, Dal & Rice'),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+  Widget _buildPromoCarouselBanner() {
+    return SizedBox(
+      height: 165,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        physics: const BouncingScrollPhysics(),
+        children: [
+          _buildPromoBannerCard('assets/images/Offer_card2.png'),
+          const SizedBox(width: 12),
+          _buildPromoBannerCard('assets/images/Offer_Card3.png'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPromoBannerCard(String imagePath) {
+    return GestureDetector(
+      onTap: () => _onCategoryTap('Special Offers'),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: AspectRatio(
+          aspectRatio: 560 / 392,
           child: Image.asset(
-            'assets/images/Offer Card Component 2.png',
-            fit: BoxFit.fill,
-            width: double.infinity,
+            imagePath,
+            fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Container(
-              height: 140,
+              width: 236,
               color: const Color(0xFF0F1E36),
             ),
           ),
@@ -902,7 +911,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             title: 'Fresh Mart',
             subtitle: '★ 4.8 • Grocery • Vegetables',
             distanceTime: '1.2 Km • Vijay Nagar • 12-15 min',
-            imagePath: 'assets/images/image 71.png',
+            imagePath: 'assets/images/features_store1.png',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -916,7 +925,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             title: 'Digital Electronics',
             subtitle: '★ 4.6 • Electronics & Tech',
             distanceTime: '1.7 Km • Palasia • 20-25 min',
-            imagePath: 'assets/images/image 73.png',
+            imagePath: 'assets/images/features_store2.png',
           ),
         ],
       ),
@@ -969,15 +978,31 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF1F1F1F),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1F1F1F),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      SvgPicture.asset(
+                        'assets/svg/Heart.svg',
+                        width: 16,
+                        height: 14,
+                        colorFilter: const ColorFilter.mode(
+                          Color(0xFF9CA3AF),
+                          BlendMode.srcIn,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -1010,17 +1035,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   Widget _buildNearbyStores() {
     return SizedBox(
-      height: 130,
+      height: 140,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         physics: const BouncingScrollPhysics(),
         children: [
-          _buildCompactStoreCard('Organic Vegetable Store', '1.8 km', null),
+          _buildCompactStoreCard('Organic Vegetable store', '1.8 km', 'assets/images/Nearby_store1.png'),
           const SizedBox(width: 12),
-          _buildCompactStoreCard('Grocery Hub 89', '1.5 km', 'assets/images/image 73.png'),
+          _buildCompactStoreCard('Grocery Hub 89', '1.5 km', 'assets/images/Nearby_store2.png'),
           const SizedBox(width: 12),
-          _buildCompactStoreCard('City Pharmacy', '2.0 km', null),
+          _buildCompactStoreCard('City Pharmacy', '2.0 km', 'assets/images/Nearby_store3.png'),
         ],
       ),
     );
@@ -1037,6 +1062,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: const Color(0xFFF0EFEA)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.025),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1048,17 +1080,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   child: imagePath != null
                       ? Image.asset(
                           imagePath,
-                          height: 65,
+                          height: 72,
                           width: double.infinity,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => Container(
-                            height: 65,
+                            height: 72,
                             color: const Color(0xFFE5E7EB),
                             child: const Icon(Icons.store, size: 28),
                           ),
                         )
                       : Container(
-                          height: 65,
+                          height: 72,
                           width: double.infinity,
                           decoration: BoxDecoration(
                             color: const Color(0xFFF3F4F6),
@@ -1117,9 +1149,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         physics: const BouncingScrollPhysics(),
         children: [
-          _buildTopPickCard('Solanki Kirana', '★ 4.6 | 2.5k orders', '15-20 min • 1.1 Km', 'assets/images/Image.png'),
+          _buildTopPickCard('Solanki Kirana', '★ 4.6 | 2.5k orders', '15-20 min • 1.1 Km', 'assets/images/Kirana_store.png'),
           const SizedBox(width: 12),
-          _buildTopPickCard('Solanki Kirana', '★ 4.6 | 2.5k orders', '15-20 min • 1.1 Km', 'assets/images/Image.png'),
+          _buildTopPickCard('Solanki Kirana', '★ 4.6 | 2.5k orders', '15-20 min • 1.1 Km', 'assets/images/Kirana_store.png'),
         ],
       ),
     );
@@ -1135,6 +1167,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: const Color(0xFFF0EFEA)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.025),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1170,6 +1209,28 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     ),
                   ),
                 ),
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: SvgPicture.asset(
+                      'assets/svg/Heart.svg',
+                      width: 13,
+                      height: 12,
+                      colorFilter: const ColorFilter.mode(
+                        Color(0xFF6B7280),
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
             Padding(
@@ -1179,14 +1240,25 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF1F1F1F)),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
-                    rating,
-                    style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Grocery • Vegetables',
+                    style: TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
                   ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Text(
+                        rating,
+                        style: const TextStyle(fontSize: 10.5, color: Color(0xFF6B7280)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
                   Text(
                     details,
                     style: const TextStyle(fontSize: 10, color: Color(0xFF9CA3AF)),

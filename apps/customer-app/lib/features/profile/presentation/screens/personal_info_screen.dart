@@ -76,11 +76,11 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Color(0xFFFFFCF3),
+        systemNavigationBarColor: Color(0xFFFFFCF4),
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFFFCF3),
+        backgroundColor: const Color(0xFFFFFCF4),
         body: SafeArea(
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),

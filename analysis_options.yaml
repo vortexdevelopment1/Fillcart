@@ -1,5 +1,6 @@
-include: package:flutter_lints/flutter.yaml
-
+# Root analysis options for the Fillcart workspace.
+# Flutter packages (apps/customer-app, apps/vendor-app, packages/flutter_shared)
+# include package:fillcart_shared/analysis_options.yaml directly.
 analyzer:
   language:
     strict-casts: true

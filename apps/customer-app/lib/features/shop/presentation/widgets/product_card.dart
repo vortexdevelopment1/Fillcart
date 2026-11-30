@@ -1,5 +1,6 @@
 import 'package:fillcart_customer/features/shop/data/models/product_model.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// Pixel-accurate Product Card matching the Figma design references.
 class ProductCard extends StatelessWidget {
@@ -71,15 +72,21 @@ class ProductCard extends StatelessWidget {
                           shape: BoxShape.circle,
                         ),
                         alignment: Alignment.center,
-                        child: Icon(
-                          product.isFavorite
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          size: 16,
-                          color: product.isFavorite
-                              ? Colors.red
-                              : const Color(0xFF6B7280),
-                        ),
+                        child: product.isFavorite
+                            ? const Icon(
+                                Icons.favorite,
+                                size: 16,
+                                color: Colors.red,
+                              )
+                            : SvgPicture.asset(
+                                'assets/svg/Heart.svg',
+                                width: 14,
+                                height: 14,
+                                colorFilter: const ColorFilter.mode(
+                                  Color(0xFF6B7280),
+                                  BlendMode.srcIn,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -91,25 +98,30 @@ class ProductCard extends StatelessWidget {
                     child: GestureDetector(
                       onTap: onAddToCart,
                       behavior: HitTestBehavior.opaque,
-                      child: Container(
+                      child: Image.asset(
+                        'assets/card_icons/Add_To_Cart.png',
                         width: 28,
                         height: 28,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF5B014),
-                          borderRadius: BorderRadius.circular(8),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFF5B014).withValues(alpha: 0.35),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.add,
-                          color: Colors.black,
-                          size: 18,
+                        errorBuilder: (_, _, _) => Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF5B014),
+                            borderRadius: BorderRadius.circular(8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFF5B014).withValues(alpha: 0.35),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.add,
+                            color: Colors.black,
+                            size: 18,
+                          ),
                         ),
                       ),
                     ),

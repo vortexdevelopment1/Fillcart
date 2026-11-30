@@ -1,24 +1,24 @@
 /// Authoritative asset path constants for Fillcart Customer Application.
 abstract final class AppAssets {
   // Brand Logo
-  static const String yellowThemeLogo = 'assets/images/Yellow theme logo.png';
+  static const String yellowThemeLogo = 'assets/images/Yellow_theme_logo.png';
 
   // Backgrounds
-  static const String loginBg = 'assets/images/login_bg.jpg';
+  static const String loginBg = 'assets/images/loginbackground_image.png';
   static const String mapBg = 'assets/images/map_bg.jpg';
 
   // Walkthrough Illustrations
   static const String storeShoppingIllustration =
-      'assets/images/Vendor and Rider Illustration.png';
+      'assets/images/Vendor&Rider_Illustration.png';
   static const String scooterDeliveryIllustration =
-      'assets/images/Delivery Illustration.png';
+      'assets/images/Delivery_Illustration.png';
   static const String doorstepHandoverIllustration =
-      'assets/images/Rider and User Illustration.png';
+      'assets/images/Rider&User_Illustration.png';
 
   // Card Icons & Actions
-  static const String nextIcon = 'assets/card-icons/Next.png';
-  static const String appleIcon = 'assets/card-icons/Frame 2072750925.png';
-  static const String googleIcon = 'assets/card-icons/Frame 2072750926.png';
+  static const String nextIcon = 'assets/card_icons/Next_icon.png';
+  static const String appleIcon = 'assets/svg/Apple.svg';
+  static const String googleIcon = 'assets/svg/Google.svg';
   static const String locateFab =
-      'assets/card-icons/Locate FAB-style icon (Decorative).png';
+      'assets/card_icons/Locate FAB-style icon (Decorative).png';
 }

@@ -46,7 +46,7 @@ class _ConfirmLocationScreenState extends State<ConfirmLocationScreen> {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFFFFCF4),
         body: Stack(
           children: [
             // Map background with accuracy radius circle

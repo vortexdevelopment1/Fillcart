@@ -8,9 +8,9 @@ import 'package:fillcart_customer/features/profile/presentation/screens/privacy_
 import 'package:fillcart_customer/features/profile/presentation/screens/saved_address_screen.dart';
 import 'package:fillcart_customer/features/profile/presentation/screens/terms_of_service_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/cart_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/categories_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/orders_screen.dart';
-import 'package:fillcart_customer/features/shop/presentation/screens/search_screen.dart';
+import 'package:fillcart_customer/features/categories/presentation/screens/categories_screen.dart';
+import 'package:fillcart_customer/features/orders/presentation/screens/orders_screen.dart';
+import 'package:fillcart_customer/features/search/presentation/screens/search_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/store_details_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/order_tracking_screen.dart';
 import 'package:flutter/material.dart';

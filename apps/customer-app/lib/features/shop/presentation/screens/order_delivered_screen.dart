@@ -1,8 +1,9 @@
 import 'package:fillcart_customer/features/home/presentation/screens/customer_home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-/// Order Delivered Screen pixel-accurately matching Figma reference media_1795590230771_1bab926d.jpg.
+/// Order Delivered Screen pixel-accurately matching Figma reference.
 class OrderDeliveredScreen extends StatefulWidget {
   const OrderDeliveredScreen({super.key});
 
@@ -48,7 +49,7 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFCFBF7),
+        backgroundColor: const Color(0xFFFFFCF4),
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -74,7 +75,16 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.arrow_back, color: Color(0xFF1E1E1E), size: 19),
+                        alignment: Alignment.center,
+                        child: SvgPicture.asset(
+                          'assets/svg/Back.svg',
+                          width: 16,
+                          height: 16,
+                          colorFilter: const ColorFilter.mode(
+                            Color(0xFF1E1E1E),
+                            BlendMode.srcIn,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -110,7 +120,16 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.headphones_outlined, color: Color(0xFF1E1E1E), size: 19),
+                        alignment: Alignment.center,
+                        child: SvgPicture.asset(
+                          'assets/svg/headphone.svg',
+                          width: 19,
+                          height: 19,
+                          colorFilter: const ColorFilter.mode(
+                            Color(0xFF1E1E1E),
+                            BlendMode.srcIn,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -203,7 +222,6 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Header Row: Delivered at | 02:45 PM
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: const [
@@ -285,10 +303,14 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                                   shape: BoxShape.circle,
                                 ),
                                 alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.directions_bike_rounded,
-                                  color: Color(0xFFF5B014),
-                                  size: 20,
+                                child: SvgPicture.asset(
+                                  'assets/svg/Rate_rider.svg',
+                                  width: 20,
+                                  height: 20,
+                                  colorFilter: const ColorFilter.mode(
+                                    Color(0xFFF5B014),
+                                    BlendMode.srcIn,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 14),
@@ -301,10 +323,14 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                                 ),
                               ),
                               const Spacer(),
-                              const Icon(
-                                Icons.chevron_right,
-                                color: Colors.white,
-                                size: 20,
+                              SvgPicture.asset(
+                                'assets/svg/right_arrow.svg',
+                                width: 14,
+                                height: 14,
+                                colorFilter: const ColorFilter.mode(
+                                  Colors.white,
+                                  BlendMode.srcIn,
+                                ),
                               ),
                             ],
                           ),
@@ -342,10 +368,14 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                                   shape: BoxShape.circle,
                                 ),
                                 alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.restaurant_rounded,
-                                  color: Color(0xFFF5B014),
-                                  size: 19,
+                                child: SvgPicture.asset(
+                                  'assets/svg/Rate_order.svg',
+                                  width: 19,
+                                  height: 19,
+                                  colorFilter: const ColorFilter.mode(
+                                    Color(0xFFF5B014),
+                                    BlendMode.srcIn,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 14),
@@ -358,10 +388,14 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                                 ),
                               ),
                               const Spacer(),
-                              const Icon(
-                                Icons.chevron_right,
-                                color: Color(0xFF9CA3AF),
-                                size: 20,
+                              SvgPicture.asset(
+                                'assets/svg/right_arrow.svg',
+                                width: 14,
+                                height: 14,
+                                colorFilter: const ColorFilter.mode(
+                                  Color(0xFF9CA3AF),
+                                  BlendMode.srcIn,
+                                ),
                               ),
                             ],
                           ),

@@ -16,11 +16,12 @@ class CustomerApp extends StatelessWidget {
         title: 'Fillcart Customer',
         debugShowCheckedModeBanner: false,
         theme: FCTheme.lightTheme.copyWith(
+          scaffoldBackgroundColor: const Color(0xFFFFFCF4),
           colorScheme: FCTheme.lightTheme.colorScheme.copyWith(
             primary: const Color(0xFFF5B014),
           ),
           appBarTheme: const AppBarTheme(
-            backgroundColor: Colors.white,
+            backgroundColor: Color(0xFFFFFCF4),
             foregroundColor: Color(0xFF212121),
             elevation: 0,
           ),

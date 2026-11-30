@@ -65,11 +65,11 @@ class AccountScreen extends StatelessWidget {
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Color(0xFFFFFCF3),
+        systemNavigationBarColor: Color(0xFFFFFCF4),
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFFFCF3),
+        backgroundColor: const Color(0xFFFFFCF4),
         body: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Column(
@@ -200,7 +200,7 @@ class AccountScreen extends StatelessWidget {
             Color(0xFFFCD34D),
             Color(0xFFFEF08A),
             Color(0xFFFFFBEB),
-            Color(0xFFFFFCF3),
+            Color(0xFFFFFCF4),
           ],
           stops: [0.0, 0.40, 0.70, 0.90, 1.0],
         ),

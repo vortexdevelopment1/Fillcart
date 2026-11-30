@@ -1,8 +1,9 @@
 import 'package:fillcart_customer/features/shop/presentation/screens/order_tracking_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
-/// Order Confirmed Screen matching Figma reference media_1795523096132_4ae14248.png.
+/// Order Confirmed Screen matching Figma reference.
 class OrderConfirmedScreen extends StatefulWidget {
   const OrderConfirmedScreen({super.key});
 
@@ -29,7 +30,7 @@ class _OrderConfirmedScreenState extends State<OrderConfirmedScreen> {
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFFFCFBF7),
+        backgroundColor: const Color(0xFFFFFCF4),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -67,12 +68,17 @@ class _OrderConfirmedScreenState extends State<OrderConfirmedScreen> {
                         height: 44,
                         decoration: BoxDecoration(
                           color: const Color(0xFFFDE047).withValues(alpha: 0.6),
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(
-                          Icons.access_time_rounded,
-                          color: Color(0xFF1F1F1F),
-                          size: 24,
+                        alignment: Alignment.center,
+                        child: SvgPicture.asset(
+                          'assets/svg/clock.svg',
+                          width: 22,
+                          height: 22,
+                          colorFilter: const ColorFilter.mode(
+                            Color(0xFF1F1F1F),
+                            BlendMode.srcIn,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -106,7 +112,7 @@ class _OrderConfirmedScreenState extends State<OrderConfirmedScreen> {
 
                 const SizedBox(height: 16),
 
-                // Delivering To Card (White with Purple Border)
+                // Delivering To Card (White with Lavender Border)
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -127,10 +133,12 @@ class _OrderConfirmedScreenState extends State<OrderConfirmedScreen> {
                           color: Color(0xFFF3F4F6),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
-                          Icons.location_on_outlined,
-                          color: Color(0xFF1F1F1F),
-                          size: 22,
+                        alignment: Alignment.center,
+                        child: Image.asset(
+                          'assets/card_icons/location1.png',
+                          width: 22,
+                          height: 22,
+                          fit: BoxFit.contain,
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -186,8 +194,8 @@ class _OrderConfirmedScreenState extends State<OrderConfirmedScreen> {
                     alignment: Alignment.center,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Text(
+                      children: [
+                        const Text(
                           'Track Order',
                           style: TextStyle(
                             fontSize: 16,
@@ -195,8 +203,16 @@ class _OrderConfirmedScreenState extends State<OrderConfirmedScreen> {
                             color: Colors.black,
                           ),
                         ),
-                        SizedBox(width: 8),
-                        Icon(Icons.arrow_forward_rounded, color: Colors.black, size: 20),
+                        const SizedBox(width: 8),
+                        SvgPicture.asset(
+                          'assets/svg/maki_arrow.svg',
+                          width: 18,
+                          height: 18,
+                          colorFilter: const ColorFilter.mode(
+                            Colors.black,
+                            BlendMode.srcIn,
+                          ),
+                        ),
                       ],
                     ),
                   ),
