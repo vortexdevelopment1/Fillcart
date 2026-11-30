@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../../../database/generated/client/client.js";
+import type { Prisma, PrismaClient } from "../../../database/generated/client/client.js";
 import { PasswordService } from "./password.service.js";
 import { SessionService } from "./session.service.js";
 
@@ -17,6 +17,27 @@ export class IdentityService {
     private prisma: PrismaClient,
     private sessionService: SessionService
   ) {}
+
+  private async writeLoginFailureAudit(
+    tx: Prisma.TransactionClient,
+    userId: string | undefined,
+    clientInfo: { ipAddress?: string; userAgent?: string } | undefined,
+    reason: "invalid_credentials" | "account_locked"
+  ): Promise<void> {
+    await tx.authAuditLog.create({
+      data: {
+        actorType: "SYSTEM_CLI",
+        actorId: "central-auth",
+        targetType: "LoginAttempt",
+        targetId: userId || "unknown",
+        targetUserId: userId,
+        action: "LOGIN_FAILED",
+        ipAddress: clientInfo?.ipAddress,
+        userAgent: clientInfo?.userAgent,
+        metadata: { reason },
+      },
+    });
+  }
 
   /**
    * Registers a new user account with normalized email and password.
@@ -120,6 +141,7 @@ export class IdentityService {
         "dummy-password",
         "$argon2id$v=19$m=65536,t=3,p=1$dummySaltForAntiTiming123$dummyHashValueForConstantTimeOp"
       );
+      await this.prisma.$transaction((tx) => this.writeLoginFailureAudit(tx, undefined, clientInfo, "invalid_credentials"));
       throw new UnauthorizedError("Invalid email or password", ERROR_CODES.INVALID_CREDENTIALS);
     }
 
@@ -129,6 +151,7 @@ export class IdentityService {
     // Check progressive lockout
     if (credential.lockedUntil && now < credential.lockedUntil) {
       const waitMinutes = Math.ceil((credential.lockedUntil.getTime() - now.getTime()) / (60 * 1000));
+      await this.prisma.$transaction((tx) => this.writeLoginFailureAudit(tx, user.id, clientInfo, "account_locked"));
       throw new ForbiddenError(
         `Account is temporarily locked due to consecutive failed attempts. Try again in ${waitMinutes} minutes.`,
         ERROR_CODES.ACCOUNT_LOCKED
@@ -145,12 +168,12 @@ export class IdentityService {
         lockedUntil = new Date(now.getTime() + 15 * 60 * 1000); // 15-minute lockout
       }
 
-      await this.prisma.credential.update({
-        where: { id: credential.id },
-        data: {
-          failedAttempts: newFailedAttempts,
-          lockedUntil,
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.credential.update({
+          where: { id: credential.id },
+          data: { failedAttempts: newFailedAttempts, lockedUntil },
+        });
+        await this.writeLoginFailureAudit(tx, user.id, clientInfo, "invalid_credentials");
       });
 
       throw new UnauthorizedError("Invalid email or password", ERROR_CODES.INVALID_CREDENTIALS);

@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/client/client.js";
 import { getLogger } from "../../utils/logger.js";
+import { getSafeDatabaseError } from "../connection/check-connection.js";
 import type { AppConfig } from "../../config/env.schema.js";
 
 let prismaInstance: PrismaClient | null = null;
@@ -31,6 +32,9 @@ const SAFE_PRISMA_CODE_DESCRIPTIONS: Record<string, string> = {
   P2001: "Record does not exist",
   P2002: "Unique constraint violation",
   P2025: "Record to update or delete not found",
+  ECONNREFUSED: "Connection refused by the database server",
+  ETIMEDOUT: "Database connection timed out",
+  ENOTFOUND: "Database hostname could not be resolved",
 };
 
 const PRISMA_CODE_REGEX = /\b(P\d{4})\b/;
@@ -46,11 +50,13 @@ export function extractSafePrismaDiagnostic(
 ): SafePrismaDiagnostic {
   const rawMessage = typeof event.message === "string" ? event.message : "";
   const codeMatch = rawMessage.match(PRISMA_CODE_REGEX);
-  const matchedCode = codeMatch?.[1];
+  const mappedError = getSafeDatabaseError(event);
+  const matchedCode = codeMatch?.[1] ??
+    (mappedError.errorCode !== "DATABASE_ERROR_UNSPECIFIED" ? mappedError.errorCode : undefined);
   const errorCode = matchedCode ?? "PRISMA_UNSPECIFIED";
 
   let category: SafePrismaDiagnostic["category"] = "general";
-  if (errorCode.startsWith("P1")) {
+  if (errorCode.startsWith("P1") || ["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND"].includes(errorCode)) {
     category = "connection";
   } else if (errorCode.startsWith("P2")) {
     category = "query";
@@ -62,6 +68,7 @@ export function extractSafePrismaDiagnostic(
 
   const description =
     SAFE_PRISMA_CODE_DESCRIPTIONS[errorCode] ??
+    (matchedCode ? mappedError.description : undefined) ??
     (level === "error"
       ? "Prisma database error occurred"
       : "Prisma database warning emitted");

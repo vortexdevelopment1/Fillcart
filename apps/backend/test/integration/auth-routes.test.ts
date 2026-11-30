@@ -9,6 +9,7 @@ describe("Phase 3 Full Central Auth Route Integration Tests", () => {
 
   beforeAll(() => {
     const config = validateConfig({
+      DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/test?schema=public",
       JWT_ISSUER_URL: "https://auth.fillcart.internal",
       JWT_ACTIVE_KID: "k-test-integration-1",
     });

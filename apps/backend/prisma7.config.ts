@@ -1,13 +1,7 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import dotenv from "dotenv";
 import { defineConfig } from "prisma/config";
+import { loadEnv } from "./src/config/env.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-dotenv.config({
-  path: path.resolve(__dirname, ".env"),
-});
+loadEnv();
 
 const migrationDatabaseUrl = process.env.MIGRATION_DATABASE_URL;
 
@@ -25,8 +19,8 @@ export default defineConfig({
   },
   datasource: {
     url: migrationDatabaseUrl,
-    shadowDatabaseUrl:
-      process.env.SHADOW_DATABASE_URL ||
-      "postgresql://fillcart_user:fillcart_pass@127.0.0.1:5432/fillcart_shadow?schema=public",
+    ...(process.env.SHADOW_DATABASE_URL
+      ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL }
+      : {}),
   },
 });

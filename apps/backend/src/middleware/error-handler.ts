@@ -39,6 +39,19 @@ export function errorHandler(
     return;
   }
 
+  // Check if it's a payload too large error from bodyParser
+  if ((err as any)?.type === "entity.too.large" || (err as any)?.status === 413) {
+    logger.warn({ err, requestId }, "Payload too large");
+    res.status(413).json({
+      error: {
+        code: ERROR_CODES.BAD_REQUEST,
+        message: "File or payload size too large. Please upload an image under 10MB.",
+        requestId,
+      },
+    });
+    return;
+  }
+
   // Any non-AppError (including internal unexpected Zod errors or runtime exceptions)
   // is treated as an unexpected internal error (HTTP 500). Stack traces are never leaked.
   logger.error({ err, requestId }, "Unhandled internal server error");
