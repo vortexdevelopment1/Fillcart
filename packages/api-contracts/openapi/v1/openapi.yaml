@@ -244,8 +244,47 @@ paths:
         "401":
           $ref: "#/components/responses/ErrorResponse"
         "403":
+          description: Settings access rate limited / locked with code SETTINGS_ACCESS_LOCKED.
           $ref: "#/components/responses/ErrorResponse"
         "429":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/me:
+    get:
+      summary: Get Authenticated Admin Profile
+      description: Returns the active session admin profile, role, profile name, and permissions.
+      operationId: getAdminProfile
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: Admin profile retrieved
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/search:
+    get:
+      summary: Global Unified Admin Search
+      description: Searches across Vendors, Riders, Orders, Products, and Staff in parallel.
+      operationId: globalAdminSearch
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 5 }
+      responses:
+        "200":
+          description: Unified search results grouped by entity
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
           $ref: "#/components/responses/ErrorResponse"
 
   /api/v1/admin/roles:
@@ -597,19 +636,6 @@ paths:
           description: Categories reordered
 
   /api/v1/admin/categories/{id}:
-    get:
-      summary: Get Category Details
-      operationId: getAdminCategoryById
-      security:
-        - AdminBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Category details
     put:
       summary: Update Category
       operationId: updateAdminCategory
@@ -700,19 +726,6 @@ paths:
           description: Brand created
 
   /api/v1/admin/brands/{id}:
-    get:
-      summary: Get Brand Details
-      operationId: getAdminBrandById
-      security:
-        - AdminBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: Brand details
     put:
       summary: Update Brand
       operationId: updateAdminBrand
@@ -967,6 +980,68 @@ paths:
         "200":
           description: Stock adjusted
 
+  /api/v1/admin/settings/ops-policies:
+    get:
+      summary: List Operations Policies
+      description: Returns dynamic platform operations policies. Requires x-settings-grant header.
+      operationId: getOpsPolicies
+      security:
+        - AdminBearerAuth: []
+        - SettingsGrantHeader: []
+      responses:
+        "200":
+          description: List of operations policies
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/settings/ops-policies/{key}:
+    put:
+      summary: Upsert Operations Policy
+      description: Upserts dynamic platform operations policy by key. Requires x-settings-grant header.
+      operationId: updateOpsPolicy
+      security:
+        - AdminBearerAuth: []
+        - SettingsGrantHeader: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - surge_pricing
+              - rain_mode
+              - dispatch_radius
+              - auto_cancel_timeout
+              - payout_schedule
+              - emergency_killswitch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [config]
+              properties:
+                policyName:
+                  type: string
+                config:
+                  type: object
+                effectiveTo:
+                  type: string
+                  format: date-time
+      responses:
+        "200":
+          description: Operations policy updated
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
   /api/v1/admin/settings/{group}:
     get:
       summary: Get Settings Group
@@ -1097,6 +1172,20 @@ paths:
         "503":
           $ref: "#/components/responses/ErrorResponse"
 
+  /api/v1/admin/verification/applicants/stats:
+    get:
+      summary: Get KYC Applicant Statistics and Facet Counts
+      operationId: getApplicantStats
+      security:
+        - AdminBearerAuth: []
+      responses:
+        "200":
+          description: KYC applicant status breakdown
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+
   /api/v1/admin/verification/applicants/{id}:
     get:
       summary: Get Applicant Details & KYC Documents
@@ -1135,6 +1224,108 @@ paths:
         "200":
           description: Document review outcome recorded
         "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/documents/{id}/request-reupload:
+    post:
+      summary: Request Document Re-upload
+      operationId: requestDocumentReupload
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestReuploadRequest"
+      responses:
+        "200":
+          description: Re-upload requested successfully
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/applicants/{id}/approve-all:
+    post:
+      summary: Bulk Approve All Documents for Applicant
+      operationId: approveAllApplicantDocuments
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveAllDocumentsRequest"
+      responses:
+        "200":
+          description: All applicable documents approved
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/documents/{id}/preview:
+    get:
+      summary: Get Document Preview URL or Stream
+      operationId: getDocumentPreview
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Document preview URL or redirect
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/verification/documents/{id}/download:
+    get:
+      summary: Download KYC Document
+      operationId: downloadDocument
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Document file download stream
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
           $ref: "#/components/responses/ErrorResponse"
 
   /api/v1/admin/verification/applicants/{id}/decision:
@@ -1185,6 +1376,25 @@ paths:
       responses:
         "200":
           description: Paginated vendor list
+    post:
+      summary: Create Vendor (Links existing Central Auth User)
+      operationId: createVendor
+      security:
+        - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVendorRequest"
+      responses:
+        "201":
+          description: Vendor profile created and linked
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: Blocked if attempting to create auth user directly
+          $ref: "#/components/responses/ErrorResponse"
 
   /api/v1/admin/vendors/{id}:
     get:
@@ -1200,6 +1410,27 @@ paths:
       responses:
         "200":
           description: Vendor details with masked bank numbers
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+    patch:
+      summary: Update Vendor Profile
+      operationId: updateVendor
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateVendorRequest"
+      responses:
+        "200":
+          description: Vendor profile updated
         "404":
           $ref: "#/components/responses/ErrorResponse"
 
@@ -1249,6 +1480,143 @@ paths:
         "404":
           $ref: "#/components/responses/ErrorResponse"
 
+  /api/v1/admin/vendors/{id}/documents:
+    get:
+      summary: Get Vendor Documents
+      operationId: getVendorDocuments
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: List of vendor documents with masked identifiers
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/vendors/{id}/products:
+    get:
+      summary: Get Store Products for Vendor
+      operationId: getVendorProducts
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, INACTIVE, ALL], default: ALL }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated store product listings
+
+  /api/v1/admin/vendors/{id}/products/{variantId}/status:
+    patch:
+      summary: Deactivate or Reactivate One Store-level Product Listing
+      operationId: updateVendorProductListingStatus
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: variantId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateVendorProductListingStatusRequest"
+      responses:
+        "200":
+          description: Store-level product listing status updated
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/vendors/{id}/orders:
+    get:
+      summary: Get Vendor Orders
+      operationId: getVendorOrders
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated vendor orders
+
+  /api/v1/admin/vendors/{id}/payouts:
+    get:
+      summary: Get Vendor Payouts
+      operationId: getVendorPayouts
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: Paginated vendor payouts with masked bank details
+
+  /api/v1/admin/vendors/{id}/activity:
+    get:
+      summary: Get Vendor Activity Log
+      operationId: getVendorActivity
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: Paginated audit activity entries for vendor
+
   # ---------------------------------------------------------------------------
   # B.4 Riders Module
   # ---------------------------------------------------------------------------
@@ -1277,6 +1645,25 @@ paths:
       responses:
         "200":
           description: Paginated rider fleet
+    post:
+      summary: Create Rider (Links existing Central Auth User)
+      operationId: createRider
+      security:
+        - AdminBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRiderRequest"
+      responses:
+        "201":
+          description: Rider profile created and linked
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "409":
+          description: Blocked if attempting to create auth user directly
+          $ref: "#/components/responses/ErrorResponse"
 
   /api/v1/admin/riders/{id}:
     get:
@@ -1294,6 +1681,142 @@ paths:
           description: Rider details with masked bank numbers
         "404":
           $ref: "#/components/responses/ErrorResponse"
+    patch:
+      summary: Update Rider Profile and Vehicle
+      operationId: updateRider
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRiderRequest"
+      responses:
+        "200":
+          description: Rider profile updated
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/riders/{id}/vehicle:
+    get:
+      summary: Get Rider Vehicle Details
+      operationId: getRiderVehicle
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Vehicle details for rider
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/riders/{id}/documents:
+    get:
+      summary: Get Rider Documents
+      operationId: getRiderDocuments
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: List of rider documents with masked identifiers
+        "404":
+          $ref: "#/components/responses/ErrorResponse"
+
+  /api/v1/admin/riders/{id}/deliveries:
+    get:
+      summary: Get Rider Deliveries History
+      operationId: getRiderDeliveries
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated delivery assignments history
+
+  /api/v1/admin/riders/{id}/payouts:
+    get:
+      summary: Get Rider Payouts
+      operationId: getRiderPayouts
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: Paginated rider payouts with masked bank details
+
+  /api/v1/admin/riders/{id}/weekly-earnings:
+    get:
+      summary: Get Rider Weekly Earnings Breakdown
+      operationId: getRiderWeeklyEarnings
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 7-day earnings breakdown for rider
+
+  /api/v1/admin/riders/{id}/activity:
+    get:
+      summary: Get Rider Activity Log
+      operationId: getRiderActivity
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: Paginated audit activity entries for rider
 
   /api/v1/admin/riders/{id}/status:
     patch:
@@ -1615,6 +2138,38 @@ paths:
           description: Support desk contact and status
 
   /api/v1/admin/support/tickets:
+    get:
+      summary: List Support Tickets
+      description: Returns paginated list of support tickets with status and category filtering.
+      operationId: getSupportTickets
+      security:
+        - AdminBearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated support tickets
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
     post:
       summary: Create Support Ticket
       operationId: createSupportTicket
@@ -2072,6 +2627,21 @@ components:
         remarks:
           type: string
 
+    RequestReuploadRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+        remarks:
+          type: string
+
+    ApproveAllDocumentsRequest:
+      type: object
+      properties:
+        notes:
+          type: string
+
     ApplicantDecisionRequest:
       type: object
       required: [decision]
@@ -2080,6 +2650,112 @@ components:
           type: string
           enum: [APPROVED, REJECTED]
         notes:
+          type: string
+
+    CreateVendorRequest:
+      type: object
+      required: [businessName, ownerName, businessCategory, city, shopAddress]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Linked existing Central Auth User ID (cannot create new user)
+        businessName:
+          type: string
+        ownerName:
+          type: string
+        businessCategory:
+          type: string
+        city:
+          type: string
+        shopAddress:
+          type: string
+        gstin:
+          type: string
+        licenceNumber:
+          type: string
+        commissionPct:
+          type: number
+          default: 8
+
+    UpdateVendorRequest:
+      type: object
+      properties:
+        businessName:
+          type: string
+        ownerName:
+          type: string
+        businessCategory:
+          type: string
+        city:
+          type: string
+        shopAddress:
+          type: string
+        gstin:
+          type: string
+        licenceNumber:
+          type: string
+        commissionPct:
+          type: number
+
+    UpdateVendorProductListingStatusRequest:
+      type: object
+      required: [isActive]
+      properties:
+        isActive:
+          type: boolean
+        reason:
+          type: string
+
+    CreateRiderRequest:
+      type: object
+      required: [fullName, city, address, emergencyContactName, emergencyContactRelation, emergencyContactPhone, vehicleType]
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Linked existing Central Auth User ID (cannot create new user)
+        fullName:
+          type: string
+        city:
+          type: string
+        address:
+          type: string
+        emergencyContactName:
+          type: string
+        emergencyContactRelation:
+          type: string
+        emergencyContactPhone:
+          type: string
+        vehicleType:
+          type: string
+          enum: [MOTORCYCLE, SCOOTER, ELECTRIC_VEHICLE, BICYCLE, ON_FOOT]
+        vehicleModel:
+          type: string
+        registrationNumber:
+          type: string
+
+    UpdateRiderRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+        city:
+          type: string
+        address:
+          type: string
+        emergencyContactName:
+          type: string
+        emergencyContactRelation:
+          type: string
+        emergencyContactPhone:
+          type: string
+        vehicleType:
+          type: string
+          enum: [MOTORCYCLE, SCOOTER, ELECTRIC_VEHICLE, BICYCLE, ON_FOOT]
+        vehicleModel:
+          type: string
+        registrationNumber:
           type: string
 
     UpdateVendorStatusRequest:

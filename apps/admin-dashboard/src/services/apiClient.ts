@@ -13,9 +13,15 @@ export interface ApiError {
   message: string;
 }
 
+const isMockMode = (): boolean => {
+  return import.meta.env.VITE_USE_MOCK_API === 'true' || import.meta.env.VITE_USE_MOCK_API === true;
+};
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+
 // Single Axios Instance with baseURL /api/v1/admin, JWT Auth Header & 401 Interceptor
 export const apiClient: AxiosInstance = axios.create({
-  baseURL: '/api/v1/admin',
+  baseURL: `${API_BASE_URL}/admin`,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -25,7 +31,11 @@ export const apiClient: AxiosInstance = axios.create({
 // Request Interceptor: Attach JWT Token
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('fillkart_admin_token') || 'mock_jwt_token_admin_sarah';
+    const token =
+      sessionStorage.getItem('fillkart_admin_token') ||
+      localStorage.getItem('fillkart_admin_token') ||
+      (isMockMode() ? 'mock_jwt_token_admin_sarah' : null);
+
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -42,16 +52,42 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
       try {
-        // Mock token refresh
-        const refreshedToken = 'refreshed_mock_jwt_token_' + Date.now();
-        localStorage.setItem('fillkart_admin_token', refreshedToken);
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${refreshedToken}`;
+        if (isMockMode()) {
+          const refreshedToken = 'refreshed_mock_jwt_token_' + Date.now();
+          sessionStorage.setItem('fillkart_admin_token', refreshedToken);
+          localStorage.setItem('fillkart_admin_token', refreshedToken);
+          if (originalRequest.headers) {
+            originalRequest.headers.Authorization = `Bearer ${refreshedToken}`;
+          }
+          return apiClient(originalRequest);
         }
-        return apiClient(originalRequest);
-      } catch (refreshErr) {
+
+        const refreshToken =
+          sessionStorage.getItem('fillkart_admin_refresh_token') ||
+          localStorage.getItem('fillkart_admin_refresh_token');
+
+        if (refreshToken) {
+          const refreshRes = await axios.post(`${API_BASE_URL}/auth/refresh`, {
+            refreshToken,
+          });
+          const newAccessToken = refreshRes.data?.accessToken;
+          if (newAccessToken) {
+            sessionStorage.setItem('fillkart_admin_token', newAccessToken);
+            localStorage.setItem('fillkart_admin_token', newAccessToken);
+            if (originalRequest.headers) {
+              originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+            }
+            return apiClient(originalRequest);
+          }
+        }
+      } catch {
+        sessionStorage.removeItem('fillkart_admin_token');
+        sessionStorage.removeItem('fillkart_admin_refresh_token');
         localStorage.removeItem('fillkart_admin_token');
-        return Promise.reject(refreshErr);
+        localStorage.removeItem('fillkart_admin_refresh_token');
+        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
       }
     }
     return Promise.reject(error);

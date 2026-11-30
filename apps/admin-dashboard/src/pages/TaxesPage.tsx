@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import { adminApi } from '../services/adminApi';
 import { HatchBar } from '../components/common/HatchBar';
 import { CustomSelect } from '../components/common/CustomSelect';
 import { SearchInput } from '../components/common/SearchInput';
@@ -21,7 +22,7 @@ interface CategoryTaxMapping {
   id: string;
   category: string;
   hsnCode: string;
-  slab: 0 | 5 | 12 | 18;
+  slab: 0 | 5 | 12 | 18 | 28;
   cess: number;
   lastUpdated: string;
 }
@@ -81,6 +82,31 @@ export const TaxesPage: React.FC = () => {
   const [vendorRegFilter, setVendorRegFilter] = useState<'All' | 'Registered' | 'Unregistered'>('All');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    adminApi
+      .getTaxes()
+      .then((res) => {
+        if (res?.taxSlabs && res.taxSlabs.length > 0) {
+          const mapped: CategoryTaxMapping[] = res.taxSlabs
+            .filter((s: any) => s.categoryName && s.categoryName !== 'All / Master')
+            .map((s: any) => ({
+              id: s.id,
+              category: s.categoryName || s.name,
+              hsnCode: s.hsnCode,
+              slab: (Number(s.percentage) as 0 | 5 | 12 | 18 | 28) || 5,
+              cess: Number(s.cessPercentage) || 0,
+              lastUpdated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+            }));
+          if (mapped.length > 0) {
+            setCategoryTax(mapped);
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not load dynamic tax slabs from backend, using default statutory slabs:', err);
+      });
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -103,7 +129,7 @@ export const TaxesPage: React.FC = () => {
     });
   }, [vendorSearch, vendorRegFilter]);
 
-  const handleUpdateSlab = (id: string, newSlab: 0 | 5 | 12 | 18) => {
+  const handleUpdateSlab = async (id: string, newSlab: 0 | 5 | 12 | 18 | 28) => {
     const item = categoryTax.find((c) => c.id === id);
     if (!item) return;
 
@@ -118,6 +144,12 @@ export const TaxesPage: React.FC = () => {
           : c
       )
     );
+
+    try {
+      await adminApi.updateTaxSlab(id, { slabPercentage: newSlab });
+    } catch (err: any) {
+      console.warn('Failed to persist tax slab update to backend:', err);
+    }
 
     logAudit(
       'Update',
@@ -334,6 +366,7 @@ export const TaxesPage: React.FC = () => {
                         <option value={5}>5%</option>
                         <option value={12}>12%</option>
                         <option value={18}>18%</option>
+                        <option value={28}>28%</option>
                       </CustomSelect>
                     </td>
                     <td className="py-3 px-3 text-ink/60">{cat.cess}%</td>

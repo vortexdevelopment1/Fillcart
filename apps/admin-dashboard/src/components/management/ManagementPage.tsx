@@ -1,7 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useVerification } from '../../context/VerificationContext';
 import { ManagementVendor, ManagementRider } from '../../data/mockManagementData';
+import { vendorsService } from '../../services/vendorsService';
+import { ridersService } from '../../services/ridersService';
 import { StatCardTotal } from './StatCardTotal';
 import { StatCardActive } from './StatCardActive';
 import { StatCardPending } from './StatCardPending';
@@ -27,22 +29,38 @@ export interface ManagementPageConfig {
 
 export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ config }) => {
   const navigate = useNavigate();
-  const {
-    vendors,
-    riders,
-    applicants,
-    toastMessage,
-    showToast,
-    suspendPerson,
-    reactivatePerson,
-    setInactive,
-    setActive,
-    addPerson,
-    editPerson,
-  } = useVerification();
+  const { toastMessage, showToast } = useVerification();
 
   const isVendor = config.type === 'vendor';
-  const rawList: (ManagementVendor | ManagementRider)[] = isVendor ? vendors : riders;
+
+  // ──────────── REAL BACKEND API STATE ────────────
+  const [items, setItems] = useState<(ManagementVendor | ManagementRider)[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (isVendor) {
+        const res = await vendorsService.getVendors({ limit: 100 });
+        setItems(res.vendors);
+      } else {
+        const res = await ridersService.getRiders({ limit: 100 });
+        setItems(res.riders);
+      }
+    } catch (err: any) {
+      setError(err?.message || `Failed to load ${config.itemLabel}`);
+    } finally {
+      setLoading(false);
+    }
+  }, [isVendor, config.itemLabel]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const rawList: (ManagementVendor | ManagementRider)[] = items;
 
   // ──────────── PERSISTENT TOOLBAR FILTERS STATE ────────────
   const storageKey = `mgmt_state_${config.type}`;
@@ -133,14 +151,14 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
       if (debouncedSearch.trim()) {
         const q = debouncedSearch.toLowerCase().trim();
         const nameVal = isVendor
-          ? (item as ManagementVendor).storeName.toLowerCase()
-          : (item as ManagementRider).name.toLowerCase();
+          ? (item as ManagementVendor).storeName?.toLowerCase() || ''
+          : (item as ManagementRider).name?.toLowerCase() || '';
         const ownerVal = isVendor
-          ? (item as ManagementVendor).ownerName.toLowerCase()
+          ? (item as ManagementVendor).ownerName?.toLowerCase() || ''
           : '';
-        const cityVal = item.city.toLowerCase();
-        const phoneVal = item.phone.toLowerCase();
-        const emailVal = item.email.toLowerCase();
+        const cityVal = item.city?.toLowerCase() || '';
+        const phoneVal = item.phone?.toLowerCase() || '';
+        const emailVal = item.email?.toLowerCase() || '';
 
         const match =
           nameVal.includes(q) ||
@@ -171,7 +189,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
     return filteredList.slice(start, start + pageSize);
   }, [filteredList, currentPage, pageSize]);
 
-  // ──────────── STATS CALCULATION (Live from store) ────────────
+  // ──────────── STATS CALCULATION (Live from real backend records) ────────────
   const stats = useMemo(() => {
     let verified = 0;
     let pending = 0;
@@ -223,21 +241,106 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
     setConfirmAction(action);
   };
 
-  const handleConfirmAction = (reason?: string, remarks?: string) => {
+  const handleConfirmAction = async (reason?: string, remarks?: string) => {
     if (!actionTarget || !confirmAction) return;
 
-    if (confirmAction === 'suspend') {
-      suspendPerson(config.type, actionTarget.id, reason || 'Policy violation', remarks);
-    } else if (confirmAction === 'reactivate') {
-      reactivatePerson(config.type, actionTarget.id, remarks);
-    } else if (confirmAction === 'set_inactive') {
-      setInactive(config.type, actionTarget.id, reason);
-    } else if (confirmAction === 'set_active') {
-      setActive(config.type, actionTarget.id);
+    try {
+      if (isVendor) {
+        if (confirmAction === 'suspend') {
+          await vendorsService.updateVendorStatus(actionTarget.id, 'Suspended', reason || 'Policy violation', remarks);
+          showToast('Vendor suspended successfully');
+        } else if (confirmAction === 'reactivate') {
+          await vendorsService.updateVendorStatus(actionTarget.id, 'Active', undefined, remarks);
+          showToast('Vendor reactivated successfully');
+        } else if (confirmAction === 'set_inactive') {
+          await vendorsService.updateVendorStatus(actionTarget.id, 'Inactive', reason);
+          showToast('Vendor marked as inactive');
+        } else if (confirmAction === 'set_active') {
+          await vendorsService.updateVendorStatus(actionTarget.id, 'Active');
+          showToast('Vendor activated successfully');
+        }
+      } else {
+        if (confirmAction === 'suspend') {
+          await ridersService.updateRiderStatus(actionTarget.id, 'Suspended', reason || 'Policy violation', remarks);
+          showToast('Rider suspended successfully');
+        } else if (confirmAction === 'reactivate') {
+          await ridersService.updateRiderStatus(actionTarget.id, 'Active', undefined, remarks);
+          showToast('Rider reactivated successfully');
+        } else if (confirmAction === 'set_inactive') {
+          await ridersService.updateRiderStatus(actionTarget.id, 'Inactive', reason);
+          showToast('Rider marked as inactive');
+        } else if (confirmAction === 'set_active') {
+          await ridersService.updateRiderStatus(actionTarget.id, 'Active');
+          showToast('Rider activated successfully');
+        }
+      }
+      await loadData();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update status');
+    } finally {
+      setConfirmAction(null);
+      setActionTarget(null);
     }
+  };
 
-    setConfirmAction(null);
-    setActionTarget(null);
+  const handleEditSubmit = async (formData: any) => {
+    if (!formItem) return;
+    try {
+      if (isVendor) {
+        await vendorsService.updateVendor(formItem.id, {
+          businessName: formData.storeName,
+          ownerName: formData.ownerName,
+          businessCategory: formData.businessCategory,
+          city: formData.city,
+          shopAddress: formData.shopAddress,
+          gstin: formData.gstin,
+        });
+        showToast('Vendor updated successfully');
+      } else {
+        await ridersService.updateRider(formItem.id, {
+          fullName: formData.name,
+          city: formData.city,
+          address: formData.address,
+          emergencyContactName: formData.emergencyContact?.name,
+          emergencyContactRelation: formData.emergencyContact?.relation,
+          emergencyContactPhone: formData.emergencyContact?.phone,
+          vehicleType: formData.vehicleType,
+          plateNumber: formData.vehicleNumber,
+        });
+        showToast('Rider updated successfully');
+      }
+      setIsFormOpen(false);
+      setFormItem(null);
+      await loadData();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save changes');
+    }
+  };
+
+  const handleExport = () => {
+    if (items.length === 0) {
+      showToast(`No ${config.itemLabel} to export`);
+      return;
+    }
+    const headers = isVendor
+      ? ['ID', 'Store Name', 'Owner Name', 'Phone', 'Email', 'Category', 'City', 'Status', 'Verification']
+      : ['ID', 'Full Name', 'Phone', 'Email', 'Vehicle Type', 'City', 'Status', 'Verification'];
+    const rows = items.map((i: any) =>
+      isVendor
+        ? [i.id, i.storeName, i.ownerName, i.phone, i.email, i.businessCategory, i.city, i.status, i.verificationStatus]
+        : [i.id, i.fullName, i.phone, i.email, i.vehicleType, i.city, i.status, i.verificationStatus]
+    );
+    const csvContent =
+      'data:text/csv;charset=utf-8,' +
+      [headers.join(','), ...rows.map((r) => r.map((c: any) => `"${(String(c ?? '')).replace(/"/g, '""')}"`).join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `${isVendor ? 'vendors' : 'riders'}_export_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast(`Exported ${items.length} ${config.itemLabel} to CSV`);
   };
 
   const handleOpenDocuments = (target: ManagementVendor | ManagementRider) => {
@@ -257,7 +360,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => showToast(`Exporting ${config.itemLabel} list...`)}
+            onClick={handleExport}
             className="h-[36px] px-4 rounded-full border border-primary/15 bg-white text-xs font-sans text-ink hover:bg-neutral flex items-center gap-1.5 transition-colors focus:ring-2 focus:ring-secondary shadow-xs"
           >
             <Upload className="w-3.5 h-3.5" />
@@ -269,7 +372,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
               setFormItem(null);
               setIsFormOpen(true);
             }}
-            className="h-[36px] px-4 rounded-full bg-primary text-white text-xs font-sans font-medium flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all focus:ring-2 focus:ring-secondary shadow-xs"
+            className="h-[36px] px-4 rounded-full bg-primary text-white text-xs font-sans font-medium flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all shadow-xs"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5] text-white" />
             {config.addBtnText}
@@ -396,7 +499,23 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
 
           {/* Card Rows List (8 per page) */}
           <div className="flex flex-col gap-2.5 w-full">
-            {paginatedList.length > 0 ? (
+            {loading ? (
+              <div className="w-full py-16 flex flex-col items-center justify-center gap-2 text-ink/55 text-xs font-sans bg-white rounded-[20px] border border-black/[0.06]">
+                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                <span>Loading {config.itemLabel}...</span>
+              </div>
+            ) : error ? (
+              <div className="w-full py-12 px-4 flex flex-col items-center justify-center gap-3 text-center bg-white rounded-[20px] border border-black/[0.06]">
+                <span className="text-xs text-ink/80 font-medium">{error}</span>
+                <button
+                  type="button"
+                  onClick={() => loadData()}
+                  className="px-4 py-1.5 rounded-full bg-primary text-white text-xs font-sans font-medium hover:opacity-90"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : paginatedList.length > 0 ? (
               paginatedList.map((item) => (
                 <PersonRow
                   key={item.id}
@@ -424,7 +543,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
           </div>
 
           {/* Pagination Footer */}
-          {filteredList.length > 0 && (
+          {!loading && !error && filteredList.length > 0 && (
             <div className="p-2 bg-white rounded-[18px] border border-black/[0.06]">
               <PaginationControl
                 currentPage={currentPage}
@@ -491,15 +610,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
           setIsFormOpen(false);
           setFormItem(null);
         }}
-        onSubmit={(data) => {
-          if (formItem) {
-            editPerson(config.type, formItem.id, data);
-          } else {
-            addPerson(config.type, data);
-          }
-          setIsFormOpen(false);
-          setFormItem(null);
-        }}
+        onSubmit={handleEditSubmit}
       />
 
       {/* 3. Confirm Action Modal */}

@@ -1,13 +1,7 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import dotenv from "dotenv";
 import { defineConfig } from "prisma/config";
+import { loadEnv } from "./src/config/env.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-dotenv.config({
-  path: path.resolve(__dirname, ".env"),
-});
+loadEnv();
 
 const migrationDatabaseUrl = process.env.MIGRATION_DATABASE_URL;
 
@@ -25,5 +19,8 @@ export default defineConfig({
   },
   datasource: {
     url: migrationDatabaseUrl,
+    ...(process.env.SHADOW_DATABASE_URL
+      ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL }
+      : {}),
   },
 });

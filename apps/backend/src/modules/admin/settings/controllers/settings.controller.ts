@@ -6,8 +6,11 @@ import { ERROR_CODES } from "../../../../constants/error-codes.js";
 import {
   settingsTabIdSchema,
   validateGroupSettingsPayload,
+  KNOWN_OPS_POLICY_KEYS,
+  validateOpsPolicyConfig,
   type SettingsTabId,
   type UpdateSettingsGroupRequest,
+  type UpdateOpsPolicyRequest,
 } from "@fillcart/validations";
 
 export class SettingsController {
@@ -54,9 +57,10 @@ export class SettingsController {
       let validatedSettings: Record<string, unknown>;
       try {
         validatedSettings = validateGroupSettingsPayload(group, body.settings);
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
         throw new BadRequestError(
-          `Validation failed for settings group '${group}': ${err.message}`,
+          `Validation failed for settings group '${group}': ${message}`,
           ERROR_CODES.BAD_REQUEST
         );
       }
@@ -69,6 +73,69 @@ export class SettingsController {
         req.get("user-agent")
       );
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getOpsPolicies = async (
+    _req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const result = await this.settingsService.getOpsPolicies();
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateOpsPolicy = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!req.adminUser) {
+        throw new UnauthorizedError("Admin authentication required", ERROR_CODES.UNAUTHORIZED);
+      }
+
+      const policyKey = req.params.key as string;
+      if (!policyKey) {
+        throw new BadRequestError("Policy key is required", ERROR_CODES.BAD_REQUEST);
+      }
+
+      // 1. Accept only fixed list of known policy keys
+      if (!KNOWN_OPS_POLICY_KEYS.includes(policyKey as any)) {
+        throw new BadRequestError(
+          `Unknown policy key '${policyKey}'. Allowed policy keys are: ${KNOWN_OPS_POLICY_KEYS.join(", ")}`,
+          ERROR_CODES.BAD_REQUEST
+        );
+      }
+
+      const body = req.body as UpdateOpsPolicyRequest;
+
+      // 2. Validate value schema per key
+      let validatedConfig: Record<string, unknown>;
+      try {
+        validatedConfig = validateOpsPolicyConfig(policyKey, body.config);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new BadRequestError(
+          `Validation failed for policy '${policyKey}': ${message}`,
+          ERROR_CODES.BAD_REQUEST
+        );
+      }
+
+      const result = await this.settingsService.updateOpsPolicy(
+        policyKey,
+        { ...body, config: validatedConfig },
+        req.adminUser.id,
+        req.ip,
+        req.get("user-agent")
+      );
+      res.status(200).json({ success: true, policy: result });
     } catch (err) {
       next(err);
     }

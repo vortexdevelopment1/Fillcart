@@ -9,6 +9,7 @@ describe("Phase 3 Full Central Auth Route Integration Tests", () => {
 
   beforeAll(() => {
     const config = validateConfig({
+      DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/test?schema=public",
       JWT_ISSUER_URL: "https://auth.fillcart.internal",
       JWT_ACTIVE_KID: "k-test-integration-1",
     });
@@ -70,9 +71,10 @@ describe("Phase 3 Full Central Auth Route Integration Tests", () => {
   });
 
   it("initiates OTP challenge on valid phone format", async () => {
+    const randomPhone = `+9198${Math.floor(10000000 + Math.random() * 89999999)}`;
     const res = await request(app)
       .post("/api/v1/auth/otp/send")
-      .send({ phone: "+919876543210", accountType: "CUSTOMER", purpose: "LOGIN" });
+      .send({ phone: randomPhone, accountType: "CUSTOMER", purpose: "LOGIN" });
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty("challengeId");

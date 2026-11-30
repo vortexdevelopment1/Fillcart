@@ -12,7 +12,8 @@
     "type-check": "tsc -p tsconfig.json --noEmit",
     "db:validate": "prisma validate --schema=prisma/schema.prisma",
     "db:generate": "prisma generate --schema=prisma/schema.prisma",
-    "db:seed": "tsx prisma/seeds/seed.ts"
+    "db:seed": "tsx prisma/seeds/seed.ts",
+    "db:seed:dev-admin": "tsx prisma/seeds/local-dev-admin.seed.ts"
   },
   "dependencies": {
     "@fillcart/api-contracts": "*",

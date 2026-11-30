@@ -16,15 +16,19 @@ export const OrderCancelModal: React.FC<OrderCancelModalProps> = ({
   onClose,
   onConfirm,
 }) => {
-  const [selectedReason, setSelectedReason] = useState<string>(CANCELLATION_REASONS[0]);
+  const [selectedReason, setSelectedReason] = useState<string>('');
   const [remarks, setRemarks] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedReason) return;
-    onConfirm(selectedReason, remarks);
+    if (!selectedReason) {
+      setError('Please select a cancellation reason');
+      return;
+    }
+    onConfirm(selectedReason, remarks.trim());
     onClose();
   };
 
@@ -56,15 +60,20 @@ export const OrderCancelModal: React.FC<OrderCancelModalProps> = ({
             </label>
             <CustomSelect
               value={selectedReason}
-              onChange={(e) => setSelectedReason(e.target.value)}
+              onChange={(e) => {
+                setSelectedReason(e.target.value);
+                if (error) setError(null);
+              }}
               className="w-full px-3 py-2 rounded-xl border border-primary/20 bg-neutral/30 font-sans text-xs text-ink focus:outline-none focus:ring-2 focus:ring-secondary"
             >
+              <option value="">-- Select cancellation reason (Mandatory) --</option>
               {CANCELLATION_REASONS.map((r) => (
                 <option key={r} value={r}>
                   {r}
                 </option>
               ))}
             </CustomSelect>
+            {error && <p className="text-[11px] text-rose-600 mt-1">{error}</p>}
           </div>
 
           <div>

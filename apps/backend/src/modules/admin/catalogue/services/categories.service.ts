@@ -291,41 +291,56 @@ export class CategoriesService {
     ipAddress?: string,
     userAgent?: string
   ) {
-    const existing = await this.prisma.category.findUnique({
+    const category = await this.prisma.category.findUnique({
       where: { id },
+      include: {
+        products: { where: { isDeleted: false }, select: { id: true } },
+        subCategories: { where: { isDeleted: false }, select: { id: true } },
+      },
     });
-    if (!existing || existing.isDeleted) {
+
+    if (!category || category.isDeleted) {
       throw new NotFoundError(`Category with ID '${id}' not found`);
     }
 
+    if (category.products.length > 0) {
+      throw new BadRequestError(
+        `Cannot delete category "${category.name}" because it still has ${category.products.length} active product(s). Please remove or reassign the products first.`,
+        ERROR_CODES.BAD_REQUEST
+      );
+    }
+
+    if (category.subCategories.length > 0) {
+      throw new BadRequestError(
+        `Cannot delete category "${category.name}" because it still has ${category.subCategories.length} active sub-category(s).`,
+        ERROR_CODES.BAD_REQUEST
+      );
+    }
+
     return await this.prisma.$transaction(async (tx) => {
-      // Soft status change: deactivate category (isActive: false)
       const updated = await tx.category.update({
         where: { id },
-        data: { isActive: false },
+        data: {
+          isDeleted: true,
+          isActive: false,
+          deletedAt: new Date(),
+        },
       });
 
       await recordAdminAudit(tx, {
         adminUserId,
-        action: "UPDATE",
+        action: "DELETE_SOFT",
         targetType: "CATALOG",
         targetId: id,
         changesSummary: {
-          updatedEntity: "Category",
-          action: "SOFT_DELETE",
-          before: { isActive: existing.isActive },
-          after: { isActive: false },
+          deletedEntity: "Category",
+          name: category.name,
         },
         ipAddress,
         userAgent,
       });
 
-      return {
-        id: updated.id,
-        name: updated.name,
-        isActive: updated.isActive,
-        message: "Category deactivated successfully",
-      };
+      return { id: updated.id, isDeleted: true, message: `Category "${category.name}" deleted successfully` };
     });
   }
 }

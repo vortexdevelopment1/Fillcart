@@ -6,8 +6,10 @@ import {
   BadRequestError,
   NotFoundError,
   ForbiddenError,
+  ConflictError,
 } from "../../../errors/app-error.js";
 import { ERROR_CODES } from "../../../constants/error-codes.js";
+import { recordAdminAudit } from "../utils/audit-logger.js";
 import type {
   GetStaffQuery,
   InviteStaffRequest,
@@ -179,90 +181,101 @@ export class StaffService {
     createdAt: string;
   }> {
     const emailNormalized = data.email.trim().toLowerCase();
-
-    // 1. Check if user with normalized email already exists
-    const existingUser = await this.prisma.user.findUnique({
-      where: { emailNormalized },
-    });
-    if (existingUser) {
-      throw new BadRequestError("An account with this email already exists", ERROR_CODES.USER_ALREADY_EXISTS);
-    }
-
-    // 2. Validate role exists
-    const role = await this.prisma.role.findUnique({
-      where: { id: data.roleId },
-    });
-    if (!role) {
-      throw new NotFoundError("Role not found");
-    }
-
-    // 3. Generate secure invitation token
     const rawToken = this.cryptoService.generateRandomBytesHex(32);
     const tokenHash = this.cryptoService.hashOpaqueToken(rawToken);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7-day expiration
-
-    // 4. Create AdminInvitation record
-    const invitation = await this.prisma.adminInvitation.create({
-      data: {
-        id: crypto.randomUUID(),
-        emailNormalized,
-        roleId: data.roleId,
-        profileId: data.profileId || null,
-        tokenHash,
-        expiresAt,
-        invitedById: currentAdminId,
-      },
-    });
-
-    // 5. Create or ensure User record exists so invited staff member is immediately active and visible in staff directory
     const newUserId = crypto.randomUUID();
-    await this.prisma.user.create({
-      data: {
-        id: newUserId,
+    const hashedPassword = data.password ? await PasswordService.hashPassword(data.password) : null;
+
+    return this.prisma.$transaction(async (tx) => {
+      const existingUser = await tx.user.findUnique({ where: { emailNormalized } });
+      if (existingUser) {
+        throw new BadRequestError("An account with this email already exists", ERROR_CODES.USER_ALREADY_EXISTS);
+      }
+
+      const role = await tx.role.findUnique({ where: { id: data.roleId } });
+      if (!role) throw new NotFoundError("Role not found");
+
+      const invitation = await tx.adminInvitation.create({
+        data: {
+          id: crypto.randomUUID(),
+          emailNormalized,
+          roleId: data.roleId,
+          profileId: data.profileId || null,
+          tokenHash,
+          expiresAt,
+          invitedById: currentAdminId,
+        },
+      });
+
+      await tx.user.create({
+        data: {
+          id: newUserId,
+          fullName: data.fullName,
+          emailNormalized,
+          displayEmail: emailNormalized,
+          accountType: "ADMIN",
+          status: "ACTIVE",
+          roleId: data.roleId,
+        },
+      });
+
+      if (data.profileId) {
+        await tx.adminProfileAssignment.create({
+          data: {
+            id: crypto.randomUUID(),
+            userId: newUserId,
+            profileId: data.profileId,
+            assignedBy: currentAdminId,
+            assignedAt: new Date(),
+          },
+        });
+      }
+
+      if (hashedPassword) {
+        await tx.credential.create({
+          data: {
+            id: crypto.randomUUID(),
+            userId: newUserId,
+            type: "PASSWORD",
+            secretHash: hashedPassword,
+          },
+        });
+      }
+
+      await recordAdminAudit(tx, {
+        adminUserId: currentAdminId,
+        action: "CREATE",
+        targetType: "STAFF",
+        targetId: newUserId,
+        changesSummary: {
+          actionName: "staff.invited",
+          before: null,
+          after: {
+            id: newUserId,
+            email: emailNormalized,
+            fullName: data.fullName,
+            roleId: data.roleId,
+            profileId: data.profileId || null,
+            status: "ACTIVE",
+            invitationId: invitation.id,
+          },
+        },
+      });
+
+      // TODO [notifications]: send staff invitation email with invite token via notifications module
+      void rawToken;
+
+      return {
+        id: invitation.id,
+        email: invitation.emailNormalized,
         fullName: data.fullName,
-        emailNormalized,
-        displayEmail: emailNormalized,
-        accountType: "ADMIN",
-        status: "ACTIVE",
-        roleId: data.roleId,
-      },
+        roleId: invitation.roleId,
+        profileId: invitation.profileId,
+        expiresAt: invitation.expiresAt.toISOString(),
+        createdAt: invitation.createdAt.toISOString(),
+      };
     });
-
-    if (data.profileId) {
-      await this.prisma.adminProfileAssignment.create({
-        data: {
-          id: crypto.randomUUID(),
-          userId: newUserId,
-          profileId: data.profileId,
-          assignedBy: currentAdminId,
-          assignedAt: new Date(),
-        },
-      });
-    }
-
-    if (data.password) {
-      const hashedPassword = await PasswordService.hashPassword(data.password);
-      await this.prisma.credential.create({
-        data: {
-          id: crypto.randomUUID(),
-          userId: newUserId,
-          type: "PASSWORD",
-          secretHash: hashedPassword,
-        },
-      });
-    }
-
-    // TODO [notifications]: send staff invitation email with invite token (${rawToken}) via notifications module
-
-    return {
-      id: invitation.id,
-      email: invitation.emailNormalized,
-      fullName: data.fullName,
-      roleId: invitation.roleId,
-      profileId: invitation.profileId,
-      expiresAt: invitation.expiresAt.toISOString(),
-      createdAt: invitation.createdAt.toISOString(),
-    };
   }
 
   /**
@@ -284,63 +297,121 @@ export class StaffService {
       );
     }
 
-    // 2. Fetch target user
-    const targetUser = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      include: { role: true },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      const targetUser = await tx.user.findUnique({
+        where: { id: targetUserId },
+        include: { role: true },
+      });
 
-    if (!targetUser) {
-      throw new NotFoundError("Staff user not found");
-    }
+      if (!targetUser) throw new NotFoundError("Staff user not found");
+      if (targetUser.accountType !== "ADMIN") {
+        throw new BadRequestError("Target user is not an administrative staff account", ERROR_CODES.VALIDATION_ERROR);
+      }
 
-    if (targetUser.accountType !== "ADMIN") {
-      throw new BadRequestError("Target user is not an administrative staff account", ERROR_CODES.VALIDATION_ERROR);
-    }
+      if (data.status !== "ACTIVE" && targetUser.role?.name === "ADMIN") {
+        const activeSuperAdminsCount = await tx.user.count({
+          where: {
+            accountType: "ADMIN",
+            status: "ACTIVE",
+            role: { name: "ADMIN" },
+          },
+        });
+        if (activeSuperAdminsCount <= 1) {
+          throw new ForbiddenError(
+            "Administrative safety violation: Cannot deactivate the last remaining active Super Admin.",
+            ERROR_CODES.FORBIDDEN
+          );
+        }
+      }
 
-    // 3. Guard against deactivating the last active Super Admin
-    if (data.status !== "ACTIVE" && targetUser.role?.name === "ADMIN") {
-      const activeSuperAdminsCount = await this.prisma.user.count({
-        where: {
-          accountType: "ADMIN",
-          status: "ACTIVE",
-          role: { name: "ADMIN" },
+      const updated = await tx.user.update({
+        where: { id: targetUserId },
+        data: { status: data.status, suspensionReason: data.reason || null },
+      });
+
+      if (data.status !== "ACTIVE") {
+        await tx.sessionFamily.updateMany({
+          where: { userId: targetUserId, isRevoked: false },
+          data: {
+            isRevoked: true,
+            revokedAt: new Date(),
+            revocationReason: `STAFF_STATUS_CHANGED_TO_${data.status}`,
+          },
+        });
+      }
+
+      await recordAdminAudit(tx, {
+        adminUserId: currentAdminId,
+        action: "UPDATE",
+        targetType: "STAFF",
+        targetId: targetUserId,
+        changesSummary: {
+          actionName: "staff.status_changed",
+          before: { status: targetUser.status, suspensionReason: targetUser.suspensionReason },
+          after: { status: updated.status, suspensionReason: updated.suspensionReason },
+          reason: data.reason ?? null,
         },
       });
 
-      if (activeSuperAdminsCount <= 1) {
-        throw new ForbiddenError(
-          "Administrative safety violation: Cannot deactivate the last remaining active Super Admin.",
-          ERROR_CODES.FORBIDDEN
-        );
-      }
-    }
+      return {
+        id: updated.id,
+        status: updated.status,
+        suspensionReason: updated.suspensionReason,
+      };
+    });
+  }
 
-    // 4. Update status and suspension reason
-    const updated = await this.prisma.user.update({
-      where: { id: targetUserId },
-      data: {
-        status: data.status,
-        suspensionReason: data.reason || null,
+  /**
+   * Get authenticated admin user profile details.
+   */
+  public async getMe(adminUserId: string): Promise<Record<string, unknown>> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: adminUserId },
+      include: {
+        adminProfileAssignments: {
+          where: { revokedAt: null },
+          include: {
+            profile: {
+              include: {
+                permissions: {
+                  include: { permission: true },
+                },
+              },
+            },
+          },
+        },
+        staffDirectPermissions: {
+          include: { permission: true },
+        },
       },
     });
 
-    // If deactivating, revoke all active sessions for immediate logout
-    if (data.status !== "ACTIVE") {
-      await this.prisma.sessionFamily.updateMany({
-        where: { userId: targetUserId, isRevoked: false },
-        data: {
-          isRevoked: true,
-          revokedAt: new Date(),
-          revocationReason: `STAFF_STATUS_CHANGED_TO_${data.status}`,
-        },
-      });
+    if (!user) {
+      throw new NotFoundError("Admin user not found");
     }
 
+    const activeAssignment = user.adminProfileAssignments[0];
+    const profilePermissions =
+      activeAssignment?.profile.permissions.map(
+        (pp) => `${pp.permission.action}:${pp.permission.resource}`
+      ) || [];
+
+    const directPermissions = user.staffDirectPermissions.map(
+      (dp) => `${dp.permission.action}:${dp.permission.resource}`
+    );
+
+    const allPermissions = Array.from(new Set([...profilePermissions, ...directPermissions]));
+
     return {
-      id: updated.id,
-      status: updated.status,
-      suspensionReason: updated.suspensionReason,
+      id: user.id,
+      fullName: user.fullName,
+      email: user.displayEmail || user.emailNormalized,
+      phone: user.phone,
+      roleName: activeAssignment?.profile.name || "Admin",
+      profileId: activeAssignment?.profileId || null,
+      permissions: allPermissions,
+      directPermissions,
+      status: user.status,
     };
   }
 }

@@ -5,6 +5,7 @@ import { SessionService } from "../services/session.service.js";
 import { OtpService } from "../services/otp.service.js";
 import { LiveVerificationService } from "../services/live-verification.service.js";
 import { AccountLinkingService } from "../services/account-linking.service.js";
+import type { UserAccessTokenClaims } from "@fillcart/shared-types";
 import type {
   RegisterRequest,
   LoginRequest,
@@ -116,9 +117,19 @@ export class AuthController {
 
   public logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const token = req.body?.refreshToken || (req.cookies && req.cookies["__Host-fillcart-rt"]);
-      if (token) {
-        // Revoke session if token present
+      const authorization = req.headers.authorization;
+      if (authorization?.startsWith("Bearer ")) {
+        try {
+          const claims = this.cryptoService.verifyJwt<UserAccessTokenClaims>(authorization.substring(7).trim());
+          if (claims.token_use === "access" && claims.account_type === "ADMIN" && claims.aud === "admin-backend") {
+            await this.sessionService.revokeAdminSessionWithAudit(claims.session_id, claims.sub, {
+              ipAddress: req.ip || req.socket.remoteAddress,
+              userAgent: req.headers["user-agent"],
+            });
+          }
+        } catch {
+          // Logout remains idempotent; invalid or expired access tokens create no admin audit row.
+        }
       }
 
       res.clearCookie("__Host-fillcart-rt", { path: "/", secure: true, httpOnly: true, sameSite: "lax" });

@@ -120,9 +120,7 @@ export const envSchema = z.object({
 
   DATABASE_URL: z
     .string()
-    .default(
-      "postgresql://fillcart_app_user:fillcart_app_pass@127.0.0.1:5432/fillcart?schema=public"
-    )
+    .min(1, "DATABASE_URL is required. Set it in apps/backend/.env or the process environment.")
     .refine(
       (val) => val.startsWith("postgresql://") || val.startsWith("postgres://"),
       {

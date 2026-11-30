@@ -254,6 +254,8 @@ export const AuditLogsPage: React.FC = () => {
         return 'bg-secondary text-white border-transparent';
       case 'Approve':
         return 'bg-primary text-white border-transparent';
+      case 'Reject':
+        return 'bg-rose-600 text-white border-transparent';
       case 'Suspend':
         return 'bg-black text-white border-transparent';
       case 'Delete':

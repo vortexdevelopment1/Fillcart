@@ -210,6 +210,9 @@ export interface CreateProductPayload {
   description?: string;
   categoryId: string;
   brandId?: string;
+  imageUrl?: string;
+  unit?: string;
+  vendorId?: string;
   hsnCode?: string;
   status?: 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
   variants: CreateProductVariantPayload[];
@@ -233,6 +236,7 @@ export interface ModerateProductPayload {
 export interface BulkUpdateProductStatusPayload {
   productIds: string[];
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+  reason?: string;
 }
 
 export interface BackendInventoryItem {

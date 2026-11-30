@@ -1,9 +1,9 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { OrdersService } from "../../src/modules/admin/orders/services/orders.service.js";
 import { FinanceService } from "../../src/modules/admin/finance/services/finance.service.js";
 import { VendorsService } from "../../src/modules/admin/vendors/services/vendors.service.js";
 import { RidersService } from "../../src/modules/admin/riders/services/riders.service.js";
-import { VerificationService } from "../../src/modules/admin/verification/services/verification.service.js";
 import { DashboardService } from "../../src/modules/admin/dashboard/services/dashboard.service.js";
 import {
   ConflictError,
@@ -207,11 +207,7 @@ describe("Phase B: State & Money Safety, Sensitive Data Redaction, and Missing T
         id: "assign-1",
         orderId: "order-assign-1",
         riderId: "rider-1",
-        status: "ACCEPTED",
-      });
-      mockPrisma.order.update.mockResolvedValue({
-        ...order,
-        status: "ACCEPTED",
+        status: "PENDING_ACCEPTANCE",
       });
 
       const service = new OrdersService(mockPrisma);
@@ -221,7 +217,18 @@ describe("Phase B: State & Money Safety, Sensitive Data Redaction, and Missing T
 
       expect(res.success).toBe(true);
       expect(res.riderId).toBe("rider-1");
-      expect(mockPrisma.orderStatusHistory.create).toHaveBeenCalled();
+      expect(res.orderStatus).toBe("PLACED");
+      expect(res.assignment.status).toBe("PENDING_ACCEPTANCE");
+      expect(mockPrisma.orderStatusHistory.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            orderId: "order-assign-1",
+            fromStatus: "PLACED",
+            toStatus: "PLACED",
+            reason: expect.stringContaining("Rajesh Kumar"),
+          }),
+        })
+      );
       expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -229,7 +236,7 @@ describe("Phase B: State & Money Safety, Sensitive Data Redaction, and Missing T
             action: "UPDATE",
             changesSummary: expect.objectContaining({
               before: expect.objectContaining({ assignedRiderId: null }),
-              after: expect.objectContaining({ assignedRiderId: "rider-1" }),
+              after: expect.objectContaining({ assignedRiderId: "rider-1", assignmentStatus: "PENDING_ACCEPTANCE" }),
             }),
           }),
         })

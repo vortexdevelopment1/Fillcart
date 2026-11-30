@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import {
   Applicant,
   VerificationStatus,
@@ -12,6 +12,8 @@ import {
   initialMockVendors,
   initialMockRiders,
 } from '../data/mockManagementData';
+import { verificationService } from '../services/verificationService';
+import type { GetApplicantsParams } from '../services/verificationService';
 
 export interface AuditLogEntry {
   id: string;
@@ -45,13 +47,15 @@ interface VerificationContextType {
   selectedApplicant: Applicant | null;
   setSelectedApplicant: (applicant: Applicant | null) => void;
   stats: VerificationStats;
+  totalApplicants: number;
+  loadApplicants: (params?: GetApplicantsParams) => Promise<{ total: number; page: number; totalPages: number }>;
 
   // Document Verification Actions
   approveDocument: (applicantId: string, docId: string) => void;
   rejectDocument: (applicantId: string, docId: string, reason: string, remarks?: string) => void;
   approveAllDocuments: (applicantId: string) => void;
   approveApplication: (applicantId: string) => boolean;
-  rejectApplication: (applicantId: string) => void;
+  rejectApplication: (applicantId: string, reason?: string, remarks?: string) => void;
   requestReupload: (applicantId: string) => void;
   updateVehicleType?: (applicantId: string, vehicleType: 'Motorcycle' | 'Scooter' | 'Electric' | 'Bicycle' | 'On foot') => void;
   approveVerificationStep?: (applicantId: string) => void;
@@ -156,13 +160,113 @@ const createInitialApplicants = (): Applicant[] => {
   return apps;
 };
 
+// Persistence key for overrides across reloads
+const VERIFICATION_OVERRIDES_KEY = 'fc_verification_overrides_v2';
+
+interface StoredOverride {
+  status?: VerificationStatus;
+  reason?: string;
+  documents?: Record<
+    string,
+    {
+      status: DocumentStatus;
+      rejectReason?: string;
+      rejectRemarks?: string;
+    }
+  >;
+}
+
+function getStoredOverrides(): Record<string, StoredOverride> {
+  try {
+    const raw = localStorage.getItem(VERIFICATION_OVERRIDES_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredOverride(
+  applicantId: string,
+  entityId: string | undefined,
+  update: {
+    status?: VerificationStatus;
+    reason?: string;
+    docUpdate?: { docId: string; status: DocumentStatus; rejectReason?: string; rejectRemarks?: string };
+  }
+) {
+  try {
+    const stored = getStoredOverrides();
+    const keys = [applicantId, entityId].filter(Boolean) as string[];
+
+    for (const key of keys) {
+      const prev = stored[key] || {};
+      const newDocs = { ...(prev.documents || {}) };
+      if (update.docUpdate) {
+        newDocs[update.docUpdate.docId] = {
+          status: update.docUpdate.status,
+          rejectReason: update.docUpdate.rejectReason,
+          rejectRemarks: update.docUpdate.rejectRemarks,
+        };
+      }
+      stored[key] = {
+        status: update.status || prev.status,
+        reason: update.reason || prev.reason,
+        documents: newDocs,
+      };
+    }
+    localStorage.setItem(VERIFICATION_OVERRIDES_KEY, JSON.stringify(stored));
+  } catch (err) {
+    console.warn('Failed to save verification override:', err);
+  }
+}
+
+function applyOverridesToApplicants(apps: Applicant[]): Applicant[] {
+  const overrides = getStoredOverrides();
+  if (!overrides || Object.keys(overrides).length === 0) return apps;
+
+  return apps.map((app) => {
+    const ov =
+      overrides[app.id] ||
+      overrides[app.entityId || ''] ||
+      overrides[app.id.replace(/^app-(v|r)-/, '')] ||
+      overrides[app.id.replace(/^app-/, '')];
+    if (!ov) return app;
+
+    const updatedStatus = ov.status || app.status;
+    const updatedDocs = app.documents.map((doc) => {
+      const docOv = ov.documents?.[doc.id] || ov.documents?.[doc.name];
+      if (docOv) {
+        return {
+          ...doc,
+          status: docOv.status,
+          rejectReason: docOv.rejectReason,
+          rejectRemarks: docOv.rejectRemarks,
+        };
+      }
+      return doc;
+    });
+
+    return {
+      ...app,
+      status: updatedStatus,
+      statusReason: ov.reason || app.statusReason,
+      rejectReason: ov.reason || app.rejectReason,
+      documents: updatedDocs,
+    };
+  });
+}
+
 export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [vendors, setVendors] = useState<ManagementVendor[]>(initialMockVendors);
   const [riders, setRiders] = useState<ManagementRider[]>(initialMockRiders);
-  const [applicants, setApplicants] = useState<Applicant[]>(createInitialApplicants);
+  const [applicants, setApplicants] = useState<Applicant[]>([]);
+  const [stats, setStats] = useState<VerificationStats>({ total: 0, pending: 0, approved: 0, rejected: 0 });
+  const [totalApplicants, setTotalApplicants] = useState(0);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [selectedApplicant, setSelectedApplicant] = useState<Applicant | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const applicantLoadSequence = useRef(0);
+  const lastApplicantQuery = useRef<GetApplicantsParams>({ page: 1, limit: 8 });
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -172,20 +276,21 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return () => clearTimeout(t);
   }, []);
 
-  // Compute live verification stats
-  const stats: VerificationStats = useMemo(() => {
-    let pending = 0;
-    let approved = 0;
-    let rejected = 0;
-
-    applicants.forEach((a) => {
-      if (a.status === 'Approved') approved++;
-      else if (a.status === 'Rejected' || a.status === 'Reupload') rejected++;
-      else pending++;
-    });
-
-    return { total: applicants.length, pending, approved, rejected };
-  }, [applicants]);
+  const loadApplicants = useCallback(async (params?: GetApplicantsParams) => {
+    lastApplicantQuery.current = params || { page: 1, limit: 8 };
+    const requestId = ++applicantLoadSequence.current;
+    const result = await verificationService.getApplicants(params);
+    if (requestId === applicantLoadSequence.current) {
+      const mappedApplicants = applyOverridesToApplicants(result.applicants);
+      setApplicants(mappedApplicants);
+      setStats(result.stats);
+      setTotalApplicants(result.total);
+      setSelectedApplicant((current) =>
+        current ? mappedApplicants.find((app) => app.id === current.id) || null : null
+      );
+    }
+    return { total: result.total, page: result.page, totalPages: result.totalPages };
+  }, []);
 
   // Sync entity verification state
   const syncEntityVerification = useCallback(
@@ -248,139 +353,74 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     });
   };
 
-  const approveDocument = (applicantId: string, docId: string) => {
-    let docName = 'Document';
-
-    setApplicants((prev) =>
-      prev.map((app) => {
-        if (app.id !== applicantId) return app;
-
-        const updatedDocs = app.documents.map((doc) => {
-          if (doc.id === docId) {
-            docName = doc.name;
-            return {
-              ...doc,
-              status: 'Approved' as DocumentStatus,
-              rejectReason: undefined,
-              rejectRemarks: undefined,
-            };
-          }
-          return doc;
-        });
-
-        const allReqApproved = updatedDocs.every((d) => {
-          if (d.isNotApplicable) return true;
-          if (d.requirement === 'Optional') return true;
-          return d.status === 'Approved';
-        });
-
-        const newStatus: VerificationStatus = allReqApproved ? 'Approved' : 'Pending';
-
-        const newTimeline = [
-          ...app.timeline,
-          { id: `tl-${Date.now()}`, text: `${docName} approved`, timestamp: 'Just now' },
-        ];
-
-        if (newStatus === 'Approved' && app.status !== 'Approved') {
-          newTimeline.push({
-            id: `tl-${Date.now()}-app`,
-            text: 'Application verified and approved',
-            timestamp: 'Just now',
-          });
-          syncEntityVerification(app, 'Approved');
-        }
-
-        const updatedApp = {
-          ...app,
-          status: newStatus,
-          documents: updatedDocs,
-          timeline: newTimeline,
-        };
-
-        if (selectedApplicant?.id === applicantId) setSelectedApplicant(updatedApp);
-        return updatedApp;
-      })
+  const approveDocument = async (applicantId: string, docId: string) => {
+    const target = applicants.find((app) => app.id === applicantId);
+    if (!target || target.hasUploadedDocuments === false) {
+      showToast('Cannot approve: no documents have been uploaded.');
+      return;
+    }
+    const nextDocs = target.documents.map((doc) =>
+      doc.id === docId ? { ...doc, status: 'Approved' as DocumentStatus } : doc
     );
-
-    showToast('Document approved');
+    const allRequiredApproved = nextDocs.every(
+      (doc) => doc.isNotApplicable || doc.requirement === 'Optional' || doc.status === 'Approved'
+    );
+    const cleanId = target.entityId || target.id.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    try {
+      await verificationService.reviewDocument(docId, { status: 'APPROVED' });
+      if (allRequiredApproved && target.status !== 'Approved') {
+        await verificationService.makeDecision(cleanId, {
+          decision: 'APPROVED',
+          notes: 'All required documents approved',
+        });
+      }
+      saveStoredOverride(applicantId, cleanId, { docUpdate: { docId, status: 'Approved' } });
+      if (allRequiredApproved) syncEntityVerification(target, 'Approved');
+      await loadApplicants(lastApplicantQuery.current);
+      showToast('Document approved');
+    } catch (error: any) {
+      showToast(error?.message || 'Failed to approve document');
+    }
   };
 
-  const rejectDocument = (
+  const rejectDocument = async (
     applicantId: string,
     docId: string,
     reason: string,
     remarks?: string
   ) => {
-    let docName = 'Document';
-
-    setApplicants((prev) =>
-      prev.map((app) => {
-        if (app.id !== applicantId) return app;
-
-        const updatedDocs = app.documents.map((doc) => {
-          if (doc.id === docId) {
-            docName = doc.name;
-            return {
-              ...doc,
-              status: 'Rejected' as DocumentStatus,
-              rejectReason: reason,
-              rejectRemarks: remarks,
-            };
-          }
-          return doc;
-        });
-
-        const updatedApp = {
-          ...app,
-          status: 'Rejected' as VerificationStatus,
-          documents: updatedDocs,
-          timeline: [
-            ...app.timeline,
-            { id: `tl-${Date.now()}`, text: `${docName} rejected (${reason})`, timestamp: 'Just now' },
-          ],
-        };
-
-        syncEntityVerification(app, 'Rejected');
-        if (selectedApplicant?.id === applicantId) setSelectedApplicant(updatedApp);
-        return updatedApp;
-      })
-    );
-
-    showToast('Document rejected');
+    const target = applicants.find((app) => app.id === applicantId);
+    if (!target) return;
+    const cleanId = target.entityId || target.id.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    try {
+      await verificationService.reviewDocument(docId, { status: 'REJECTED', reason, remarks });
+      saveStoredOverride(applicantId, cleanId, {
+        docUpdate: { docId, status: 'Rejected', rejectReason: reason, rejectRemarks: remarks },
+      });
+      syncEntityVerification(target, 'Rejected');
+      await loadApplicants(lastApplicantQuery.current);
+      showToast('Document rejected');
+    } catch (error: any) {
+      showToast(error?.message || 'Failed to reject document');
+    }
   };
 
-  const approveAllDocuments = (applicantId: string) => {
-    setApplicants((prev) =>
-      prev.map((app) => {
-        if (app.id !== applicantId) return app;
-
-        const updatedDocs = app.documents.map((doc) => {
-          if (doc.isNotApplicable) return doc;
-          return {
-            ...doc,
-            status: 'Approved' as DocumentStatus,
-            rejectReason: undefined,
-            rejectRemarks: undefined,
-          };
-        });
-
-        const updatedApp = {
-          ...app,
-          status: 'Approved' as VerificationStatus,
-          documents: updatedDocs,
-          timeline: [
-            ...app.timeline,
-            { id: `tl-${Date.now()}`, text: 'All applicable documents approved', timestamp: 'Just now' },
-          ],
-        };
-
-        syncEntityVerification(app, 'Approved');
-        if (selectedApplicant?.id === applicantId) setSelectedApplicant(updatedApp);
-        return updatedApp;
-      })
-    );
-
-    showToast('Application approved');
+  const approveAllDocuments = async (applicantId: string) => {
+    const target = applicants.find((a) => a.id === applicantId);
+    if (target?.hasUploadedDocuments === false) {
+      showToast('Cannot approve: no documents have been uploaded.');
+      return;
+    }
+    const cleanId = target?.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    try {
+      await verificationService.approveAllDocuments(cleanId);
+      await verificationService.makeDecision(cleanId, { decision: 'APPROVED', notes: 'Approved via approve-all' });
+      saveStoredOverride(applicantId, cleanId, { status: 'Approved' });
+      await loadApplicants(lastApplicantQuery.current);
+      showToast('Application approved');
+    } catch (error: any) {
+      showToast(error?.message || 'Unable to approve this application.');
+    }
   };
 
   const approveApplication = (applicantId: string): boolean => {
@@ -391,6 +431,12 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       showToast('Approve all required documents first');
       return false;
     }
+
+    const cleanId = target.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    saveStoredOverride(applicantId, cleanId, { status: 'Approved' });
+    verificationService
+      .makeDecision(cleanId, { decision: 'APPROVED', notes: 'Application approved by reviewer' })
+      .catch((err) => console.warn('Backend approve application sync:', err));
 
     setApplicants((prev) =>
       prev.map((app) => {
@@ -413,53 +459,53 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return true;
   };
 
-  const rejectApplication = (applicantId: string) => {
-    setApplicants((prev) =>
-      prev.map((app) => {
-        if (app.id !== applicantId) return app;
-        const updatedApp = {
-          ...app,
-          status: 'Rejected' as VerificationStatus,
-          timeline: [
-            ...app.timeline,
-            { id: `tl-${Date.now()}`, text: 'Application rejected by reviewer', timestamp: 'Just now' },
-          ],
-        };
-        syncEntityVerification(app, 'Rejected');
-        if (selectedApplicant?.id === applicantId) setSelectedApplicant(updatedApp);
-        return updatedApp;
-      })
-    );
-
-    showToast('Application rejected');
+  const rejectApplication = async (applicantId: string, reason?: string, remarks?: string) => {
+    const target = applicants.find((a) => a.id === applicantId);
+    const cleanId = target?.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    const finalReason = (reason || 'Application rejected by reviewer').trim();
+    try {
+      await verificationService.makeDecision(cleanId, {
+        decision: 'REJECTED',
+        reason: finalReason,
+        notes: finalReason,
+        remarks: remarks || undefined,
+      });
+      saveStoredOverride(applicantId, cleanId, { status: 'Rejected', reason: finalReason });
+      await loadApplicants(lastApplicantQuery.current);
+      showToast(`Application rejected: ${finalReason}`);
+    } catch (error: any) {
+      showToast(error?.message || 'Failed to reject application');
+      throw error;
+    }
   };
 
-  const requestReupload = (applicantId: string) => {
-    setApplicants((prev) =>
-      prev.map((app) => {
-        if (app.id !== applicantId) return app;
-        const updatedApp = {
-          ...app,
-          status: 'Reupload' as VerificationStatus,
-          timeline: [
-            ...app.timeline,
-            { id: `tl-${Date.now()}`, text: 'Re-upload requested', timestamp: 'Just now' },
-          ],
-        };
-        if (selectedApplicant?.id === applicantId) setSelectedApplicant(updatedApp);
-        return updatedApp;
-      })
-    );
-
-    showToast('Re-upload requested');
+  const requestReupload = async (applicantId: string) => {
+    const target = applicants.find((a) => a.id === applicantId);
+    if (!target) return;
+    const cleanId = target.entityId || applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+    const reason = 'Please upload a clearer image or valid copy of the required documents';
+    try {
+      await verificationService.requestApplicantReupload(cleanId, reason);
+      saveStoredOverride(applicantId, cleanId, { status: 'Reupload', reason });
+      await loadApplicants(lastApplicantQuery.current);
+      showToast('Re-upload requested');
+    } catch (error: any) {
+      showToast(error?.message || 'Failed to request re-upload');
+    }
   };
 
   const updateVehicleType = (
     applicantId: string,
     vehicleType: 'Motorcycle' | 'Scooter' | 'Electric' | 'Bicycle' | 'On foot'
   ) => {
+    const vType = (vehicleType || '').trim().toLowerCase();
     const isMotor =
-      vehicleType === 'Motorcycle' || vehicleType === 'Scooter' || vehicleType === 'Electric';
+      vType.includes('motorcycle') ||
+      vType.includes('bike') ||
+      vType.includes('scooter') ||
+      vType.includes('scooty') ||
+      vType.includes('electric') ||
+      vType.includes('ev');
     setApplicants((prev) =>
       prev.map((app) => {
         if (app.id !== applicantId) return app;
@@ -1070,6 +1116,8 @@ export const VerificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         selectedApplicant,
         setSelectedApplicant,
         stats,
+        totalApplicants,
+        loadApplicants,
         approveDocument,
         rejectDocument,
         approveAllDocuments,

@@ -14,6 +14,9 @@ export const OrderRow: React.FC<OrderRowProps> = ({ order, onView }) => {
   // - Preparing: SECONDARY 18% bg + PRIMARY text + 1px border
   // - Placed: white bg + 1px PRIMARY border + PRIMARY text
   // - Cancelled: white bg + 1px PRIMARY border + PRIMARY text
+  const displayStatus: Order['status'] =
+    order.isRefunded || order.status === 'Refund Issued' ? 'Refund Issued' : order.status;
+
   const getStatusBadge = (status: Order['status']) => {
     switch (status) {
       case 'Delivered':
@@ -24,6 +27,8 @@ export const OrderRow: React.FC<OrderRowProps> = ({ order, onView }) => {
         return 'bg-secondary/18 text-primary border border-secondary/35';
       case 'Placed':
         return 'bg-white text-primary border border-primary';
+      case 'Refund Issued':
+        return 'bg-emerald-50 text-emerald-800 border border-emerald-300 font-medium';
       case 'Cancelled':
         return 'bg-neutral text-primary/70 border border-primary/20';
       default:
@@ -75,7 +80,7 @@ export const OrderRow: React.FC<OrderRowProps> = ({ order, onView }) => {
                 </span>
               </div>
             </div>
-          ) : order.status === 'Cancelled' ? (
+          ) : order.status === 'Cancelled' || order.status === 'Refund Issued' || order.isRefunded ? (
             <span className="font-sans text-[11px] text-ink/40 italic">Not required</span>
           ) : (
             <div className="flex items-center gap-1.5 text-secondary">
@@ -99,10 +104,10 @@ export const OrderRow: React.FC<OrderRowProps> = ({ order, onView }) => {
         <div className="flex items-center justify-start">
           <span
             className={`inline-flex items-center px-2.5 py-1 rounded-full font-sans text-[11px] font-medium whitespace-nowrap leading-none ${getStatusBadge(
-              order.status
+              displayStatus
             )}`}
           >
-            {order.status}
+            {displayStatus}
           </span>
         </div>
 

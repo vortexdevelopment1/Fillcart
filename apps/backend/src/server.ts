@@ -33,7 +33,12 @@ checkDatabaseReadiness(prisma).then((readiness) => {
     );
   } else {
     logger.warn(
-      "Initial database connection unreachable. Backend started in degraded state; readiness probe will report 503."
+      {
+        errorCode: readiness.errorCode,
+        description: readiness.description,
+        latencyMs: readiness.latencyMs,
+      },
+      "Initial database connection failed. Backend remains in degraded state; check DATABASE_URL host, port, credentials, and database availability. Readiness probe will report 503."
     );
   }
 });

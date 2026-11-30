@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { validateRequest } from "../../../../middleware/validate-request.js";
 import { requirePermission } from "../../middleware/admin-auth.middleware.js";
-import { createSupportTicketSchema } from "@fillcart/validations";
+import {
+  createSupportTicketSchema,
+  getSupportTicketsQuerySchema,
+} from "@fillcart/validations";
 import type { SupportController } from "../controllers/support.controller.js";
 
 export interface SupportRouterDependencies {
@@ -16,6 +19,14 @@ export function createSupportRouter(deps: SupportRouterDependencies): Router {
     requirePermission("support", "view"),
     deps.supportController.getSupportInfo
   );
+
+  router.get(
+    "/tickets",
+    requirePermission("support", "view"),
+    validateRequest({ query: getSupportTicketsQuerySchema }),
+    deps.supportController.getTickets
+  );
+
   router.post(
     "/tickets",
     requirePermission("support", "manage"),

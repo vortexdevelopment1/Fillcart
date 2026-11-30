@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../../../../database/generated/client/client.js";
+import { recordAdminAudit } from "../../utils/audit-logger.js";
 
 export interface AdminNotification {
   id: string;
@@ -13,16 +14,20 @@ export interface AdminNotification {
 }
 
 export class NotificationsService {
-  // In-memory read tracking and dynamic notifications generator
-  private readNotificationIds = new Set<string>();
-
   constructor(private prisma: PrismaClient) {}
 
-  public async getNotifications(_userId: string): Promise<{
+  public async getNotifications(userId: string): Promise<{
     notifications: AdminNotification[];
     unreadCount: number;
   }> {
     const list: AdminNotification[] = [];
+
+    // Query read receipts for this admin
+    const readReceipts = await this.prisma.adminNotificationRead.findMany({
+      where: { adminUserId: userId },
+      select: { notificationId: true },
+    });
+    const readNotificationIds = new Set(readReceipts.map((r) => r.notificationId));
 
     try {
       // 1. Check pending applicant verification documents
@@ -37,7 +42,7 @@ export class NotificationsService {
           message: `${pendingDocsCount} applicant document${pendingDocsCount > 1 ? "s are" : " is"} awaiting administrative review.`,
           category: "KYC",
           severity: "WARNING",
-          isRead: this.readNotificationIds.has("notif-kyc-pending"),
+          isRead: readNotificationIds.has("notif-kyc-pending"),
           createdAt: new Date().toISOString(),
           actionUrl: "/document-verification",
           actionLabel: "Review Documents",
@@ -56,7 +61,7 @@ export class NotificationsService {
           message: `${pendingProductsCount} product${pendingProductsCount > 1 ? "s submitted" : " submitted"} by merchants are pending catalog moderation.`,
           category: "INVENTORY",
           severity: "INFO",
-          isRead: this.readNotificationIds.has("notif-product-pending"),
+          isRead: readNotificationIds.has("notif-product-pending"),
           createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
           actionUrl: "/products",
           actionLabel: "View Catalog",
@@ -70,7 +75,7 @@ export class NotificationsService {
         message: "Automated delivery partner assignment radius is active at 10 km.",
         category: "ORDERS",
         severity: "SUCCESS",
-        isRead: this.readNotificationIds.has("notif-dispatch-fleet"),
+        isRead: readNotificationIds.has("notif-dispatch-fleet"),
         createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
         actionUrl: "/orders",
         actionLabel: "Open Orders",
@@ -82,7 +87,7 @@ export class NotificationsService {
         message: "Merchant and rider payout reconciliation for current cycle is ready for review.",
         category: "FINANCE",
         severity: "INFO",
-        isRead: this.readNotificationIds.has("notif-finance-settlement"),
+        isRead: readNotificationIds.has("notif-finance-settlement"),
         createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
         actionUrl: "/finance",
         actionLabel: "Finance Hub",
@@ -94,7 +99,7 @@ export class NotificationsService {
         message: "All operational admin roles and permission matrices are cryptographically secured.",
         category: "SECURITY",
         severity: "SUCCESS",
-        isRead: this.readNotificationIds.has("notif-security-audit"),
+        isRead: readNotificationIds.has("notif-security-audit"),
         createdAt: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
         actionUrl: "/staff",
         actionLabel: "Staff Management",
@@ -111,16 +116,85 @@ export class NotificationsService {
     };
   }
 
-  public async markRead(notificationId: string): Promise<{ success: boolean }> {
-    this.readNotificationIds.add(notificationId);
+  public async markRead(
+    userId: string,
+    notificationId: string,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<{ success: boolean }> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.adminNotificationRead.upsert({
+        where: {
+          adminUserId_notificationId: {
+            adminUserId: userId,
+            notificationId,
+          },
+        },
+        create: {
+          adminUserId: userId,
+          notificationId,
+          readAt: new Date(),
+        },
+        update: {
+          readAt: new Date(),
+        },
+      });
+
+      await recordAdminAudit(tx, {
+        adminUserId: userId,
+        action: "UPDATE",
+        targetType: "STAFF",
+        targetId: notificationId,
+        changesSummary: { action: "MARK_NOTIFICATION_READ", notificationId },
+        ipAddress,
+        userAgent,
+      });
+    });
+
     return { success: true };
   }
 
-  public async markAllRead(): Promise<{ success: boolean }> {
-    const { notifications } = await this.getNotifications("system");
-    for (const notif of notifications) {
-      this.readNotificationIds.add(notif.id);
-    }
-    return { success: true };
+  public async markAllRead(
+    userId: string,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<{ success: boolean; markedCount: number }> {
+    const { notifications } = await this.getNotifications(userId);
+    const unread = notifications.filter((n) => !n.isRead);
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const notif of unread) {
+        await tx.adminNotificationRead.upsert({
+          where: {
+            adminUserId_notificationId: {
+              adminUserId: userId,
+              notificationId: notif.id,
+            },
+          },
+          create: {
+            adminUserId: userId,
+            notificationId: notif.id,
+            readAt: new Date(),
+          },
+          update: {
+            readAt: new Date(),
+          },
+        });
+      }
+
+      if (unread.length > 0) {
+        await recordAdminAudit(tx, {
+          adminUserId: userId,
+          action: "UPDATE",
+          targetType: "STAFF",
+          targetId: userId,
+          changesSummary: { action: "MARK_ALL_NOTIFICATIONS_READ", count: unread.length },
+          ipAddress,
+          userAgent,
+        });
+      }
+    });
+
+    return { success: true, markedCount: unread.length };
   }
 }

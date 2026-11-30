@@ -12,7 +12,6 @@ const riderConfig: ManagementPageConfig = {
     'Scooter',
     'Electric',
     'Bicycle',
-    'On foot',
   ],
   filter1Label: 'Vehicle Type',
 };

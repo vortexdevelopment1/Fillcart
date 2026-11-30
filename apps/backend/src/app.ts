@@ -67,6 +67,8 @@ import { FinanceService } from "./modules/admin/finance/services/finance.service
 import { FinanceController } from "./modules/admin/finance/controllers/finance.controller.js";
 import { ReportsService } from "./modules/admin/reports/services/reports.service.js";
 import { ReportsController } from "./modules/admin/reports/controllers/reports.controller.js";
+import { createCatalogRouter } from "./modules/catalog/routes/catalog.routes.js";
+import { createVendorPortalRouter } from "./modules/vendor-portal/routes/vendor-portal.routes.js";
 
 /**
  * Express application factory.
@@ -87,9 +89,9 @@ export function createApp(config: AppConfig): Express {
   // 4. CORS Middleware
   app.use(createCorsMiddleware(config));
 
-  // 5. Body Parsers with limits
-  app.use(express.json({ limit: "100kb" }));
-  app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+  // 5. Body Parsers with limits (25mb allows high-res product images and data URLs)
+  app.use(express.json({ limit: "25mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
   // ---------------------------------------------------------------------------
   // Central Auth Dependencies & Services
@@ -214,6 +216,14 @@ export function createApp(config: AppConfig): Express {
 
   // Mount Super Admin module under /api/v1/admin
   v1Router.use("/admin", adminRouter);
+
+  // Mount Public Catalog module under /api/v1/catalog (User App / Website)
+  const catalogRouter = createCatalogRouter(prisma);
+  v1Router.use("/catalog", catalogRouter);
+
+  // Mount Vendor Portal module under /api/v1/vendor (Vendor App)
+  const vendorPortalRouter = createVendorPortalRouter(prisma);
+  v1Router.use("/vendor", vendorPortalRouter);
 
   // Canonical S2S Internal Live Verification Endpoint:
   // POST /api/v1/internal/auth/verify-session

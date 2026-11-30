@@ -36,6 +36,7 @@ import {
   getStaffQuerySchema,
   inviteStaffSchema,
   updateStaffStatusSchema,
+  globalSearchQuerySchema,
 } from "@fillcart/validations";
 
 export interface AdminRouterDependencies {
@@ -65,6 +66,21 @@ export function createAdminRouter(deps: AdminRouterDependencies): Router {
 
   // 1. Apply ONE adminAuth middleware across all admin routes
   router.use(deps.adminAuthMiddleware);
+
+  // Authenticated Admin Profile (/me) - Accessible to ANY authenticated admin for own record
+  // GET /api/v1/admin/me
+  router.get(
+    "/me",
+    deps.staffController.getMe
+  );
+
+  // Global Unified Search (/search) - Scoped by caller's entity view permissions
+  // GET /api/v1/admin/search
+  router.get(
+    "/search",
+    validateRequest({ query: globalSearchQuerySchema }),
+    deps.dashboardController.globalSearch
+  );
 
   // 2. Sensitive Settings Re-Authentication
   // POST /api/v1/admin/auth/verify-settings-access

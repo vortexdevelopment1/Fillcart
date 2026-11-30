@@ -64,17 +64,24 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
 
   if (!isOpen || !action) return null;
 
-  // Validation for Suspend
+  // Validation for Suspend & Deactivate (reason input required)
   const isSuspendValid =
     action !== 'suspend' ||
-    (suspendReason !== 'Other' || remarks.trim().length > 0);
+    (suspendReason !== 'Other' ? Boolean(suspendReason.trim()) : remarks.trim().length > 0);
+
+  const isInactiveValid =
+    action !== 'set_inactive' ||
+    (inactiveReason !== 'Other' ? Boolean(inactiveReason.trim()) : remarks.trim().length > 0);
 
   const handleAction = () => {
     if (action === 'suspend') {
       if (!isSuspendValid) return;
-      onConfirm(suspendReason, remarks.trim() || undefined);
+      const finalReason = suspendReason === 'Other' ? remarks.trim() : suspendReason;
+      onConfirm(finalReason, remarks.trim() || undefined);
     } else if (action === 'set_inactive') {
-      onConfirm(inactiveReason, remarks.trim() || undefined);
+      if (!isInactiveValid) return;
+      const finalReason = inactiveReason === 'Other' ? remarks.trim() : inactiveReason;
+      onConfirm(finalReason, remarks.trim() || undefined);
     } else if (action === 'reactivate') {
       onConfirm(undefined, remarks.trim() || undefined);
     } else if (action === 'set_active') {
@@ -183,7 +190,7 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
             <>
               <div>
                 <label className="text-ink/80 font-medium block mb-1">
-                  Reason (Optional)
+                  Reason for Deactivation *
                 </label>
                 <CustomSelect
                   value={inactiveReason}
@@ -199,13 +206,17 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
               </div>
               <div>
                 <label className="text-ink/80 font-medium block mb-1">
-                  Remarks (Optional)
+                  Remarks {inactiveReason === 'Other' ? '*' : '(Optional)'}
                 </label>
                 <input
                   type="text"
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
-                  placeholder="Optional internal note..."
+                  placeholder={
+                    inactiveReason === 'Other'
+                      ? 'Please specify detailed deactivation reason...'
+                      : 'Optional internal note...'
+                  }
                   className="w-full px-3 py-2 rounded-[10px] border border-primary/15 bg-white text-ink placeholder:text-ink/40 focus:outline-none focus:ring-2 focus:ring-secondary"
                 />
               </div>
@@ -265,9 +276,9 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
               type="button"
               disabled={!isSuspendValid}
               onClick={handleAction}
-              className="px-5 py-2 rounded-full text-xs font-sans bg-primary text-white hover:opacity-90 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-xs"
+              className="px-5 py-2 rounded-full text-xs font-sans bg-rose-600 text-white font-medium hover:bg-rose-700 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-xs"
             >
-              Suspend (Block)
+              Save & Suspend
             </button>
           )}
 
@@ -284,10 +295,11 @@ export const ConfirmActionModal: React.FC<ConfirmActionModalProps> = ({
           {action === 'set_inactive' && (
             <button
               type="button"
+              disabled={!isInactiveValid}
               onClick={handleAction}
-              className="px-5 py-2 rounded-full text-xs font-sans bg-primary text-white hover:opacity-90 active:scale-95 shadow-xs"
+              className="px-5 py-2 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-xs"
             >
-              Set Inactive
+              Save & Set Inactive
             </button>
           )}
 

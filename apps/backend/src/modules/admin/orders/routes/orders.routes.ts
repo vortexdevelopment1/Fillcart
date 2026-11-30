@@ -15,6 +15,13 @@ export interface OrdersRouterDependencies {
 export function createOrdersRouter(deps: OrdersRouterDependencies): Router {
   const router = Router();
 
+  // GET /api/v1/admin/orders/stats (Real DB aggregate counts for Total/Delivered/Cancelled/In Progress)
+  router.get(
+    "/stats",
+    requirePermission("orders", "view"),
+    deps.ordersController.getOrderStats
+  );
+
   // GET /api/v1/admin/orders
   router.get(
     "/",
@@ -44,6 +51,20 @@ export function createOrdersRouter(deps: OrdersRouterDependencies): Router {
     requirePermission("orders", "assign_rider"),
     validateRequest({ body: assignRiderSchema }),
     deps.ordersController.assignRider
+  );
+
+  // PATCH /api/v1/admin/orders/:id/status
+  router.patch(
+    "/:id/status",
+    requirePermission("orders", "update"),
+    deps.ordersController.updateOrderStatus
+  );
+
+  // POST /api/v1/admin/orders/:id/refund
+  router.post(
+    "/:id/refund",
+    requirePermission("orders", "cancel"),
+    deps.ordersController.refundOrder
   );
 
   return router;

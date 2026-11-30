@@ -1,10 +1,26 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { SidebarProvider, useSidebar } from '../../context/SidebarContext';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 
 const LayoutContent: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isExpanded } = useSidebar();
+  const location = useLocation();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const prevPathnameRef = useRef(location.pathname);
+
+  // Reset scroll to 0 on pathname change only (not when only the ?tab= query changes)
+  // Resets for both window and the inner layout container
+  useEffect(() => {
+    if (location.pathname !== prevPathnameRef.current) {
+      prevPathnameRef.current = location.pathname;
+      window.scrollTo(0, 0);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+    }
+  }, [location.pathname]);
 
   return (
     <div className="h-full w-full max-w-full bg-white flex relative">
@@ -27,6 +43,8 @@ const LayoutContent: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
         {/* Dynamic Page Content with 1760px centering on 2xl and stable scrollbar-gutter */}
         <div
+          ref={scrollContainerRef}
+          id="main-content-scroll"
           className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden"
           style={{ scrollbarGutter: 'stable' }}
         >

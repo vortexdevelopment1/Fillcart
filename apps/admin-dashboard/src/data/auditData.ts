@@ -1,4 +1,4 @@
-export type AuditAction = 'Create' | 'Update' | 'Delete' | 'Approve' | 'Suspend' | 'Login';
+export type AuditAction = 'Create' | 'Update' | 'Delete' | 'Approve' | 'Reject' | 'Suspend' | 'Login';
 
 export interface AuditDiff {
   field: string;

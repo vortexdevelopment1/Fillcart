@@ -27,6 +27,13 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
     { action: "cancel", resource: "orders", description: "Cancel customer orders with audit trail and refund trigger" },
     { action: "assign_rider", resource: "orders", description: "Manually assign or reassign delivery riders" },
 
+    // Products & Catalogue
+    { action: "view", resource: "products", description: "View products, categories, and brands" },
+    { action: "manage", resource: "products", description: "Manage products, categories, brands, and moderation" },
+
+    // Inventory
+    { action: "manage", resource: "inventory", description: "Manage warehouse inventory and stock adjustments" },
+
     // Finance Hub
     { action: "view", resource: "finance", description: "View finance KPIs, revenue overview, settlements, commissions, coupons, and taxes" },
     { action: "process", resource: "finance", description: "Process and lock settlement payout batches" },
@@ -45,6 +52,14 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
 
     // Reauth / Settings
     { action: "access", resource: "settings", description: "Re-authenticate admin for sensitive settings access" },
+
+    // Staff Management (Super Admin only)
+    { action: "view", resource: "staff", description: "View staff members and roles" },
+    { action: "manage", resource: "staff", description: "Manage staff members and invitations" },
+
+    // Admin Settings (Super Admin only)
+    { action: "view", resource: "admin", description: "View administrative settings and configuration" },
+    { action: "manage", resource: "admin", description: "Manage administrative settings and configuration" },
   ];
 
   // 1. Idempotently upsert each permission
@@ -67,7 +82,10 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
   // 2. Profile Definitions & Assigned Canonical Keys
   const profileMappings: Record<string, string[]> = {
     "Super Admin": [
-      // Wildcard / full access handled automatically by Super Admin profile
+      "staff:view",
+      "staff:manage",
+      "admin:view",
+      "admin:manage",
     ],
     "Operations": [
       "dashboard:view",
@@ -81,6 +99,9 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
       "orders:view",
       "orders:cancel",
       "orders:assign_rider",
+      "products:view",
+      "products:manage",
+      "inventory:manage",
       "reports:view",
       "notifications:view",
       "notifications:manage",
@@ -89,6 +110,8 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
     ],
     "Finance": [
       "dashboard:view",
+      "orders:view",
+      "vendors:view",
       "finance:view",
       "finance:process",
       "finance:manage",
@@ -103,6 +126,7 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
       "orders:view",
       "vendors:view",
       "riders:view",
+      "products:view",
       "notifications:view",
       "notifications:manage",
       "support:view",
@@ -142,3 +166,38 @@ export async function seedAdminModulesPermissions(prisma: PrismaClient): Promise
     }
   }
 }
+
+// Standalone runner for safe shared/local execution (creates only system permissions/profiles, zero user assignments)
+async function runStandalone(): Promise<void> {
+  const { loadEnv, validateConfig } = await import("../../src/config/env.js");
+  const { getPrismaClient } = await import("../../src/database/client/prisma.js");
+
+  loadEnv();
+  const dbUrl = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+  if (!dbUrl) {
+    throw new Error("Missing DATABASE_URL / MIGRATION_DATABASE_URL");
+  }
+
+  const config = validateConfig({ ...process.env, DATABASE_URL: dbUrl });
+  const prisma = getPrismaClient(config);
+
+  try {
+    await seedAdminModulesPermissions(prisma);
+    console.log("[Seed] Admin modules permissions and profiles synced successfully.");
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  (process.argv[1].endsWith("admin-modules.seed.ts") ||
+    process.argv[1].endsWith("admin-modules.seed.js"));
+
+if (isDirectRun) {
+  runStandalone().catch((err) => {
+    console.error("[Seed] Error executing admin modules seed:", err);
+    process.exit(1);
+  });
+}
+

@@ -45,7 +45,11 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
   if (!isOpen || !order) return null;
 
-  const isReadOnly = order.status === 'Delivered' || order.status === 'Cancelled';
+  const isReadOnly =
+    order.status === 'Delivered' ||
+    order.status === 'Cancelled' ||
+    order.status === 'Refund Issued' ||
+    Boolean(order.isRefunded);
 
   // Filter available riders: Verified + Active + Online
   const availableRiders = initialRiders.filter(
@@ -59,6 +63,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     'Out for delivery': 'Delivered',
     Delivered: null,
     Cancelled: null,
+    'Refund Issued': null,
   };
 
   const nextStatus = nextStatusMap[order.status];
@@ -117,16 +122,17 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between pb-4 border-b border-primary/10">
             <div>
-              <div className="flex items-center gap-2.5">
-                <h2 className="font-heading text-xl md:text-2xl font-normal text-ink">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="font-heading text-xl md:text-2xl font-normal text-ink whitespace-nowrap font-mono">
                   {order.orderNumber}
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full font-sans text-xs font-medium bg-primary text-white">
-                  {order.status}
-                </span>
-                {order.isRefunded && (
-                  <span className="px-2 py-0.5 rounded-full font-sans text-[11px] font-medium bg-neutral text-primary border border-primary/20">
-                    Refunded
+                {order.isRefunded || order.status === 'Refund Issued' ? (
+                  <span className="px-2.5 py-0.5 rounded-full font-sans text-xs font-semibold bg-emerald-600 text-white shadow-xs">
+                    Refund Issued
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full font-sans text-xs font-medium bg-primary text-white">
+                    {order.status}
                   </span>
                 )}
               </div>
@@ -147,16 +153,45 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
           {/* Timeline */}
           <div className="py-4 border-b border-primary/10">
             <h4 className="font-sans text-xs font-medium text-ink/75 mb-3">Order Dispatch Pipeline</h4>
-            {order.status === 'Cancelled' ? (
+            {order.paymentMethod !== 'COD' && (order.isRefunded || order.status === 'Refund Issued') ? (
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-start gap-3">
+                <RotateCcw className="w-4 h-4 text-emerald-700 flex-shrink-0 mt-0.5" />
+                <div>
+                  <h5 className="font-sans text-xs font-semibold text-emerald-800">
+                    Refund Issued · ₹{order.totalAmount}
+                  </h5>
+                  <p className="font-sans text-xs text-ink/75 mt-0.5">
+                    Cancellation Reason: <strong>{order.cancelReason || 'Customer requested cancellation'}</strong>
+                  </p>
+                  <p className="font-sans text-[11px] text-ink/60 mt-0.5">
+                    Cancelled by: <strong className="capitalize">{order.cancelledBy || 'Admin'}</strong>
+                  </p>
+                  {order.cancelRemarks && (
+                    <p className="font-sans text-[11px] text-ink/55 mt-0.5">Remarks: {order.cancelRemarks}</p>
+                  )}
+                  <p className="font-sans text-[11px] text-emerald-700 mt-1 font-medium">
+                    ✓ Full refund of ₹{order.totalAmount} has been credited back to customer ({order.paymentMethod || 'Online'}).
+                  </p>
+                </div>
+              </div>
+            ) : order.status === 'Cancelled' ? (
               <div className="p-3.5 rounded-2xl bg-neutral/60 border border-primary/15 flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
                 <div>
                   <h5 className="font-sans text-xs font-medium text-primary">Order Cancelled</h5>
                   <p className="font-sans text-xs text-ink/75 mt-0.5">
-                    Reason: <strong>{order.cancelReason}</strong>
+                    Cancellation Reason: <strong>{order.cancelReason || 'Cancelled by admin'}</strong>
+                  </p>
+                  <p className="font-sans text-[11px] text-ink/60 mt-0.5">
+                    Cancelled by: <strong className="capitalize">{order.cancelledBy || 'Admin'}</strong>
                   </p>
                   {order.cancelRemarks && (
                     <p className="font-sans text-[11px] text-ink/55 mt-0.5">Remarks: {order.cancelRemarks}</p>
+                  )}
+                  {order.paymentMethod === 'COD' && (
+                    <p className="font-sans text-[11px] text-ink/60 mt-1 italic">
+                      Cash on Delivery (COD) — no payment was collected, no refund needed.
+                    </p>
                   )}
                 </div>
               </div>
@@ -229,7 +264,14 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 </div>
               </div>
 
-              {order.rider ? (
+              {order.status === 'Cancelled' || order.status === 'Refund Issued' || order.isRefunded ? (
+                <div className="py-1">
+                  <p className="font-sans text-xs font-medium text-ink/75">Not required</p>
+                  <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-neutral text-ink/50 text-[10px]">
+                    {order.status === 'Refund Issued' || order.isRefunded ? 'Refund Issued' : 'Order Cancelled'}
+                  </span>
+                </div>
+              ) : order.rider ? (
                 <>
                   <p className="font-sans text-xs font-medium text-ink leading-tight">{order.rider.name}</p>
                   <p className="font-sans text-[11px] text-ink/65 mt-0.5">{order.rider.phone}</p>
@@ -286,7 +328,15 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <tbody className="divide-y divide-primary/5 text-xs font-sans text-ink">
                   {order.items.map((it) => (
                     <tr key={it.id}>
-                      <td className="py-2 px-3 font-medium">{it.name}</td>
+                      <td className="py-2 px-3 font-medium">
+                        <div>{it.name}</div>
+                        {((it as any).gstPercentage !== undefined || (it as any).hsnCode) && (
+                          <div className="text-[10px] text-ink/50 font-normal">
+                            {(it as any).hsnCode ? `HSN: ${(it as any).hsnCode}` : ''}
+                            {(it as any).gstPercentage !== undefined ? ` · GST ${(it as any).gstPercentage}%` : ''}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2 px-3 text-ink/65">{it.unit}</td>
                       <td className="py-2 px-3 text-right">₹{it.price}</td>
                       <td className="py-2 px-3 text-center">{it.qty}</td>
@@ -309,7 +359,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   <span className="font-medium text-ink">₹{order.deliveryFee}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Taxes (GST 5%):</span>
+                  <span>Taxes (GST):</span>
                   <span className="font-medium text-ink">₹{order.tax}</span>
                 </div>
                 <div className="flex justify-between pt-2 border-t border-primary/10 text-sm font-heading text-primary">
@@ -323,16 +373,25 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
           {/* Admin Actions Footer */}
           <div className="pt-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              {/* Refund Button */}
-              {order.status === 'Cancelled' && !order.isRefunded && (
-                <button
-                  onClick={() => onRefundOrder(order.id)}
-                  className="px-4 py-2 rounded-full bg-secondary text-white font-sans text-xs font-medium hover:bg-secondary/90 transition-colors shadow-sm flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-secondary"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Issue Full Refund (₹{order.totalAmount})</span>
-                </button>
-              )}
+              {/* Refund Button / Badge */}
+              {order.paymentMethod !== 'COD' && (order.isRefunded || order.status === 'Refund Issued') ? (
+                <div className="px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-sans text-xs font-semibold flex items-center gap-1.5 shadow-2xs">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Refund Issued (₹{order.totalAmount})</span>
+                </div>
+              ) : order.status === 'Cancelled' ? (
+                order.paymentMethod === 'COD' ? (
+                  <span className="text-[11px] text-ink/50 italic px-2">COD order — no payment was collected</span>
+                ) : (
+                  <button
+                    onClick={() => onRefundOrder(order.id)}
+                    className="px-4 py-2 rounded-full bg-secondary text-white font-sans text-xs font-medium hover:bg-secondary/90 transition-colors shadow-sm flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-secondary"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Issue Full Refund (₹{order.totalAmount})</span>
+                  </button>
+                )
+              ) : null}
 
               {/* Cancel Button */}
               {!isReadOnly && (

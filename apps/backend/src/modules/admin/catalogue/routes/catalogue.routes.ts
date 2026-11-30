@@ -161,6 +161,12 @@ export function createCatalogueRouter(deps: CatalogueRouterDependencies): Router
     deps.productsController.moderate
   );
 
+  router.delete(
+    "/products/:id",
+    requirePermission("products", "manage"),
+    deps.productsController.delete
+  );
+
   // ---------------------------------------------------------------------------
   // Inventory
   // ---------------------------------------------------------------------------

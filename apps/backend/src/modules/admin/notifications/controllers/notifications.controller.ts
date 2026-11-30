@@ -36,7 +36,12 @@ export class NotificationsController {
 
       const idParam = req.params.id;
       const notificationId: string = (Array.isArray(idParam) ? idParam[0] : idParam) ?? "";
-      const result = await this.notificationsService.markRead(notificationId);
+      const result = await this.notificationsService.markRead(
+        req.adminUser.id,
+        notificationId,
+        req.ip,
+        req.headers["user-agent"]
+      );
       res.status(200).json(result);
     } catch (err) {
       next(err);
@@ -53,7 +58,11 @@ export class NotificationsController {
         throw new UnauthorizedError("Admin authentication required", ERROR_CODES.UNAUTHORIZED);
       }
 
-      const result = await this.notificationsService.markAllRead();
+      const result = await this.notificationsService.markAllRead(
+        req.adminUser.id,
+        req.ip,
+        req.headers["user-agent"]
+      );
       res.status(200).json(result);
     } catch (err) {
       next(err);

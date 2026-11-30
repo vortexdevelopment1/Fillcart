@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi } from "vitest";
 import type { Response } from "express";
 import {
@@ -169,11 +170,17 @@ describe("Phase A: Super Admin Bypass, Exact Enums & Verification Flow", () => {
       const mockPrisma: any = {
         $transaction: vi.fn((cb) => cb(mockPrisma)),
         vendor: {
-          findUnique: vi.fn().mockResolvedValue({ id: "vendor-1" }),
+          findUnique: vi.fn().mockResolvedValue({ id: "vendor-1", status: "PENDING_ONBOARDING", verificationStatus: "PENDING" }),
           update: vi.fn().mockResolvedValue({ id: "vendor-1" }),
         },
         rider: {
           findUnique: vi.fn().mockResolvedValue(null),
+        },
+        document: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: "doc-1", status: "APPROVED", isDeleted: false },
+            { id: "doc-2", status: "APPROVED", isDeleted: false },
+          ]),
         },
         adminAuditLog: {
           create: vi.fn().mockResolvedValue({ id: "audit-2" }),
@@ -197,6 +204,161 @@ describe("Phase A: Super Admin Bypass, Exact Enums & Verification Flow", () => {
             status: "ACTIVE",
             verificationStatus: "APPROVED",
             statusChangedByUserId: "admin-1",
+          }),
+        })
+      );
+      expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            targetType: "VENDOR",
+            action: "APPROVE",
+            changesSummary: expect.objectContaining({
+              after: expect.objectContaining({ verificationStatus: "APPROVED" }),
+            }),
+          }),
+        })
+      );
+    });
+
+    it("applicantDecision rejects approval with 409 Conflict if KYC documents are pending or unapproved", async () => {
+      const mockPrisma: any = {
+        $transaction: vi.fn((cb) => cb(mockPrisma)),
+        vendor: {
+          findUnique: vi.fn().mockResolvedValue({ id: "vendor-1", status: "PENDING_ONBOARDING", verificationStatus: "PENDING" }),
+        },
+        rider: { findUnique: vi.fn().mockResolvedValue(null) },
+        document: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: "doc-1", status: "APPROVED", isDeleted: false },
+            { id: "doc-2", status: "PENDING", isDeleted: false },
+          ]),
+        },
+      };
+
+      const service = new VerificationService(mockPrisma);
+      await expect(
+        service.applicantDecision("vendor-1", "admin-1", { decision: "APPROVED", notes: "Pass" })
+      ).rejects.toThrow("all required KYC documents must be approved first");
+    });
+
+    it("applicantDecision rejects approval with 409 Conflict if applicant has no KYC documents", async () => {
+      const mockPrisma: any = {
+        $transaction: vi.fn((cb) => cb(mockPrisma)),
+        vendor: {
+          findUnique: vi.fn().mockResolvedValue({ id: "vendor-1", status: "PENDING_ONBOARDING", verificationStatus: "PENDING" }),
+        },
+        rider: { findUnique: vi.fn().mockResolvedValue(null) },
+        document: {
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+      };
+
+      const service = new VerificationService(mockPrisma);
+      await expect(
+        service.applicantDecision("vendor-1", "admin-1", { decision: "APPROVED", notes: "Pass" })
+      ).rejects.toThrow("no required KYC documents found for this applicant");
+    });
+
+    it("applicantDecision requires a reason/notes when rejecting an applicant (400)", async () => {
+      const mockPrisma: any = {
+        $transaction: vi.fn((cb) => cb(mockPrisma)),
+        vendor: {
+          findUnique: vi.fn().mockResolvedValue({ id: "vendor-1" }),
+        },
+      };
+
+      const service = new VerificationService(mockPrisma);
+      await expect(
+        service.applicantDecision("vendor-1", "admin-1", { decision: "REJECTED", notes: "" })
+      ).rejects.toThrow("Rejection requires a reason");
+    });
+
+    it("applicantDecision allows approval when optional document is pending but required documents are approved", async () => {
+      const mockPrisma: any = {
+        $transaction: vi.fn((cb) => cb(mockPrisma)),
+        vendor: {
+          findUnique: vi.fn().mockResolvedValue({ id: "vendor-1", status: "PENDING_ONBOARDING", verificationStatus: "PENDING", businessCategory: "GROCERY" }),
+          update: vi.fn().mockResolvedValue({ id: "vendor-1" }),
+        },
+        rider: { findUnique: vi.fn().mockResolvedValue(null) },
+        documentType: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: "dt-req", code: "GST", name: "GST Certificate", requirementLevel: "REQUIRED", isCategorySpecific: false },
+          ]),
+        },
+        document: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: "doc-1", documentTypeId: "dt-req", status: "APPROVED", isDeleted: false, documentType: { requirementLevel: "REQUIRED" } },
+            { id: "doc-2", documentTypeId: "dt-opt", status: "PENDING", isDeleted: false, documentType: { requirementLevel: "OPTIONAL" } },
+          ]),
+        },
+        adminAuditLog: {
+          create: vi.fn().mockResolvedValue({ id: "audit-opt" }),
+        },
+      };
+
+      const service = new VerificationService(mockPrisma);
+      const res = await service.applicantDecision("vendor-1", "admin-1", {
+        decision: "APPROVED",
+        notes: "Approved with optional doc pending",
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.verificationStatus).toBe("APPROVED");
+      expect(res.status).toBe("ACTIVE");
+      expect(mockPrisma.vendor.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: "ACTIVE",
+            verificationStatus: "APPROVED",
+          }),
+        })
+      );
+    });
+
+    it("applicantDecision successfully rejects applicant with reason, sets verificationStatus to REJECTED, and keeps account status unchanged (not SUSPENDED)", async () => {
+      const mockPrisma: any = {
+        $transaction: vi.fn((cb) => cb(mockPrisma)),
+        vendor: {
+          findUnique: vi.fn().mockResolvedValue({ id: "vendor-1", status: "PENDING_ONBOARDING", verificationStatus: "PENDING" }),
+          update: vi.fn().mockResolvedValue({ id: "vendor-1" }),
+        },
+        rider: { findUnique: vi.fn().mockResolvedValue(null) },
+        adminAuditLog: {
+          create: vi.fn().mockResolvedValue({ id: "audit-rej" }),
+        },
+      };
+
+      const service = new VerificationService(mockPrisma);
+      const res = await service.applicantDecision("vendor-1", "admin-1", {
+        decision: "REJECTED",
+        notes: "Invalid GST certificate",
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.verificationStatus).toBe("REJECTED");
+      expect(res.status).toBe("PENDING_ONBOARDING");
+      expect(mockPrisma.vendor.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            verificationStatus: "REJECTED",
+            status: "PENDING_ONBOARDING",
+            statusReason: "Invalid GST certificate",
+          }),
+        })
+      );
+      expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: "REJECT",
+            changesSummary: expect.objectContaining({
+              before: expect.objectContaining({ status: "PENDING_ONBOARDING" }),
+              after: expect.objectContaining({
+                verificationStatus: "REJECTED",
+                status: "PENDING_ONBOARDING",
+                reason: "Invalid GST certificate",
+              }),
+            }),
           }),
         })
       );

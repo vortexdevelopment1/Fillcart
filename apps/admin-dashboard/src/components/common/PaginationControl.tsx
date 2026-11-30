@@ -99,37 +99,22 @@ export const PaginationControl: React.FC<PaginationControlProps> = ({
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        {/* Number buttons */}
-        {pages.map((p, idx) => {
-          if (p === '...') {
-            return (
-              <span
-                key={`ell-${idx}`}
-                className="w-8 h-8 flex items-center justify-center text-[12px] font-sans text-ink/40"
-              >
-                ...
-              </span>
-            );
-          }
-
-          const isActive = p === currentPage;
-          return (
-            <button
-              key={p}
-              type="button"
-              onClick={() => onPageChange(p)}
-              aria-label={`Page ${p}`}
-              aria-current={isActive ? 'page' : undefined}
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-sans transition-all focus:ring-2 focus:ring-secondary focus:outline-none ${
-                isActive
-                  ? 'bg-primary text-white font-medium border-transparent shadow-xs'
-                  : 'bg-white border border-primary/10 text-primary hover:bg-neutral'
-              }`}
-            >
-              {p}
-            </button>
-          );
-        })}
+        {/* Number indicator (Clean current page badge with total) */}
+        <div className="flex items-center gap-1 px-1">
+          <button
+            type="button"
+            aria-label={`Current Page ${currentPage}`}
+            aria-current="page"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-sans bg-primary text-white font-medium shadow-xs select-none"
+          >
+            {currentPage}
+          </button>
+          {totalPages > 1 && (
+            <span className="text-[11px] font-sans text-ink/50 pl-0.5 select-none">
+              / {totalPages}
+            </span>
+          )}
+        </div>
 
         {/* > Next Button */}
         <button

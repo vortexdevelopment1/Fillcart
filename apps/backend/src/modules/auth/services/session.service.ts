@@ -14,6 +14,7 @@ import type {
   UserStatus,
   AuthTokens,
 } from "@fillcart/shared-types";
+import { recordAdminAudit } from "../../admin/utils/audit-logger.js";
 
 export class SessionService {
   constructor(
@@ -146,6 +147,23 @@ export class SessionService {
           isRevoked: false,
         },
       });
+
+      if (user.accountType === "ADMIN") {
+        await tx.authAuditLog.create({
+          data: {
+            id: crypto.randomUUID(),
+            actorType: "USER",
+            actorId: user.id,
+            actorUserId: user.id,
+            targetType: "SessionFamily",
+            targetId: sessionId,
+            targetUserId: user.id,
+            action: "ADMIN_LOGIN_SUCCESS",
+            ipAddress: clientInfo?.ipAddress,
+            userAgent: clientInfo?.userAgent,
+          },
+        });
+      }
     });
 
     const roleName = user.role?.name;
@@ -349,6 +367,35 @@ export class SessionService {
         revokedAt: new Date(),
         revocationReason: "USER_LOGOUT",
       },
+    });
+  }
+
+  public async revokeAdminSessionWithAudit(
+    sessionId: string,
+    adminUserId: string,
+    clientInfo?: { ipAddress?: string; userAgent?: string }
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const session = await tx.sessionFamily.findUnique({ where: { id: sessionId } });
+      if (!session || session.userId !== adminUserId || session.isRevoked) return;
+
+      await tx.sessionFamily.update({
+        where: { id: sessionId },
+        data: { isRevoked: true, revokedAt: new Date(), revocationReason: "USER_LOGOUT" },
+      });
+      await recordAdminAudit(tx, {
+        adminUserId,
+        action: "UPDATE",
+        targetType: "STAFF",
+        targetId: adminUserId,
+        changesSummary: {
+          actionName: "admin.logout",
+          before: { sessionId, isRevoked: false },
+          after: { sessionId, isRevoked: true },
+        },
+        ipAddress: clientInfo?.ipAddress,
+        userAgent: clientInfo?.userAgent,
+      });
     });
   }
 

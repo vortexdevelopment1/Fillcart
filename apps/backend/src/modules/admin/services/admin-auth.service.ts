@@ -56,7 +56,7 @@ export class AdminAuthService {
 
       throw new ForbiddenError(
         "Too many failed verification attempts. Please wait 60 seconds before trying again.",
-        ERROR_CODES.ACCOUNT_LOCKED
+        ERROR_CODES.SETTINGS_ACCESS_LOCKED
       );
     }
 
