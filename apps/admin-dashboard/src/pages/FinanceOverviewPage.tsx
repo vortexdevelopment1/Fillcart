@@ -144,71 +144,71 @@ export const FinanceOverviewPage: React.FC<FinanceOverviewPageProps> = ({ onSele
       {/* 1. 4 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 min-[1280px]:grid-cols-4 gap-3">
         {/* Card 1: Total Revenue (Primary Dark) */}
-        <div className="p-4 rounded-[22px] bg-primary text-white flex flex-col justify-between h-[126px] shadow-sm">
+        <div className="p-4 rounded-[22px] bg-primary text-white flex flex-col justify-between h-[132px] shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="font-sans text-xs font-medium text-white/80">Total Revenue MTD</span>
-            <DollarSign className="w-4 h-4 text-white/70" />
+            <span className="font-sans text-xs font-medium text-white/90">Total Revenue MTD</span>
+            <DollarSign className="w-4 h-4 text-white/90 shrink-0" />
           </div>
-          <div>
-            <span className="font-heading text-2xl font-normal text-white leading-none block">
+          <div className="my-1">
+            <span className="font-heading text-2xl font-normal text-white leading-none block truncate">
               ₹{totalRevenue.toLocaleString()}
             </span>
-            <span className="font-sans text-[11px] text-white/60 mt-0.5 block">
+            <span className="font-sans text-[11px] text-white/80 mt-1 block">
               +14.2% MoM growth rate
             </span>
           </div>
-          <HatchBar progress={78} colorScheme="secondary" height={8} />
+          <HatchBar progress={78} colorScheme="secondary" height={8} solid />
         </div>
 
         {/* Card 2: Commission Earned (Secondary) */}
-        <div className="p-4 rounded-[22px] bg-secondary text-white flex flex-col justify-between h-[126px] shadow-sm">
+        <div className="p-4 rounded-[22px] bg-secondary text-white flex flex-col justify-between h-[132px] shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="font-sans text-xs font-medium text-white/80">Commission Earned</span>
-            <TrendingUp className="w-4 h-4 text-white/80" />
+            <span className="font-sans text-xs font-medium text-white">Commission Earned</span>
+            <TrendingUp className="w-4 h-4 text-white shrink-0" />
           </div>
-          <div>
-            <span className="font-heading text-2xl font-normal text-white leading-none block">
+          <div className="my-1">
+            <span className="font-heading text-2xl font-normal text-white leading-none block truncate">
               ₹{commissionEarned.toLocaleString()}
             </span>
-            <span className="font-sans text-[11px] text-white/70 mt-0.5 block">
+            <span className="font-sans text-[11px] text-white font-medium mt-1 block">
               12.0% weighted take rate
             </span>
           </div>
-          <HatchBar progress={65} colorScheme="white" height={8} />
+          <HatchBar progress={65} colorScheme="white" height={8} solid />
         </div>
 
         {/* Card 3: Pending Settlements (Neutral) */}
-        <div className="p-4 rounded-[22px] bg-neutral border border-primary/10 flex flex-col justify-between h-[126px]">
+        <div className="p-4 rounded-[22px] bg-neutral border border-primary/10 flex flex-col justify-between h-[132px] shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="font-sans text-xs font-medium text-ink/75">Pending Settlements</span>
-            <Clock className="w-4 h-4 text-primary" />
+            <span className="font-sans text-xs font-medium text-ink/80">Pending Settlements</span>
+            <Clock className="w-4 h-4 text-primary shrink-0" />
           </div>
-          <div>
-            <span className="font-heading text-2xl font-normal text-primary leading-none block">
+          <div className="my-1">
+            <span className="font-heading text-2xl font-normal text-primary leading-none block truncate">
               ₹{pendingSettlementTotal.toLocaleString()}
             </span>
-            <span className="font-sans text-[11px] text-ink/60 mt-0.5 block">
+            <span className="font-sans text-[11px] text-ink/70 mt-1 block">
               14 vendor batches awaiting release
             </span>
           </div>
-          <HatchBar progress={52} colorScheme="primary" height={8} />
+          <HatchBar progress={52} colorScheme="neutral" height={8} solid />
         </div>
 
         {/* Card 4: Refunds (White) */}
-        <div className="p-4 rounded-[22px] bg-white border border-primary/15 shadow-sm flex flex-col justify-between h-[126px]">
+        <div className="p-4 rounded-[22px] bg-white border border-primary/15 flex flex-col justify-between h-[132px] shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="font-sans text-xs font-medium text-ink/75">Refunds Issued</span>
-            <RotateCcw className="w-4 h-4 text-primary" />
+            <span className="font-sans text-xs font-medium text-ink/80">Refunds Issued</span>
+            <RotateCcw className="w-4 h-4 text-primary shrink-0" />
           </div>
-          <div>
-            <span className="font-heading text-2xl font-normal text-primary leading-none block">
+          <div className="my-1">
+            <span className="font-heading text-2xl font-normal text-primary leading-none block truncate">
               ₹{refundsTotal.toLocaleString()}
             </span>
-            <span className="font-sans text-[11px] text-ink/60 mt-0.5 block">
+            <span className="font-sans text-[11px] text-ink/70 mt-1 block">
               1.48% platform refund ratio
             </span>
           </div>
-          <HatchBar progress={18} colorScheme="neutral" height={8} />
+          <HatchBar progress={18} colorScheme="neutral" height={8} solid />
         </div>
       </div>
 
