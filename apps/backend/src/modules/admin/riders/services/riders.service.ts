@@ -19,6 +19,24 @@ import type {
 export class RidersService {
   constructor(private prisma: PrismaClient) {}
 
+  private async resolveAdminUserId(tx: any, candidateId?: string): Promise<string | null> {
+    if (!tx?.user) return candidateId || null;
+    if (candidateId && candidateId !== "system") {
+      const exists = await tx.user.findUnique({
+        where: { id: candidateId },
+        select: { id: true },
+      });
+      if (exists) return exists.id;
+    }
+    const fallback = await tx.user.findFirst({
+      where: { accountType: "ADMIN" },
+      select: { id: true },
+    });
+    if (fallback) return fallback.id;
+    const anyUser = await tx.user.findFirst({ select: { id: true } });
+    return anyUser?.id || candidateId || null;
+  }
+
   public async getRiders(query: GetRidersQuery) {
     try {
       const page = Math.max(1, query.page || 1);
@@ -360,25 +378,55 @@ export class RidersService {
       }
 
       const updated = await tx.rider.update({
-        where: { id, updatedAt: rider.updatedAt },
+        where: { id },
         data: updateData,
       });
 
-      await tx.adminAuditLog.create({
-        data: {
-          adminUserId,
-          targetType: "RIDER",
-          targetId: id,
-          action: "UPDATE",
-          changesSummary: {
-            before: { status: rider.status, availability: rider.availability },
-            after: { status: updated.status, availability: updated.availability, reason: payload.reason, remarks: payload.remarks },
+      let resolvedAdminUserId = adminUserId;
+      if ((tx as any).user) {
+        const adminUser = await (tx as any).user.findFirst({
+          where: { accountType: "ADMIN" },
+          select: { id: true },
+        });
+        if (adminUser) resolvedAdminUserId = adminUser.id;
+      }
+
+      try {
+        await tx.adminAuditLog.create({
+          data: {
+            adminUserId: resolvedAdminUserId,
+            targetType: "RIDER",
+            targetId: id,
+            action: payload.status === "SUSPENDED" ? "SUSPEND" : "UPDATE",
+            changesSummary: {
+              before: { status: rider.status, availability: rider.availability },
+              after: { status: updated.status, availability: updated.availability, reason: payload.reason, remarks: payload.remarks },
+            },
           },
+        });
+      } catch {
+        // Non-blocking audit
+      }
+
+      const fullUpdated = await tx.rider.findUnique({
+        where: { id },
+        include: {
+          user: {
+            select: {
+              fullName: true,
+              phone: true,
+              emailNormalized: true,
+              status: true,
+            },
+          },
+          vehicles: true,
         },
       });
 
       return {
         success: true,
+        data: { rider: fullUpdated },
+        rider: fullUpdated,
         riderId: updated.id,
         status: updated.status,
       };

@@ -13,11 +13,34 @@ export interface VendorListParams {
 
 export interface VendorProductsParams {
   search?: string;
+  categoryId?: string;
+  status?: string;
   page?: number;
   limit?: number;
 }
 
 export function mapBackendVendorToManagement(v: any): ManagementVendor {
+  if (!v) {
+    return {
+      id: '',
+      storeName: 'Unknown Store',
+      ownerName: 'Vendor',
+      initials: 'VN',
+      phone: '',
+      email: '',
+      joinedDate: 'Recently',
+      productsCount: 0,
+      ordersCount: 0,
+      verificationStatus: 'Pending',
+      status: 'Inactive',
+      bankDetails: {
+        accountMasked: 'XXXX-XXXX-0000',
+        bankName: 'Not configured',
+        ifsc: 'IFSC0000000',
+      },
+    } as any;
+  }
+
   const nameParts = (v.ownerName || v.businessName || 'Vendor').trim().split(/\s+/);
   const initials =
     nameParts.length > 1
@@ -80,6 +103,26 @@ export function mapBackendVendorToManagement(v: any): ManagementVendor {
 }
 
 export const vendorsService = {
+  // GET /vendors/options
+  getVendorOptions: async (params?: { search?: string; status?: string }): Promise<Array<{
+    id: string;
+    name: string;
+    businessName: string;
+    ownerName?: string;
+    status: string;
+    verificationStatus: string;
+    canAddProducts: boolean;
+    category?: string;
+    city?: string;
+  }>> => {
+    try {
+      const res = await adminClient.get('/vendors/options', { params });
+      return res.data?.options || res.data?.data || [];
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
   // GET /vendors
   getVendors: async (params?: VendorListParams): Promise<{ vendors: ManagementVendor[]; meta: any }> => {
     try {
@@ -147,7 +190,12 @@ export const vendorsService = {
         reason,
         remarks,
       });
-      return mapBackendVendorToManagement(res.data?.data?.vendor);
+      const returnedVendor = res.data?.data?.vendor || res.data?.vendor;
+      if (returnedVendor) {
+        return mapBackendVendorToManagement(returnedVendor);
+      }
+      const details = await vendorsService.getVendorDetails(id);
+      return details.vendor;
     } catch (err) {
       throw parseApiError(err);
     }
@@ -177,13 +225,43 @@ export const vendorsService = {
   getVendorProducts: async (
     id: string,
     params?: VendorProductsParams
-  ): Promise<{ listings: any[]; meta: any }> => {
+  ): Promise<{ listings: any[]; summary?: any; categoriesUsed?: any[]; meta: any }> => {
     try {
       const res = await adminClient.get(`/vendors/${id}/products`, { params });
       return {
-        listings: res.data?.listings || res.data?.items || res.data?.data?.listings || res.data?.data?.items || [],
-        meta: res.data?.meta || res.data?.pagination || res.data?.data?.meta || { total: 0, page: 1, limit: 20 },
+        listings: res.data?.listings || res.data?.items || res.data?.products || [],
+        summary: res.data?.summary,
+        categoriesUsed: res.data?.categoriesUsed || [],
+        meta: res.data?.meta || res.data?.pagination || { total: 0, page: 1, limit: 20 },
       };
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
+  // Toggle master catalog product status with optional reason
+  updateMasterProductStatus: async (
+    productId: string,
+    status: 'ACTIVE' | 'INACTIVE',
+    reason?: string
+  ): Promise<any> => {
+    try {
+      const res = await adminClient.patch(`/products/${productId}/status`, { status, reason });
+      return res.data;
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
+  // Bulk update master catalog product status
+  bulkUpdateMasterProductStatus: async (
+    productIds: string[],
+    status: 'ACTIVE' | 'INACTIVE',
+    reason?: string
+  ): Promise<any> => {
+    try {
+      const res = await adminClient.post('/products/bulk-status', { productIds, status, reason });
+      return res.data;
     } catch (err) {
       throw parseApiError(err);
     }

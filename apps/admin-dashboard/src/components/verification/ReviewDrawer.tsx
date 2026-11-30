@@ -4,7 +4,7 @@ import { StatusBadge } from './StatusBadge';
 import { DocumentCard } from './DocumentCard';
 import { CustomSelect } from '../common/CustomSelect';
 import { Lightbox } from './Lightbox';
-import { X } from 'lucide-react';
+import { X, AlertCircle, AlertTriangle } from 'lucide-react';
 
 interface ReviewDrawerProps {
   isOpen: boolean;
@@ -14,7 +14,7 @@ interface ReviewDrawerProps {
   onRejectDoc: (applicantId: string, docId: string, reason: string, remarks?: string) => void;
   onApproveAll: (applicantId: string) => void;
   onRequestReupload: (applicantId: string) => void;
-  onRejectApplication: (applicantId: string) => void;
+  onRejectApplication: (applicantId: string, reason?: string, remarks?: string) => Promise<void> | void;
   onApproveApplication?: (applicantId: string) => void;
   onApproveStep?: (applicantId: string) => void;
   onUpdateVehicleType?: (
@@ -22,6 +22,16 @@ interface ReviewDrawerProps {
     vehicleType: 'Motorcycle' | 'Scooter' | 'Electric' | 'Bicycle' | 'On foot'
   ) => void;
 }
+
+const APPLICATION_REJECT_REASONS = [
+  'Documents unreadable or incomplete',
+  'Fraudulent documents / Invalid credentials',
+  'FSSAI / Business license invalid or expired',
+  'Vehicle details / RC / Insurance mismatch',
+  'Address verification failed / Location not reachable',
+  'Policy violation / Prohibited catalog category',
+  'Other reason',
+];
 
 export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
   isOpen,
@@ -38,6 +48,10 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
 }) => {
   const [lightboxDoc, setLightboxDoc] = useState<string | null>(null);
   const [stepApproved, setStepApproved] = useState(false);
+  const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState(APPLICATION_REJECT_REASONS[0]);
+  const [rejectRemarks, setRejectRemarks] = useState('');
+  const [isSubmittingRejection, setIsSubmittingRejection] = useState(false);
 
   useEffect(() => {
     if (applicant) {
@@ -131,6 +145,29 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
 
           {/* Scrollable Middle Area: Info Grid + Documents Grid + Timeline */}
           <div className="flex-1 min-h-0 overflow-y-auto p-5 min-[700px]:p-6 space-y-6">
+            {/* Rejection Alert Banner if rejected */}
+            {applicant.status === 'Rejected' && (
+              <div className="p-4 rounded-[16px] bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-3 animate-fade-in">
+                <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-sans text-xs font-bold text-rose-900 leading-tight">
+                      Application Rejected
+                    </h4>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300">
+                      User Notified
+                    </span>
+                  </div>
+                  <p className="text-xs text-rose-800 mt-1 leading-relaxed">
+                    <strong>Reason:</strong> {applicant.statusReason || applicant.rejectReason || 'Application rejected by reviewer'}
+                  </p>
+                  <p className="text-[11px] text-rose-600/90 mt-1">
+                    Notification has been dispatched to the {applicant.type.toLowerCase()}. They will see this reason in their portal.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Applicant info grid: 4 columns in 1 row on desktop, 2 columns on mobile */}
             <div className="grid grid-cols-2 min-[700px]:grid-cols-4 gap-3 p-3.5 rounded-[16px] bg-neutral border border-primary/10 text-xs font-sans">
               <div>
@@ -145,8 +182,7 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
                         | 'Motorcycle'
                         | 'Scooter'
                         | 'Electric'
-                        | 'Bicycle'
-                        | 'On foot';
+                        | 'Bicycle';
                       onUpdateVehicleType?.(applicant.id, newType);
                     }}
                     className="mt-0.5 px-2 py-0.5 rounded-[8px] border border-primary/20 bg-white text-primary font-medium text-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
@@ -154,8 +190,7 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
                     <option value="Motorcycle">Motorcycle</option>
                     <option value="Scooter">Scooter</option>
                     <option value="Electric">Electric</option>
-                    <option value="Bicycle">Bicycle (No motor docs)</option>
-                    <option value="On foot">On foot (No motor docs)</option>
+                    <option value="Bicycle">Bicycle (Eco)</option>
                   </CustomSelect>
                 ) : (
                   <span className="font-medium text-primary mt-0.5 block truncate">
@@ -198,19 +233,25 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
               </div>
 
               {/* 2-column grid on desktop, 1 column on mobile (<700px) */}
-              <div className="grid grid-cols-1 min-[700px]:grid-cols-2 gap-3 mb-4 items-start">
-                {applicant.documents.map((doc) => (
-                  <DocumentCard
-                    key={doc.id}
-                    document={doc}
-                    onPreview={(name) => setLightboxDoc(name)}
-                    onApprove={(docId) => onApproveDoc(applicant.id, docId)}
-                    onReject={(docId, reason, remarks) =>
-                      onRejectDoc(applicant.id, docId, reason, remarks)
-                    }
-                  />
-                ))}
-              </div>
+              {applicant.hasUploadedDocuments === false ? (
+                <div className="mb-4 rounded-[14px] border border-primary/10 bg-neutral px-4 py-3 text-xs font-sans text-ink/65">
+                  No documents uploaded · 0 of {applicableDocs.length} applicable documents received.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 min-[700px]:grid-cols-2 gap-3 mb-4 items-start">
+                  {applicant.documents.map((doc) => (
+                    <DocumentCard
+                      key={doc.id}
+                      document={doc}
+                      onPreview={(name) => setLightboxDoc(name)}
+                      onApprove={(docId) => onApproveDoc(applicant.id, docId)}
+                      onReject={(docId, reason, remarks) =>
+                        onRejectDoc(applicant.id, docId, reason, remarks)
+                      }
+                    />
+                  ))}
+                </div>
+              )}
 
               {/* Separate Verification Step Card */}
               <div className="p-4 rounded-[18px] bg-white border border-primary/15 shadow-xs">
@@ -283,7 +324,7 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
 
           {/* Sticky Footer Actions */}
           <div className="p-3 sm:p-[14px_24px] bg-white border-t border-primary/10 flex flex-col min-[600px]:flex-row items-center gap-2 sm:gap-2.5 flex-shrink-0">
-            {applicant.status !== 'Approved' && (
+            {applicant.status !== 'Approved' && applicant.hasUploadedDocuments !== false && (
               <button
                 type="button"
                 onClick={() => onApproveAll(applicant.id)}
@@ -302,8 +343,12 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
             {applicant.status !== 'Rejected' && (
               <button
                 type="button"
-                onClick={() => onRejectApplication(applicant.id)}
-                className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary whitespace-nowrap text-center"
+                onClick={() => {
+                  setRejectReason(APPLICATION_REJECT_REASONS[0]);
+                  setRejectRemarks('');
+                  setIsRejectModalOpen(true);
+                }}
+                className="w-full min-[600px]:flex-1 py-2 sm:py-2.5 px-3 rounded-full text-xs font-sans bg-rose-600 text-white font-medium hover:bg-rose-700 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-rose-400 whitespace-nowrap text-center shadow-xs"
               >
                 Reject application
               </button>
@@ -311,6 +356,106 @@ export const ReviewDrawer: React.FC<ReviewDrawerProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Rejection Reason Prompt Modal */}
+      {isRejectModalOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-ink/50 backdrop-blur-xs animate-fade-in"
+          onClick={() => setIsRejectModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-[24px] p-6 max-w-md w-full shadow-2xl border border-primary/10 relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-primary/10">
+              <div className="flex items-center gap-2 text-rose-600">
+                <AlertTriangle className="w-5 h-5" />
+                <h3 className="font-heading text-base font-normal text-ink">
+                  Reject {applicant.type} Application
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRejectModalOpen(false)}
+                className="w-7 h-7 rounded-full hover:bg-neutral flex items-center justify-center text-ink/50 hover:text-ink transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-ink/70 mb-3 font-sans">
+              Rejecting <strong className="text-ink font-semibold">"{applicant.name}"</strong> will notify the applicant immediately with the reason specified below.
+            </p>
+
+            <div className="space-y-3 font-sans text-xs mb-5">
+              <div>
+                <label className="block text-ink/75 font-medium mb-1">
+                  Primary Rejection Reason *
+                </label>
+                <CustomSelect
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-primary/20 text-ink focus:outline-none focus:ring-2 focus:ring-secondary text-xs"
+                >
+                  {APPLICATION_REJECT_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </CustomSelect>
+              </div>
+
+              <div>
+                <label className="block text-ink/75 font-medium mb-1">
+                  Detailed Remarks / Notice for Applicant {rejectReason === 'Other reason' && <span className="text-rose-500">*</span>}
+                </label>
+                <textarea
+                  rows={3}
+                  value={rejectRemarks}
+                  onChange={(e) => setRejectRemarks(e.target.value)}
+                  placeholder="Explain why this application was rejected so the user can fix the issue..."
+                  className="w-full p-2.5 rounded-xl border border-primary/20 text-ink focus:outline-none focus:ring-2 focus:ring-secondary resize-none text-xs"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] leading-relaxed">
+                <strong>Notice:</strong> This reason will be recorded in audit logs and sent to the applicant's account notification inbox.
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-primary/10">
+              <button
+                type="button"
+                onClick={() => setIsRejectModalOpen(false)}
+                className="px-4 py-2 rounded-full border border-primary/20 text-ink/70 font-sans text-xs font-medium hover:bg-neutral transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSubmittingRejection || (rejectReason === 'Other reason' && !rejectRemarks.trim())}
+                onClick={async () => {
+                  const finalReason = rejectRemarks.trim()
+                    ? `${rejectReason !== 'Other reason' ? `${rejectReason} — ` : ''}${rejectRemarks.trim()}`
+                    : rejectReason;
+                    setIsSubmittingRejection(true);
+                    try {
+                      await onRejectApplication(applicant.id, finalReason, rejectRemarks.trim() || undefined);
+                      setIsRejectModalOpen(false);
+                    } catch {
+                      // Keep the rejection dialog open so the admin can retry.
+                    } finally {
+                      setIsSubmittingRejection(false);
+                    }
+                }}
+                className="px-5 py-2 rounded-full bg-rose-600 text-white font-sans text-xs font-medium hover:bg-rose-700 shadow-sm transition-colors disabled:opacity-50"
+              >
+                {isSubmittingRejection ? 'Saving…' : 'Confirm Rejection & Send Notice'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Lightbox for document preview */}
       <Lightbox

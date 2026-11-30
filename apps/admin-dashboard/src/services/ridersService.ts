@@ -13,6 +13,24 @@ export interface RiderListParams {
 }
 
 export function mapBackendRiderToManagement(r: any): ManagementRider {
+  if (!r) {
+    return {
+      id: '',
+      name: '',
+      initials: 'RD',
+      phone: '',
+      email: '',
+      city: '',
+      status: 'Inactive',
+      verificationStatus: 'Pending',
+      rating: 5.0,
+      joiningDate: '',
+      vehicleType: 'Motorcycle',
+      availability: 'Offline',
+      liveStatus: 'Offline',
+    } as any;
+  }
+
   const nameParts = (r.fullName || 'Rider').trim().split(/\s+/);
   const initials =
     nameParts.length > 1
@@ -151,7 +169,11 @@ export const ridersService = {
         reason,
         remarks,
       });
-      return mapBackendRiderToManagement(res.data?.data?.rider);
+      const returnedRider = res.data?.data?.rider || res.data?.rider;
+      if (returnedRider) {
+        return mapBackendRiderToManagement(returnedRider);
+      }
+      return await ridersService.getRiderDetails(id);
     } catch (err) {
       throw parseApiError(err);
     }
@@ -188,7 +210,7 @@ export const ridersService = {
   getRiderDocuments: async (id: string): Promise<any[]> => {
     try {
       const res = await adminClient.get(`/riders/${id}/documents`);
-      return res.data?.data?.documents || [];
+      return res.data?.documents || res.data?.data?.documents || [];
     } catch (err) {
       throw parseApiError(err);
     }

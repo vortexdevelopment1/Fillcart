@@ -565,6 +565,22 @@ export const adminApi = {
   },
 
   /**
+   * DELETE /api/v1/admin/categories/:id
+   */
+  deleteCategory: async (id: string): Promise<{ id: string; isDeleted: boolean; message: string }> => {
+    if (isMockMode()) {
+      await new Promise((r) => setTimeout(r, 150));
+      return { id, isDeleted: true, message: 'Category deleted' };
+    }
+    try {
+      const res = await adminClient.delete<{ id: string; isDeleted: boolean; message: string }>(`/categories/${id}`);
+      return res.data;
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
+  /**
    * PUT /api/v1/admin/categories/reorder
    */
   reorderCategories: async (items: ReorderCategoryItem[]): Promise<{ reordered: ReorderCategoryItem[] }> => {
@@ -868,7 +884,11 @@ export const adminApi = {
   /**
    * PATCH /api/v1/admin/products/:id/status
    */
-  updateProductStatus: async (id: string, status: 'ACTIVE' | 'INACTIVE' | 'DRAFT' | 'ARCHIVED'): Promise<BackendProductItem> => {
+  updateProductStatus: async (
+    id: string,
+    status: 'ACTIVE' | 'INACTIVE' | 'DRAFT' | 'ARCHIVED',
+    reason?: string
+  ): Promise<BackendProductItem> => {
     if (isMockMode()) {
       await new Promise((r) => setTimeout(r, 200));
       return {
@@ -886,7 +906,23 @@ export const adminApi = {
     }
 
     try {
-      const res = await adminClient.patch<BackendProductItem>(`/products/${id}/status`, { status });
+      const res = await adminClient.patch<BackendProductItem>(`/products/${id}/status`, { status, reason });
+      return res.data;
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
+  /**
+   * DELETE /api/v1/admin/products/:id
+   */
+  deleteProduct: async (id: string): Promise<{ id: string; isDeleted: boolean; message: string }> => {
+    if (isMockMode()) {
+      await new Promise((r) => setTimeout(r, 150));
+      return { id, isDeleted: true, message: 'Product deleted' };
+    }
+    try {
+      const res = await adminClient.delete<{ id: string; isDeleted: boolean; message: string }>(`/products/${id}`);
       return res.data;
     } catch (err) {
       throw parseApiError(err);
@@ -1269,6 +1305,24 @@ export const adminApi = {
 
     try {
       const res = await adminClient.post<SupportTicketItem>('/support/tickets', payload);
+      return res.data;
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
+  getTaxes: async (): Promise<{ taxSlabs: Array<{ id: string; name: string; percentage: number; hsnCode: string; cessPercentage?: number; isActive: boolean; categoryId?: string | null; categoryName?: string }> }> => {
+    try {
+      const res = await adminClient.get<{ taxSlabs: any[] }>('/finance/taxes');
+      return res.data;
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
+  updateTaxSlab: async (id: string, payload: { slabPercentage?: number; hsnCode?: string; name?: string; isActive?: boolean }) => {
+    try {
+      const res = await adminClient.put(`/finance/taxes/${id}`, payload);
       return res.data;
     } catch (err) {
       throw parseApiError(err);

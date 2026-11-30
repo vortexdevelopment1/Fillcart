@@ -184,6 +184,8 @@ export function mapBackendApplicantToFrontend(backendApp: any): Applicant {
     city: backendApp.city || (isVendor ? backendApp.vendor?.city || '' : backendApp.rider?.city || ''),
     phone: backendApp.phone || (isVendor ? backendApp.vendor?.phone || '' : backendApp.rider?.phone || ''),
     email: backendApp.email || (isVendor ? backendApp.vendor?.email || '' : backendApp.rider?.email || ''),
+    hasUploadedDocuments: Number(backendApp.uploadedDocumentsCount ?? backendApp.documents?.length ?? 0) > 0,
+    uploadedDocumentsCount: Number(backendApp.uploadedDocumentsCount ?? backendApp.documents?.length ?? 0),
     submittedAt: backendApp.submittedAt
       ? new Date(backendApp.submittedAt).toLocaleDateString('en-IN', {
           day: 'numeric',
@@ -192,6 +194,8 @@ export function mapBackendApplicantToFrontend(backendApp: any): Applicant {
         })
       : 'Recently',
     status: mapBackendApplicantStatusToFrontend(backendApp.status || backendApp.verificationStatus),
+    statusReason: backendApp.statusReason || backendApp.status_reason || backendApp.rejectReason || undefined,
+    rejectReason: backendApp.rejectReason || backendApp.statusReason || backendApp.status_reason || undefined,
     stepApproved: (backendApp.status || backendApp.verificationStatus) === 'APPROVED',
     documents,
     timeline,
@@ -232,23 +236,24 @@ export const verificationService = {
       const res = await adminClient.get('/verification/applicants', { params: queryParams });
       const payload = res.data?.data || res.data;
       const rawItems = payload?.items || payload?.applicants || [];
-      const statsRaw = payload?.stats || {};
+      const statsRaw = payload?.counts || payload?.stats || {};
+      const pagination = payload?.pagination || {};
 
       const applicants = rawItems.map(mapBackendApplicantToFrontend);
       const stats: VerificationStatsSummary = {
         total: Number(statsRaw.total || 0),
         pending: Number(statsRaw.pending || 0),
         approved: Number(statsRaw.approved || 0),
-        rejected: Number(statsRaw.rejected || 0),
+        rejected: Number(statsRaw.rejected || 0) + Number(statsRaw.reuploadRequested || 0),
         reuploadRequested: Number(statsRaw.reuploadRequested || 0),
       };
 
       return {
         applicants,
         stats,
-        total: payload?.total || applicants.length,
-        page: payload?.page || 1,
-        totalPages: payload?.totalPages || 1,
+        total: Number(pagination.total ?? payload?.total ?? applicants.length),
+        page: Number(pagination.page ?? payload?.page ?? 1),
+        totalPages: Number(pagination.totalPages ?? payload?.totalPages ?? 1),
       };
     } catch (err) {
       throw parseApiError(err);
@@ -309,6 +314,15 @@ export const verificationService = {
     }
   },
 
+  async requestApplicantReupload(applicantId: string, reason: string, remarks?: string): Promise<void> {
+    try {
+      const cleanId = applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
+      await adminClient.post(`/verification/applicants/${cleanId}/request-reupload`, { reason, remarks });
+    } catch (err) {
+      throw parseApiError(err);
+    }
+  },
+
   async approveAllDocuments(applicantId: string, remarks?: string): Promise<void> {
     try {
       const cleanId = applicantId.replace(/^app-(v|r)-/, '').replace(/^app-/, '');
@@ -333,6 +347,8 @@ export const verificationService = {
       await adminClient.post(`/verification/applicants/${cleanId}/decision`, {
         decision: decisionEnum,
         notes,
+        reason: payload.reason || notes,
+        remarks: payload.remarks,
       });
     } catch (err) {
       throw parseApiError(err);

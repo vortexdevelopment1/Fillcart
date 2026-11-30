@@ -82,6 +82,16 @@ const isValidUUID = (id: string): boolean => {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 };
 
+export const mapUnitType = (unitStr?: string): 'GRAM' | 'KG' | 'MILLILITER' | 'LITER' | 'PIECE' | 'PACK' | 'METER' => {
+  const u = (unitStr || '').toLowerCase();
+  if (u.includes('kg')) return 'KG';
+  if (u.includes('g') && !u.includes('pkg')) return 'GRAM';
+  if (u.includes('ml')) return 'MILLILITER';
+  if (u.includes('l') && !u.includes('pack')) return 'LITER';
+  if (u.includes('pack')) return 'PACK';
+  return 'PIECE';
+};
+
 export const productsService = {
   getLocalProducts,
   saveLocalProducts,
@@ -149,33 +159,32 @@ export const productsService = {
 
     // If valid UUID category, attempt backend persistence
     if (isValidUUID(categoryId)) {
-      try {
-        const mrpPaisa = Math.round(mrpVal * 100).toString();
-        const salePricePaisa = Math.round((saleVal > 0 ? saleVal : mrpVal) * 100).toString();
-        const res = await adminApi.createProduct({
-          name: createdProduct.name,
-          description: createdProduct.description,
-          categoryId,
-          brandId: brandId && isValidUUID(brandId) ? brandId : undefined,
-          status: createdProduct.status === 'Active' ? 'ACTIVE' : 'DRAFT',
-          variants: [
-            {
-              sku: createdProduct.sku,
-              variantName: createdProduct.unit,
-              unitQuantity: 1,
-              unitType: 'UNIT',
-              mrpPaisa,
-              salePricePaisa,
-              discountPct: discount,
-              isDefault: true,
-            },
-          ],
-        });
-        if (res && res.id) {
-          createdProduct = mapBackendProductToFrontend(res);
-        }
-      } catch (err: any) {
-        console.warn('Backend product creation error, persisted to local storage:', err?.message || err);
+      const mrpPaisa = Math.round(mrpVal * 100).toString();
+      const salePricePaisa = Math.round((saleVal > 0 ? saleVal : mrpVal) * 100).toString();
+      const res = await adminApi.createProduct({
+        name: createdProduct.name,
+        description: createdProduct.description,
+        categoryId,
+        brandId: brandId && isValidUUID(brandId) ? brandId : undefined,
+        imageUrl: product.imageUrl,
+        unit: product.unit,
+        hsnCode: (product as any).hsnCode,
+        status: createdProduct.status === 'Active' ? 'ACTIVE' : 'DRAFT',
+        variants: [
+          {
+            sku: createdProduct.sku,
+            variantName: createdProduct.unit,
+            unitQuantity: 1,
+            unitType: mapUnitType(createdProduct.unit),
+            mrpPaisa,
+            salePricePaisa,
+            discountPct: discount,
+            isDefault: true,
+          },
+        ],
+      });
+      if (res && res.id) {
+        createdProduct = mapBackendProductToFrontend(res);
       }
     }
 
@@ -217,31 +226,28 @@ export const productsService = {
     };
 
     if (isValidUUID(id) && isValidUUID(categoryId)) {
-      try {
-        const mrpPaisa = product.mrp ? Math.round(product.mrp * 100).toString() : undefined;
-        const salePricePaisa = product.salePrice ? Math.round(product.salePrice * 100).toString() : undefined;
-        const res = await adminApi.updateProduct(id, {
-          name: product.name,
-          description: product.description,
-          categoryId,
-          brandId: brandId && isValidUUID(brandId) ? brandId : undefined,
-          variants: mrpPaisa && salePricePaisa ? [
-            {
-              sku: product.sku || `SKU-${Date.now().toString().slice(-6)}`,
-              variantName: product.unit || '1 pc',
-              unitQuantity: 1,
-              mrpPaisa,
-              salePricePaisa,
-              discountPct: product.discountPct || 0,
-              isDefault: true,
-            },
-          ] : undefined,
-        });
-        if (res && res.id) {
-          updatedProduct = mapBackendProductToFrontend(res);
-        }
-      } catch (err: any) {
-        console.warn('Backend product update error, updated local storage:', err?.message || err);
+      const mrpPaisa = product.mrp ? Math.round(product.mrp * 100).toString() : undefined;
+      const salePricePaisa = product.salePrice ? Math.round(product.salePrice * 100).toString() : undefined;
+      const res = await adminApi.updateProduct(id, {
+        name: product.name,
+        description: product.description,
+        categoryId,
+        brandId: brandId && isValidUUID(brandId) ? brandId : undefined,
+        variants: mrpPaisa && salePricePaisa ? [
+          {
+            sku: product.sku || `SKU-${Date.now().toString().slice(-6)}`,
+            variantName: product.unit || '1 pc',
+            unitQuantity: 1,
+            unitType: mapUnitType(product.unit),
+            mrpPaisa,
+            salePricePaisa,
+            discountPct: product.discountPct || 0,
+            isDefault: true,
+          },
+        ] : undefined,
+      });
+      if (res && res.id) {
+        updatedProduct = mapBackendProductToFrontend(res);
       }
     }
 
@@ -331,6 +337,21 @@ export const productsService = {
       message: 'Product enabled by admin',
     };
   },
+
+  // DELETE /api/v1/admin/products/{id} (Soft delete)
+  deleteProduct: async (id: string): Promise<ApiResponse<{ id: string }>> => {
+    if (isValidUUID(id)) {
+      await adminApi.deleteProduct(id);
+    }
+    const current = getLocalProducts();
+    const updated = current.filter((p) => p.id !== id);
+    saveLocalProducts(updated);
+    return {
+      success: true,
+      data: { id },
+      message: 'Product deleted successfully',
+    };
+  },
 };
 
 export const categoriesService = {
@@ -384,18 +405,14 @@ export const categoriesService = {
       parentCategory: category.parentCategory,
     };
 
-    try {
-      const res = await adminApi.createCategory({
-        name: category.name,
-        iconName: category.iconName,
-        parentCategoryId: category.parentCategory && isValidUUID(category.parentCategory) ? category.parentCategory : null,
-        isActive: category.isActive,
-      });
-      if (res && res.id) {
-        newCat = mapBackendCategoryToFrontend(res);
-      }
-    } catch (err: any) {
-      console.warn('Backend category creation error, persisted to local storage:', err?.message || err);
+    const res = await adminApi.createCategory({
+      name: category.name,
+      iconName: category.iconName,
+      parentCategoryId: category.parentCategory && isValidUUID(category.parentCategory) ? category.parentCategory : null,
+      isActive: category.isActive,
+    });
+    if (res && res.id) {
+      newCat = mapBackendCategoryToFrontend(res);
     }
 
     const current = getLocalCategories();
@@ -412,15 +429,14 @@ export const categoriesService = {
   // PUT /api/v1/admin/categories/{id}
   updateCategory: async (id: string, updates: Partial<Category>): Promise<ApiResponse<Partial<Category>>> => {
     if (isValidUUID(id)) {
-      try {
-        await adminApi.updateCategory(id, {
-          name: updates.name,
-          iconName: updates.iconName,
-          parentCategoryId: updates.parentCategory && isValidUUID(updates.parentCategory) ? updates.parentCategory : null,
-          isActive: updates.isActive,
-        });
-      } catch (err: any) {
-        console.warn('Backend category update error:', err?.message || err);
+      const res = await adminApi.updateCategory(id, {
+        name: updates.name,
+        iconName: updates.iconName,
+        parentCategoryId: updates.parentCategory && isValidUUID(updates.parentCategory) ? updates.parentCategory : null,
+        isActive: updates.isActive,
+      });
+      if (res && res.id) {
+        updates = { ...updates, ...mapBackendCategoryToFrontend(res) };
       }
     }
 
@@ -438,11 +454,7 @@ export const categoriesService = {
   // PATCH /api/v1/admin/categories/{id}/status (Soft status toggle)
   toggleCategoryStatus: async (id: string, isActive: boolean): Promise<ApiResponse<{ id: string; isActive: boolean }>> => {
     if (isValidUUID(id)) {
-      try {
-        await adminApi.updateCategoryStatus(id, isActive);
-      } catch (err: any) {
-        console.warn('Backend category toggle error:', err?.message || err);
-      }
+      await adminApi.updateCategoryStatus(id, isActive);
     }
 
     const current = getLocalCategories();
@@ -474,14 +486,10 @@ export const categoriesService = {
     }
   },
 
-  // Soft delete category (sets isActive to false)
+  // DELETE /api/v1/admin/categories/{id} (Soft delete)
   deleteCategory: async (id: string): Promise<ApiResponse<{ id: string }>> => {
     if (isValidUUID(id)) {
-      try {
-        await adminApi.updateCategoryStatus(id, false);
-      } catch (err: any) {
-        console.warn('Backend category delete error:', err?.message || err);
-      }
+      await adminApi.deleteCategory(id);
     }
 
     const current = getLocalCategories();
@@ -491,7 +499,7 @@ export const categoriesService = {
     return {
       success: true,
       data: { id },
-      message: 'Category deactivated successfully',
+      message: 'Category deleted successfully',
     };
   },
 };

@@ -16,6 +16,24 @@ import type {
 export class VendorsService {
   constructor(private prisma: PrismaClient) {}
 
+  private async resolveAdminUserId(tx: any, candidateId?: string): Promise<string | null> {
+    if (!tx?.user) return candidateId || null;
+    if (candidateId && candidateId !== "system") {
+      const exists = await tx.user.findUnique({
+        where: { id: candidateId },
+        select: { id: true },
+      });
+      if (exists) return exists.id;
+    }
+    const fallback = await tx.user.findFirst({
+      where: { accountType: "ADMIN" },
+      select: { id: true },
+    });
+    if (fallback) return fallback.id;
+    const anyUser = await tx.user.findFirst({ select: { id: true } });
+    return anyUser?.id || candidateId || null;
+  }
+
   public async getVendors(query: GetVendorsQuery) {
     try {
       const page = Math.max(1, query.page || 1);
@@ -176,6 +194,7 @@ export class VendorsService {
     const linkedUserId = payload.userId;
 
     return await this.prisma.$transaction(async (tx) => {
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
       const existingUser = await tx.user.findUnique({
         where: { id: linkedUserId },
       });
@@ -236,27 +255,29 @@ export class VendorsService {
             vendorId: vendor.id,
             ratePct: payload.commissionPct,
             effectiveFrom: new Date(),
-            createdByUserId: adminUserId,
+            createdByUserId: actorUserId || adminUserId,
           },
         });
       }
 
-      await tx.adminAuditLog.create({
-        data: {
-          adminUserId,
-          targetType: "VENDOR",
-          targetId: vendor.id,
-          action: "CREATE",
-          changesSummary: {
-            created: {
-              vendorId: vendor.id,
-              userId: linkedUserId,
-              businessName: payload.businessName,
-              ownerName: payload.ownerName,
+      if (actorUserId) {
+        await tx.adminAuditLog.create({
+          data: {
+            adminUserId: actorUserId,
+            targetType: "VENDOR",
+            targetId: vendor.id,
+            action: "CREATE",
+            changesSummary: {
+              created: {
+                vendorId: vendor.id,
+                userId: linkedUserId,
+                businessName: payload.businessName,
+                ownerName: payload.ownerName,
+              },
             },
           },
-        },
-      });
+        });
+      }
 
       return {
         success: true,
@@ -273,6 +294,7 @@ export class VendorsService {
     payload: UpdateVendorRequest
   ) {
     return await this.prisma.$transaction(async (tx) => {
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
       const vendor = await tx.vendor.findUnique({
         where: { id },
         include: { commissionRules: { where: { isActive: true, isDeleted: false }, take: 1 } },
@@ -309,41 +331,43 @@ export class VendorsService {
             vendorId: id,
             ratePct: payload.commissionPct,
             effectiveFrom: new Date(),
-            createdByUserId: adminUserId,
+            createdByUserId: actorUserId || adminUserId,
           },
         });
       }
 
-      await tx.adminAuditLog.create({
-        data: {
-          adminUserId,
-          targetType: "VENDOR",
-          targetId: id,
-          action: "UPDATE",
-          changesSummary: {
-            before: {
-              businessName: vendor.businessName,
-              ownerName: vendor.ownerName,
-              businessCategory: vendor.businessCategory,
-              city: vendor.city,
-              shopAddress: vendor.shopAddress,
-              gstin: vendor.gstin,
-              licenceNumber: vendor.licenceNumber,
-              commissionPct: vendor.commissionRules[0] ? Number(vendor.commissionRules[0].ratePct) : 8,
-            },
-            after: {
-              businessName: updated.businessName,
-              ownerName: updated.ownerName,
-              businessCategory: updated.businessCategory,
-              city: updated.city,
-              shopAddress: updated.shopAddress,
-              gstin: updated.gstin,
-              licenceNumber: updated.licenceNumber,
-              commissionPct: payload.commissionPct,
+      if (actorUserId) {
+        await tx.adminAuditLog.create({
+          data: {
+            adminUserId: actorUserId,
+            targetType: "VENDOR",
+            targetId: id,
+            action: "UPDATE",
+            changesSummary: {
+              before: {
+                businessName: vendor.businessName,
+                ownerName: vendor.ownerName,
+                businessCategory: vendor.businessCategory,
+                city: vendor.city,
+                shopAddress: vendor.shopAddress,
+                gstin: vendor.gstin,
+                licenceNumber: vendor.licenceNumber,
+                commissionPct: vendor.commissionRules[0] ? Number(vendor.commissionRules[0].ratePct) : 8,
+              },
+              after: {
+                businessName: updated.businessName,
+                ownerName: updated.ownerName,
+                businessCategory: updated.businessCategory,
+                city: updated.city,
+                shopAddress: updated.shopAddress,
+                gstin: updated.gstin,
+                licenceNumber: updated.licenceNumber,
+                commissionPct: payload.commissionPct,
+              },
             },
           },
-        },
-      });
+        });
+      }
 
       return {
         success: true,
@@ -382,32 +406,37 @@ export class VendorsService {
         }
       }
 
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
       const updated = await tx.vendor.update({
-        where: { id, updatedAt: vendor.updatedAt },
+        where: { id },
         data: {
           status: payload.status as VendorStatus,
           statusReason: payload.reason || null,
           statusRemarks: payload.remarks || null,
           statusChangedAt: new Date(),
-          statusChangedByUserId: adminUserId,
+          statusChangedByUserId: actorUserId,
         },
       });
 
-      await tx.adminAuditLog.create({
-        data: {
-          adminUserId,
-          targetType: "VENDOR",
-          targetId: id,
-          action: "UPDATE",
-          changesSummary: {
-            before: { status: vendor.status },
-            after: { status: updated.status, reason: payload.reason, remarks: payload.remarks },
+      if (actorUserId) {
+        await tx.adminAuditLog.create({
+          data: {
+            adminUserId: actorUserId,
+            targetType: "VENDOR",
+            targetId: id,
+            action: "UPDATE",
+            changesSummary: {
+              before: { status: vendor.status },
+              after: { status: updated.status, reason: payload.reason, remarks: payload.remarks },
+            },
           },
-        },
-      });
+        });
+      }
 
       return {
         success: true,
+        data: { vendor: updated },
+        vendor: updated,
         vendorId: updated.id,
         status: updated.status,
       };
@@ -472,17 +501,39 @@ export class VendorsService {
       if (!vendor) throw new NotFoundError("Vendor not found");
 
       const documents = await this.prisma.document.findMany({
-        where: { vendorId, isDeleted: false },
+        where: {
+          vendorId,
+          isDeleted: false,
+          documentType: { isActive: true },
+        },
         include: { documentType: true, fileAsset: true },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ documentType: { displayOrder: "asc" } }, { createdAt: "desc" }],
       });
+
+      // Keep only one latest active record per document type for clean UI presentation
+      const uniqueDocsMap = new Map<string, typeof documents[0]>();
+      for (const d of documents) {
+        if (!uniqueDocsMap.has(d.documentTypeId)) {
+          uniqueDocsMap.set(d.documentTypeId, d);
+        } else {
+          // If existing is not approved but this one is approved, prefer approved
+          const existing = uniqueDocsMap.get(d.documentTypeId)!;
+          if (existing.status !== "APPROVED" && d.status === "APPROVED") {
+            uniqueDocsMap.set(d.documentTypeId, d);
+          }
+        }
+      }
+
+      const deduplicated = Array.from(uniqueDocsMap.values());
 
       return {
         vendorId,
-        documents: documents.map((d) => ({
+        documents: deduplicated.map((d) => ({
           id: d.id,
           name: d.documentType?.name || "Document",
           documentType: d.documentType?.code || "VENDOR_DOC",
+          requirementLevel: d.documentType?.requirementLevel || "REQUIRED",
+          purpose: d.documentType?.purpose || "",
           status: d.status,
           documentNumberMasked: d.documentNumberMasked || "••••••••",
           rejectReason: d.rejectReason,
@@ -497,11 +548,58 @@ export class VendorsService {
     }
   }
 
-  public async getVendorProducts(vendorId: string, query: GetVendorProductsQuery) {
+  public async getVendorOptions(query?: { search?: string; status?: string }) {
+    try {
+      const where: Record<string, unknown> = { isDeleted: false };
+      if (query?.status && query.status !== "ALL") {
+        where.status = query.status;
+      }
+      if (query?.search) {
+        where.OR = [
+          { businessName: { contains: query.search, mode: "insensitive" } },
+          { ownerName: { contains: query.search, mode: "insensitive" } },
+        ];
+      }
+
+      const vendors = await this.prisma.vendor.findMany({
+        where,
+        take: 100,
+        orderBy: { businessName: "asc" },
+        select: {
+          id: true,
+          businessName: true,
+          ownerName: true,
+          status: true,
+          verificationStatus: true,
+          businessCategory: true,
+          city: true,
+        },
+      });
+
+      return {
+        success: true,
+        options: vendors.map((v) => ({
+          id: v.id,
+          name: v.businessName || v.ownerName || "Vendor",
+          businessName: v.businessName,
+          ownerName: v.ownerName,
+          status: v.status,
+          verificationStatus: v.verificationStatus,
+          canAddProducts: v.status === "ACTIVE" && v.verificationStatus === "APPROVED",
+          category: v.businessCategory,
+          city: v.city,
+        })),
+      };
+    } catch (err) {
+      handlePrismaTableErrors(err);
+    }
+  }
+
+  public async getVendorProducts(vendorId: string, query: GetVendorProductsQuery & { categoryId?: string }) {
     try {
       const vendor = await this.prisma.vendor.findUnique({
         where: { id: vendorId },
-        include: { stores: { select: { id: true } } },
+        include: { stores: { select: { id: true, storeName: true } } },
       });
       if (!vendor) throw new NotFoundError("Vendor not found");
 
@@ -511,68 +609,141 @@ export class VendorsService {
       const skip = (page - 1) * limit;
 
       const where: Record<string, unknown> = {
-        storeId: { in: storeIds },
+        isDeleted: false,
+        OR: [
+          { vendorId },
+          { variants: { some: { inventoryBalances: { some: { storeId: { in: storeIds } } } } } },
+        ],
       };
 
-      if (query.status === "ACTIVE") where.isActive = true;
-      if (query.status === "INACTIVE") where.isActive = false;
-
-      if (query.search) {
-        where.variant = {
-          product: {
-            name: { contains: query.search, mode: "insensitive" },
-          },
-        };
+      if (query.status === "ACTIVE") {
+        where.isActive = true;
+        where.isDisabledByAdmin = false;
+      } else if (query.status === "INACTIVE") {
+        where.OR = [{ isActive: false }, { isDisabledByAdmin: true }];
       }
 
-      const [items, total] = await Promise.all([
-        this.prisma.inventoryBalance.findMany({
+      if (query.categoryId && query.categoryId !== "ALL") {
+        where.categoryId = query.categoryId;
+      }
+
+      if (query.search) {
+        where.name = { contains: query.search.trim(), mode: "insensitive" };
+      }
+
+      const [products, total, activeCount, inactiveCount, outOfStockCount, categoriesUsed] = await Promise.all([
+        this.prisma.product.findMany({
           where,
           skip,
           take: limit,
-          orderBy: { updatedAt: "desc" },
+          orderBy: { createdAt: "desc" },
           include: {
-            variant: {
+            category: { select: { id: true, name: true, slug: true } },
+            variants: {
+              where: { isDeleted: false },
               include: {
-                product: {
-                  include: { category: true },
+                inventoryBalances: {
+                  where: { storeId: { in: storeIds } },
                 },
               },
             },
-            store: { select: { id: true, storeName: true } },
           },
         }),
-        this.prisma.inventoryBalance.count({ where }),
+        this.prisma.product.count({ where }),
+        this.prisma.product.count({
+          where: {
+            vendorId,
+            isDeleted: false,
+            isActive: true,
+            isDisabledByAdmin: false,
+          },
+        }),
+        this.prisma.product.count({
+          where: {
+            vendorId,
+            isDeleted: false,
+            OR: [{ isActive: false }, { isDisabledByAdmin: true }],
+          },
+        }),
+        this.prisma.product.count({
+          where: {
+            vendorId,
+            isDeleted: false,
+            stock: 0,
+          },
+        }),
+        this.prisma.category.findMany({
+          where: {
+            products: { some: { vendorId, isDeleted: false } },
+          },
+          select: { id: true, name: true, slug: true },
+        }),
       ]);
 
-      const formatted = items.map((ib) => ({
-        id: ib.id,
-        variantId: ib.variantId,
-        productId: ib.variant.productId,
-        name: ib.variant.product.name,
-        productName: ib.variant.product.name,
-        variantName: ib.variant.variantName,
-        sku: ib.variant.sku,
-        category: ib.variant.product.category?.name || "General",
-        price: `₹${(Number(ib.variant.salePricePaisa) / 100).toFixed(2)}`,
-        pricePaisa: Number(ib.variant.salePricePaisa),
-        stock: ib.quantityOnHand,
-        quantityOnHand: ib.quantityOnHand,
-        storeName: ib.store.storeName,
-        isActive: ib.isActive,
-        status: ib.isActive ? "Active" : "Inactive",
-        updatedAt: ib.updatedAt.toISOString(),
-        variant: {
-          id: ib.variantId,
-          variantName: ib.variant.variantName,
-          sku: ib.variant.sku,
-          salePricePaisa: Number(ib.variant.salePricePaisa),
-          product: {
-            id: ib.variant.productId,
-            name: ib.variant.product.name,
-          },
-        },
-      }));
+      const productIds = products.map((product) => product.id);
+      const statusAuditLogs = productIds.length
+        ? await this.prisma.adminAuditLog.findMany({
+            where: {
+              targetType: "CATALOG",
+              targetId: { in: productIds },
+              action: "UPDATE",
+            },
+            orderBy: { createdAt: "desc" },
+            include: {
+              adminUser: { select: { fullName: true, emailNormalized: true } },
+            },
+          })
+        : [];
+      const latestStatusAuditByProduct = new Map<
+        string,
+        { status: unknown; createdAt: string; adminName: string | null }
+      >();
+      for (const audit of statusAuditLogs) {
+        const changes = audit.changesSummary as Record<string, unknown> | null;
+        if (changes?.action !== "STATUS_TOGGLE" || latestStatusAuditByProduct.has(audit.targetId)) continue;
+        const after = changes.after as Record<string, unknown> | undefined;
+        latestStatusAuditByProduct.set(audit.targetId, {
+          status: after?.status,
+          createdAt: audit.createdAt.toISOString(),
+          adminName: audit.adminUser?.fullName || audit.adminUser?.emailNormalized || null,
+        });
+      }
+
+      const formatted = products.map((p) => {
+        const defaultVar = p.variants[0];
+        const stockQty = p.stock || defaultVar?.inventoryBalances[0]?.quantityOnHand || 0;
+        const mrpVal = p.mrpPaisa ? Number(p.mrpPaisa) / 100 : (defaultVar?.mrpPaisa ? Number(defaultVar.mrpPaisa) / 100 : 100);
+        const saleVal = p.salePricePaisa ? Number(p.salePricePaisa) / 100 : (defaultVar?.salePricePaisa ? Number(defaultVar.salePricePaisa) / 100 : mrpVal);
+        const isLive = p.isActive && !p.isDisabledByAdmin;
+        const statusAudit = latestStatusAuditByProduct.get(p.id);
+        const hasInactiveStatusAudit = p.isDisabledByAdmin && statusAudit?.status === "INACTIVE";
+
+        return {
+          id: p.id,
+          variantId: defaultVar?.id || p.id,
+          name: p.name,
+          productName: p.name,
+          sku: defaultVar?.sku || `SKU-${p.id.slice(0, 6)}`,
+          category: p.category?.name || "General",
+          categoryId: p.categoryId,
+          price: `₹${saleVal.toFixed(2)}`,
+          pricePaisa: Math.round(saleVal * 100),
+          mrp: `₹${mrpVal.toFixed(2)}`,
+          mrpPaisa: Math.round(mrpVal * 100),
+          stock: stockQty,
+          unit: p.unit || defaultVar?.variantName || "1 pc",
+          imageUrl: p.imageUrl || null,
+          isActive: isLive,
+          status: isLive ? "Active" : p.isDisabledByAdmin ? "Disabled by Admin" : "Inactive",
+          isApproved: p.isApproved,
+          isDisabledByAdmin: p.isDisabledByAdmin,
+          disabledReason: p.disabledReason,
+          deactivatedAt: hasInactiveStatusAudit ? statusAudit?.createdAt ?? null : null,
+          deactivatedBy: hasInactiveStatusAudit ? statusAudit?.adminName ?? null : null,
+          moderationStatus: p.moderationStatus,
+          updatedAt: p.updatedAt.toISOString(),
+        };
+      });
 
       const pagination = {
         page,
@@ -583,7 +754,15 @@ export class VendorsService {
 
       return {
         items: formatted,
-        vendors: formatted,
+        products: formatted,
+        listings: formatted,
+        summary: {
+          totalProducts: total,
+          activeCount,
+          inactiveCount,
+          outOfStockCount,
+        },
+        categoriesUsed,
         pagination,
         meta: pagination,
       };

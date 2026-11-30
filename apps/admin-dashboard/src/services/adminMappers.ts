@@ -270,13 +270,16 @@ export function mapBackendAuditLogToFrontend(item: BackendAuditLogItem): AuditLo
   if (act.includes('CREATE')) frontendAction = 'Create';
   else if (act.includes('DELETE')) frontendAction = 'Delete';
   else if (act.includes('APPROVE')) frontendAction = 'Approve';
+  else if (act.includes('REJECT')) frontendAction = 'Reject';
   else if (act.includes('SUSPEND')) frontendAction = 'Suspend';
   else if (act.includes('LOGIN')) frontendAction = 'Login';
 
   const diff: AuditDiff[] = [];
-  if (item.changesSummary && typeof item.changesSummary === 'object') {
-    const beforeObj = item.changesSummary.before || {};
-    const afterObj = item.changesSummary.after || {};
+  const cs: any = item.changesSummary && typeof item.changesSummary === 'object' ? item.changesSummary : {};
+
+  if (cs) {
+    const beforeObj = cs.before || {};
+    const afterObj = cs.after || {};
     const keys = new Set([...Object.keys(beforeObj), ...Object.keys(afterObj)]);
     for (const key of keys) {
       diff.push({
@@ -284,6 +287,64 @@ export function mapBackendAuditLogToFrontend(item: BackendAuditLogItem): AuditLo
         before: String(beforeObj[key] ?? 'N/A'),
         after: String(afterObj[key] ?? 'N/A'),
       });
+    }
+  }
+
+  // Construct human-readable action details
+  let readableDetails = `${item.action} on ${item.targetType}`;
+  let readableTarget = item.targetId;
+
+  if (item.targetType === 'DOCUMENT') {
+    const docName = cs.documentType || 'Document';
+    const applicant = cs.applicant ? ` (${cs.applicant})` : '';
+    if (cs.action === 'REUPLOAD_REQUESTED' || act.includes('REUPLOAD')) {
+      frontendAction = 'Update';
+      readableDetails = `Requested re-upload for "${docName}"${applicant}: ${cs.reason || 'Verification incomplete'}`;
+    } else if (act.includes('APPROVE')) {
+      frontendAction = 'Approve';
+      readableDetails = `Approved document "${docName}"${applicant}`;
+    } else if (act.includes('REJECT')) {
+      frontendAction = 'Reject';
+      readableDetails = `Rejected document "${docName}"${applicant}: ${cs.reason || cs.rejectionReason || 'Non-compliant'}`;
+    }
+    readableTarget = docName;
+  } else if (item.targetType === 'CATALOG') {
+    if (act.includes('CREATE')) {
+      const prodName = cs.createdEntity?.name || cs.created?.name || cs.name;
+      readableDetails = `Created new product ${prodName ? `"${prodName}"` : ''}`;
+      if (prodName) readableTarget = prodName;
+    } else if (act.includes('DELETE')) {
+      const prodName = cs.softDeletedEntity?.name || cs.deleted?.name || cs.name;
+      readableDetails = `Deleted product ${prodName ? `"${prodName}"` : ''}`;
+      if (prodName) readableTarget = prodName;
+    } else if (cs.action === 'STATUS_TOGGLE') {
+      const nextStatus = cs.after?.status || cs.newStatus;
+      readableDetails = `Changed product status to ${nextStatus}${cs.reason ? ` (${cs.reason})` : ''}`;
+    } else if (cs.action === 'MODERATION') {
+      readableDetails = `${cs.moderationAction || 'Moderated'} product listing`;
+    } else if (act.includes('UPDATE')) {
+      const changedFields = Object.keys(cs.after || cs).filter((k) => k !== 'before' && k !== 'after');
+      readableDetails = changedFields.length > 0 ? `Updated product (${changedFields.join(', ')})` : `Updated product catalogue`;
+    }
+  } else if (item.targetType === 'VENDOR') {
+    if (act.includes('SUSPEND')) {
+      frontendAction = 'Suspend';
+      readableDetails = `Suspended vendor store${cs.reason ? `: ${cs.reason}` : ''}`;
+    } else if (act.includes('APPROVE') || act.includes('REINSTATE') || act.includes('ACTIVATE')) {
+      frontendAction = 'Approve';
+      readableDetails = `Activated vendor store`;
+    } else {
+      readableDetails = `Updated vendor details`;
+    }
+  } else if (item.targetType === 'RIDER') {
+    if (act.includes('SUSPEND')) {
+      frontendAction = 'Suspend';
+      readableDetails = `Suspended rider account${cs.reason ? `: ${cs.reason}` : ''}`;
+    } else if (act.includes('APPROVE') || act.includes('REINSTATE') || act.includes('ACTIVATE')) {
+      frontendAction = 'Approve';
+      readableDetails = `Activated rider account`;
+    } else {
+      readableDetails = `Updated rider profile/status`;
     }
   }
 
@@ -303,8 +364,8 @@ export function mapBackendAuditLogToFrontend(item: BackendAuditLogItem): AuditLo
     },
     action: frontendAction,
     module: item.targetType || 'System',
-    target: item.targetId,
-    details: `${item.action} on ${item.targetType}`,
+    target: readableTarget,
+    details: readableDetails,
     ip: item.ipAddress || '127.0.0.1',
     browser: item.userAgent || 'Web Console',
     diff: diff.length > 0 ? diff : undefined,

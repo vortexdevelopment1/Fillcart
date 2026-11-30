@@ -60,7 +60,7 @@ export class VerificationController {
   ): Promise<void> => {
     try {
       const documentId = req.params.id as string;
-      const adminUserId = req.adminUser?.id || "system";
+      const adminUserId = req.adminUser!.id;
       const payload = req.body as ReviewDocumentRequest;
       const result = await this.verificationService.reviewDocument(
         documentId,
@@ -80,10 +80,30 @@ export class VerificationController {
   ): Promise<void> => {
     try {
       const documentId = req.params.id as string;
-      const adminUserId = req.adminUser?.id || "system";
+      const adminUserId = req.adminUser!.id;
       const payload = req.body as RequestReuploadRequest;
       const result = await this.verificationService.requestReupload(
         documentId,
+        adminUserId,
+        payload
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public requestApplicantReupload = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const applicantId = req.params.id as string;
+      const adminUserId = req.adminUser!.id;
+      const payload = req.body as RequestReuploadRequest;
+      const result = await this.verificationService.requestApplicantReupload(
+        applicantId,
         adminUserId,
         payload
       );
@@ -100,7 +120,7 @@ export class VerificationController {
   ): Promise<void> => {
     try {
       const applicantId = req.params.id as string;
-      const adminUserId = req.adminUser?.id || "system";
+      const adminUserId = req.adminUser!.id;
       const payload = req.body as ApproveAllDocumentsRequest;
       const result = await this.verificationService.approveAllDocuments(
         applicantId,
@@ -174,7 +194,7 @@ export class VerificationController {
   ): Promise<void> => {
     try {
       const applicantId = req.params.id as string;
-      const adminUserId = req.adminUser?.id || "system";
+      const adminUserId = req.adminUser!.id;
       const payload = req.body as ApplicantDecisionRequest;
       const result = await this.verificationService.applicantDecision(
         applicantId,
@@ -187,3 +207,4 @@ export class VerificationController {
     }
   };
 }
+

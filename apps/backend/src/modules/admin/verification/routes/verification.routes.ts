@@ -57,6 +57,15 @@ export function createVerificationRouter(
     deps.verificationController.requestReupload
   );
 
+  // POST /api/v1/admin/verification/applicants/:id/request-reupload
+  // Also supports applicants who have not uploaded any documents yet.
+  router.post(
+    "/applicants/:id/request-reupload",
+    requirePermission("verification", "review"),
+    validateRequest({ body: requestReuploadSchema }),
+    deps.verificationController.requestApplicantReupload
+  );
+
   // POST /api/v1/admin/verification/applicants/:id/approve-all
   router.post(
     "/applicants/:id/approve-all",

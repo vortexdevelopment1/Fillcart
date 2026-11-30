@@ -1,5 +1,6 @@
 import type { PrismaClient, CouponType } from "../../../../database/generated/client/client.js";
 import { NotFoundError, ConflictError, handlePrismaTableErrors } from "../../../../errors/app-error.js";
+import { recordAdminAudit } from "../../utils/audit-logger.js";
 import type {
   CreateCommissionRuleRequest,
   CreateCouponRequest,
@@ -162,21 +163,32 @@ export class FinanceService {
     }
   }
 
-  public async createCommissionRule(payload: CreateCommissionRuleRequest, adminUserId?: string) {
+  public async createCommissionRule(payload: CreateCommissionRuleRequest, adminUserId: string) {
     try {
-      const rule = await this.prisma.commissionRule.create({
-        data: {
-          name: `Commission Rule - ${payload.category}`,
-          ratePct: payload.percentage,
-          effectiveFrom: new Date(),
-          createdByUserId: adminUserId || "system-admin-bootstrap",
-        },
-      });
+      return await this.prisma.$transaction(async (tx) => {
+        const rule = await tx.commissionRule.create({
+          data: {
+            name: `Commission Rule - ${payload.category}`,
+            ratePct: payload.percentage,
+            effectiveFrom: new Date(),
+            createdByUserId: adminUserId,
+          },
+        });
 
-      return {
-        success: true,
-        rule,
-      };
+        await recordAdminAudit(tx, {
+          adminUserId,
+          action: "CREATE",
+          targetType: "FINANCE",
+          targetId: rule.id,
+          changesSummary: {
+            actionName: "finance.commission_rule.created",
+            before: null,
+            after: { id: rule.id, name: rule.name, ratePct: Number(rule.ratePct) },
+          },
+        });
+
+        return { success: true, rule };
+      });
     } catch (err) {
       handlePrismaTableErrors(err);
     }
@@ -210,30 +222,48 @@ export class FinanceService {
     }
   }
 
-  public async createCoupon(payload: CreateCouponRequest) {
+  public async createCoupon(payload: CreateCouponRequest, adminUserId: string) {
     try {
       const type = payload.discountType === "PERCENTAGE" ? "PERCENTAGE" : "FLAT_DISCOUNT";
       const value = payload.discountType === "PERCENTAGE" 
         ? BigInt(payload.discountValue) 
         : BigInt(payload.discountValue * 100);
 
-      const coupon = await this.prisma.coupon.create({
-        data: {
-          code: payload.code.toUpperCase(),
-          type: type as CouponType,
-          valuePaisaOrPct: value,
-          minOrderValuePaisa: BigInt((payload.minOrderAmount || 0) * 100),
-          maxDiscountPaisa: payload.maxDiscount ? BigInt(payload.maxDiscount * 100) : null,
-          validFrom: new Date(),
-          validTo: payload.expiresAt ? new Date(payload.expiresAt) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        },
-      });
+      return await this.prisma.$transaction(async (tx) => {
+        const coupon = await tx.coupon.create({
+          data: {
+            code: payload.code.toUpperCase(),
+            type: type as CouponType,
+            valuePaisaOrPct: value,
+            minOrderValuePaisa: BigInt((payload.minOrderAmount || 0) * 100),
+            maxDiscountPaisa: payload.maxDiscount ? BigInt(payload.maxDiscount * 100) : null,
+            validFrom: new Date(),
+            validTo: payload.expiresAt ? new Date(payload.expiresAt) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          },
+        });
 
-      return {
-        success: true,
-        couponId: coupon.id,
-        code: coupon.code,
-      };
+        await recordAdminAudit(tx, {
+          adminUserId,
+          action: "CREATE",
+          targetType: "FINANCE",
+          targetId: coupon.id,
+          changesSummary: {
+            actionName: "finance.coupon.created",
+            before: null,
+            after: {
+              id: coupon.id,
+              code: coupon.code,
+              type: coupon.type,
+              valuePaisaOrPct: coupon.valuePaisaOrPct.toString(),
+              minOrderValuePaisa: coupon.minOrderValuePaisa.toString(),
+              maxDiscountPaisa: coupon.maxDiscountPaisa?.toString() ?? null,
+              validTo: coupon.validTo.toISOString(),
+            },
+          },
+        });
+
+        return { success: true, couponId: coupon.id, code: coupon.code };
+      });
     } catch (err) {
       handlePrismaTableErrors(err);
     }
@@ -242,7 +272,12 @@ export class FinanceService {
   public async getTaxes() {
     try {
       const slabs = await this.prisma.taxSlab.findMany({
-        orderBy: { slabPercentage: "asc" },
+        include: {
+          category: {
+            select: { id: true, name: true, slug: true },
+          },
+        },
+        orderBy: [{ slabPercentage: "asc" }, { name: "asc" }],
       });
 
       return {
@@ -251,9 +286,66 @@ export class FinanceService {
           name: s.name,
           percentage: Number(s.slabPercentage),
           hsnCode: s.hsnCode,
+          cessPercentage: Number(s.cessPercentage),
           isActive: s.isActive,
+          categoryId: s.categoryId,
+          categoryName: s.category?.name || "All / Master",
         })),
       };
+    } catch (err) {
+      handlePrismaTableErrors(err);
+    }
+  }
+
+  public async updateTaxSlab(id: string, payload: { slabPercentage?: number; hsnCode?: string; name?: string; isActive?: boolean }, adminUserId: string) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const before = await tx.taxSlab.findUnique({ where: { id } });
+        if (!before) throw new NotFoundError("Tax slab not found");
+
+        const updated = await tx.taxSlab.update({
+          where: { id },
+          data: {
+            ...(payload.slabPercentage !== undefined && { slabPercentage: payload.slabPercentage }),
+            ...(payload.hsnCode !== undefined && { hsnCode: payload.hsnCode }),
+            ...(payload.name !== undefined && { name: payload.name }),
+            ...(payload.isActive !== undefined && { isActive: payload.isActive }),
+          },
+        });
+
+        await recordAdminAudit(tx, {
+          adminUserId,
+          action: "UPDATE",
+          targetType: "FINANCE",
+          targetId: id,
+          changesSummary: {
+            actionName: "finance.tax_slab.updated",
+            before: {
+              name: before.name,
+              slabPercentage: Number(before.slabPercentage),
+              hsnCode: before.hsnCode,
+              isActive: before.isActive,
+            },
+            after: {
+              name: updated.name,
+              slabPercentage: Number(updated.slabPercentage),
+              hsnCode: updated.hsnCode,
+              isActive: updated.isActive,
+            },
+          },
+        });
+
+        return {
+          success: true,
+          taxSlab: {
+            id: updated.id,
+            name: updated.name,
+            percentage: Number(updated.slabPercentage),
+            hsnCode: updated.hsnCode,
+            isActive: updated.isActive,
+          },
+        };
+      });
     } catch (err) {
       handlePrismaTableErrors(err);
     }

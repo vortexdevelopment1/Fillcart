@@ -396,37 +396,10 @@ export const ProductTable: React.FC<ProductTableProps> = ({
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          {/* Page numbers with ellipsis */}
-          {pageNumbers.map((p, idx) => {
-            if (p === '...') {
-              return (
-                <span
-                  key={`ellipsis-${idx}`}
-                  className="w-8 h-8 flex items-center justify-center text-[12px] font-sans text-ink/40 select-none"
-                >
-                  ...
-                </span>
-              );
-            }
-
-            const isActive = p === currentPage;
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => goToPage(p)}
-                aria-label={`Page ${p}`}
-                aria-current={isActive ? 'page' : undefined}
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-sans transition-all focus:ring-2 focus:ring-primary focus:outline-none ${
-                  isActive
-                    ? 'bg-primary text-white font-medium border-transparent shadow-xs'
-                    : 'bg-white border border-primary/10 text-ink hover:bg-neutral'
-                }`}
-              >
-                {p}
-              </button>
-            );
-          })}
+          {/* Current Page Pill in Center */}
+          <span className="w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-sans bg-primary text-white font-medium shadow-xs select-none">
+            {currentPage}
+          </span>
 
           {/* Next > Button */}
           <button

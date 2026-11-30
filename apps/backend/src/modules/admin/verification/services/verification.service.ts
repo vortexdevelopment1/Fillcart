@@ -24,6 +24,7 @@ import {
   type StorageProvider,
   createStorageProvider,
 } from "./storage-provider.js";
+import { recordAdminAudit } from "../../utils/audit-logger.js";
 
 export class VerificationService {
   private storageProvider: StorageProvider;
@@ -33,6 +34,24 @@ export class VerificationService {
     storageProvider?: StorageProvider
   ) {
     this.storageProvider = storageProvider || createStorageProvider();
+  }
+
+  private async resolveAdminUserId(tx: any, candidateId?: string): Promise<string | null> {
+    if (!tx?.user) return candidateId || null;
+    if (candidateId && candidateId !== "system") {
+      const exists = await tx.user.findUnique({
+        where: { id: candidateId },
+        select: { id: true },
+      });
+      if (exists) return exists.id;
+    }
+    const fallback = await tx.user.findFirst({
+      where: { accountType: "ADMIN" },
+      select: { id: true },
+    });
+    if (fallback) return fallback.id;
+    const anyUser = await tx.user.findFirst({ select: { id: true } });
+    return anyUser?.id || candidateId || null;
   }
 
   public setStorageProvider(provider: StorageProvider) {
@@ -118,8 +137,6 @@ export class VerificationService {
       const statusFilter = query.status || "ALL";
       const search = query.search?.trim().toLowerCase();
 
-      const stats = await this.getApplicantStats();
-
       // Fetch vendors and/or riders depending on type filter
       let vendorList: Array<any> = [];
       let riderList: Array<any> = [];
@@ -174,7 +191,9 @@ export class VerificationService {
       const allApplicants: Array<any> = [];
 
       for (const v of vendorList) {
-        const name = v.businessName || v.user?.fullName || "Vendor Applicant";
+        const storeName = v.businessName || v.stores?.[0]?.storeName || "";
+        const ownerName = v.user?.fullName || "";
+        const name = storeName || ownerName || "Vendor Applicant";
         const city = v.city || "";
         const phone = v.user?.phone || "";
         const email = v.user?.displayEmail || "";
@@ -190,7 +209,7 @@ export class VerificationService {
         const hasReupload = docs.some((d: any) => d.status === "REUPLOAD_REQUESTED");
         const hasRejected = docs.some((d: any) => d.status === "REJECTED");
         let derivedStatus: string;
-        if (hasReupload) {
+        if (hasReupload || v.statusReason?.startsWith("REUPLOAD_REQUESTED:")) {
           derivedStatus = "REUPLOAD_REQUESTED";
         } else if (v.verificationStatus === "REJECTED" || hasRejected) {
           derivedStatus = "REJECTED";
@@ -225,6 +244,8 @@ export class VerificationService {
           type: "Vendor",
           name,
           applicantName: name,
+          storeName,
+          ownerName,
           initials,
           phone,
           applicantPhone: phone,
@@ -233,8 +254,15 @@ export class VerificationService {
           businessCategory: v.businessCategory || "Grocery",
           status: derivedStatus,
           verificationStatus: v.verificationStatus,
+          statusReason: v.statusReason?.startsWith("REUPLOAD_REQUESTED:")
+            ? v.statusReason.slice("REUPLOAD_REQUESTED:".length).trim()
+            : v.statusReason || undefined,
+          rejectReason: v.statusReason?.startsWith("REUPLOAD_REQUESTED:")
+            ? undefined
+            : v.statusReason || undefined,
           submittedAt: v.createdAt.toISOString(),
           documents: formattedDocs,
+          uploadedDocumentsCount: docs.length,
           timeline: [
             {
               id: `t1-${v.id}`,
@@ -250,12 +278,22 @@ export class VerificationService {
                   },
                 ]
               : []),
+            ...(v.verificationStatus === "REJECTED"
+              ? [
+                  {
+                    id: `t-rej-${v.id}`,
+                    text: `Application rejected by reviewer${v.statusReason ? `: ${v.statusReason}` : ''}`,
+                    timestamp: v.statusChangedAt?.toISOString() || v.updatedAt.toISOString(),
+                  },
+                ]
+              : []),
           ],
         });
       }
 
       for (const r of riderList) {
-        const name = r.fullName || r.user?.fullName || "Rider Applicant";
+        const ownerName = r.fullName || r.user?.fullName || "";
+        const name = ownerName || "Rider Applicant";
         const city = r.city || "";
         const phone = r.phone || r.user?.phone || "";
         const email = r.user?.displayEmail || "";
@@ -271,7 +309,9 @@ export class VerificationService {
         const hasReupload = docs.some((d: any) => d.status === "REUPLOAD_REQUESTED");
         const hasRejected = docs.some((d: any) => d.status === "REJECTED");
         let derivedStatus: string;
-        if (hasReupload) {
+        if (hasReupload || r.statusReason?.startsWith("REUPLOAD_REQUESTED:")) {
+          derivedStatus = "REUPLOAD_REQUESTED";
+        } else if (r.statusReason?.startsWith("REUPLOAD_REQUESTED:")) {
           derivedStatus = "REUPLOAD_REQUESTED";
         } else if (r.verificationStatus === "REJECTED" || hasRejected) {
           derivedStatus = "REJECTED";
@@ -311,6 +351,7 @@ export class VerificationService {
           type: "Rider",
           name,
           applicantName: name,
+          ownerName,
           initials,
           phone,
           applicantPhone: phone,
@@ -320,8 +361,15 @@ export class VerificationService {
           vehicleNumber: vehicle?.plateNumber || "",
           status: derivedStatus,
           verificationStatus: r.verificationStatus,
+          statusReason: r.statusReason?.startsWith("REUPLOAD_REQUESTED:")
+            ? r.statusReason.slice("REUPLOAD_REQUESTED:".length).trim()
+            : r.statusReason || undefined,
+          rejectReason: r.statusReason?.startsWith("REUPLOAD_REQUESTED:")
+            ? undefined
+            : r.statusReason || undefined,
           submittedAt: r.createdAt.toISOString(),
           documents: formattedDocs,
+          uploadedDocumentsCount: docs.length,
           timeline: [
             {
               id: `t1-${r.id}`,
@@ -337,6 +385,15 @@ export class VerificationService {
                   },
                 ]
               : []),
+            ...(r.verificationStatus === "REJECTED"
+              ? [
+                  {
+                    id: `t-rej-${r.id}`,
+                    text: `Application rejected by reviewer${r.statusReason ? `: ${r.statusReason}` : ''}`,
+                    timestamp: r.statusChangedAt?.toISOString() || r.updatedAt.toISOString(),
+                  },
+                ]
+              : []),
           ],
         });
       }
@@ -346,7 +403,20 @@ export class VerificationService {
         (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
       );
 
-      // Apply status and search filters in memory
+      // Counts describe the complete vendor/rider list, independent of the current page or filters.
+      const counts = allApplicants.reduce(
+        (result, applicant) => {
+          result.total += 1;
+          if (applicant.status === "APPROVED") result.approved += 1;
+          else if (applicant.status === "REJECTED") result.rejected += 1;
+          else if (applicant.status === "REUPLOAD_REQUESTED") result.reuploadRequested += 1;
+          else result.pending += 1;
+          return result;
+        },
+        { total: 0, pending: 0, approved: 0, rejected: 0, reuploadRequested: 0 }
+      );
+
+      // Apply status and search filters across all vendors and riders before pagination.
       let filtered = allApplicants;
       if (statusFilter !== "ALL") {
         filtered = filtered.filter(
@@ -360,14 +430,21 @@ export class VerificationService {
       if (search) {
         filtered = filtered.filter(
           (a) =>
-            a.name.toLowerCase().includes(search) ||
-            a.city.toLowerCase().includes(search) ||
-            a.phone.includes(search) ||
-            (a.vehicleType && a.vehicleType.toLowerCase().includes(search)) ||
-            (a.vehicleNumber && a.vehicleNumber.toLowerCase().includes(search)) ||
-            (a.businessCategory && a.businessCategory.toLowerCase().includes(search)) ||
-            (a.email && a.email.toLowerCase().includes(search)) ||
-            (a.type && a.type.toLowerCase().includes(search))
+            [
+              a.id,
+              a.entityId,
+              a.applicantId,
+              a.name,
+              a.storeName,
+              a.ownerName,
+              a.city,
+              a.phone,
+              a.vehicleType,
+              a.vehicleNumber,
+              a.businessCategory,
+              a.email,
+              a.type,
+            ].some((value) => String(value || "").toLowerCase().includes(search))
         );
       }
 
@@ -383,7 +460,7 @@ export class VerificationService {
           total,
           totalPages: Math.ceil(total / limit) || 1,
         },
-        counts: stats,
+        counts,
       };
     } catch (err) {
       handlePrismaTableErrors(err);
@@ -652,6 +729,7 @@ export class VerificationService {
     }
 
     return await this.prisma.$transaction(async (tx) => {
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
       const doc = await tx.document.findUnique({
         where: { id: documentId },
       });
@@ -664,13 +742,18 @@ export class VerificationService {
       const action = payload.status;
 
       const updated = await tx.document.update({
-        where: { id: documentId, updatedAt: doc.updatedAt },
+        where: { id: documentId },
         data: {
           status: newStatus as DocumentStatus,
           rejectReason: payload.reason || null,
           rejectRemarks: payload.remarks || null,
-          reviewedByUserId: adminUserId,
+          reviewedByUserId: actorUserId,
           reviewedAt: new Date(),
+        },
+        include: {
+          documentType: true,
+          vendor: { select: { businessName: true } },
+          rider: { select: { fullName: true } },
         },
       });
 
@@ -691,23 +774,34 @@ export class VerificationService {
       await tx.documentReview.create({
         data: {
           documentId,
-          reviewedByUserId: adminUserId,
+          reviewedByUserId: actorUserId || adminUserId,
           action: action as DocumentReviewAction,
           reason: payload.reason || null,
           remarks: payload.remarks || null,
         },
       });
 
-      await tx.adminAuditLog.create({
-        data: {
-          adminUserId,
-          targetType: "DOCUMENT",
-          targetId: documentId,
-          action: "UPDATE",
-          changesSummary: {
-            before: { status: doc.status },
-            after: { status: updated.status, reason: payload.reason },
-          },
+      const auditAction = newStatus === "APPROVED" ? "APPROVE" : "REJECT";
+      const docName = (updated as any).documentType?.name || (updated as any).name || "Document";
+      const party = (updated as any).vendor?.businessName
+        ? `Vendor: ${(updated as any).vendor.businessName}`
+        : (updated as any).rider?.fullName
+        ? `Rider: ${(updated as any).rider.fullName}`
+        : undefined;
+
+      await recordAdminAudit(tx, {
+        adminUserId: actorUserId || adminUserId,
+        targetType: "DOCUMENT",
+        targetId: documentId,
+        action: auditAction,
+        changesSummary: {
+          actionName: newStatus === "APPROVED" ? "verification.document.approved" : "verification.document.rejected",
+          documentType: docName,
+          applicant: party,
+          before: { status: doc.status },
+          after: { status: updated.status },
+          reason: payload.reason || null,
+          remarks: payload.remarks || null,
         },
       });
 
@@ -729,8 +823,14 @@ export class VerificationService {
     }
 
     return await this.prisma.$transaction(async (tx) => {
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
       const doc = await tx.document.findUnique({
         where: { id: documentId },
+        include: {
+          documentType: true,
+          vendor: { select: { businessName: true } },
+          rider: { select: { fullName: true } },
+        },
       });
 
       if (!doc) {
@@ -738,12 +838,12 @@ export class VerificationService {
       }
 
       const updated = await tx.document.update({
-        where: { id: documentId, updatedAt: doc.updatedAt },
+        where: { id: documentId },
         data: {
           status: "REUPLOAD_REQUESTED",
           rejectReason: payload.reason,
           rejectRemarks: payload.remarks || null,
-          reviewedByUserId: adminUserId,
+          reviewedByUserId: actorUserId,
           reviewedAt: new Date(),
         },
       });
@@ -751,23 +851,33 @@ export class VerificationService {
       await tx.documentReview.create({
         data: {
           documentId,
-          reviewedByUserId: adminUserId,
+          reviewedByUserId: actorUserId || adminUserId,
           action: "REUPLOAD_REQUESTED",
           reason: payload.reason,
           remarks: payload.remarks || null,
         },
       });
 
-      await tx.adminAuditLog.create({
-        data: {
-          adminUserId,
-          targetType: "DOCUMENT",
-          targetId: documentId,
-          action: "UPDATE",
-          changesSummary: {
-            before: { status: doc.status },
-            after: { status: "REUPLOAD_REQUESTED", reason: payload.reason },
-          },
+      let applicantLabel = "";
+      if (doc.vendor?.businessName) {
+        applicantLabel = `Vendor: ${doc.vendor.businessName}`;
+      } else if (doc.rider?.fullName) {
+        applicantLabel = `Rider: ${doc.rider.fullName}`;
+      }
+
+      await recordAdminAudit(tx, {
+        adminUserId: actorUserId || adminUserId,
+        targetType: "DOCUMENT",
+        targetId: documentId,
+        action: "UPDATE",
+        changesSummary: {
+          actionName: "verification.document.reupload_requested",
+          documentType: doc.documentType?.name || "Document",
+          applicant: applicantLabel,
+          reason: payload.reason,
+          remarks: payload.remarks || null,
+          before: { status: doc.status },
+          after: { status: updated.status },
         },
       });
 
@@ -779,12 +889,112 @@ export class VerificationService {
     });
   }
 
+  public async requestApplicantReupload(
+    applicantId: string,
+    adminUserId: string,
+    payload: RequestReuploadRequest
+  ) {
+    const reason = payload.reason?.trim();
+    if (!reason || reason.length < 3) {
+      throw new BadRequestError("Re-upload request requires a reason (min 3 characters)");
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
+      const vendor = await tx.vendor.findFirst({ where: { id: applicantId, isDeleted: false } });
+      const rider = vendor
+        ? null
+        : await tx.rider.findFirst({ where: { id: applicantId, isDeleted: false } });
+      if (!vendor && !rider) throw new NotFoundError("Applicant not found");
+
+      const documents = await tx.document.findMany({
+        where: {
+          ...(vendor ? { vendorId: applicantId } : { riderId: applicantId }),
+          isDeleted: false,
+          status: { not: "APPROVED" },
+        },
+      });
+      for (const document of documents) {
+        if (document.status !== "REUPLOAD_REQUESTED") {
+          await tx.document.update({
+            where: { id: document.id },
+            data: {
+              status: "REUPLOAD_REQUESTED",
+              rejectReason: reason,
+              rejectRemarks: payload.remarks || null,
+              reviewedByUserId: actorUserId,
+              reviewedAt: new Date(),
+            },
+          });
+          await tx.documentReview.create({
+            data: {
+              documentId: document.id,
+              reviewedByUserId: actorUserId || adminUserId,
+              action: "REUPLOAD_REQUESTED",
+              reason,
+              remarks: payload.remarks || null,
+            },
+          });
+        }
+      }
+
+      const entity = vendor || rider!;
+      const previousReviewStatus = documents.some((document) => document.status === "REUPLOAD_REQUESTED")
+        ? "REUPLOAD_REQUESTED"
+        : entity.verificationStatus === "REJECTED" || documents.some((document) => document.status === "REJECTED")
+        ? "REJECTED"
+        : entity.verificationStatus === "APPROVED"
+        ? "APPROVED"
+        : "PENDING";
+      const updated = vendor
+        ? await tx.vendor.update({
+            where: { id: applicantId },
+            data: { statusReason: `REUPLOAD_REQUESTED: ${reason}` },
+          })
+        : await tx.rider.update({
+            where: { id: applicantId },
+            data: { statusReason: `REUPLOAD_REQUESTED: ${reason}` },
+          });
+
+      await recordAdminAudit(tx, {
+        adminUserId: actorUserId || adminUserId,
+        action: "UPDATE",
+        targetType: vendor ? "VENDOR" : "RIDER",
+        targetId: applicantId,
+        changesSummary: {
+          actionName: "verification.applicant.reupload_requested",
+          before: {
+            status: previousReviewStatus,
+            accountStatus: entity.status,
+            verificationStatus: entity.verificationStatus,
+          },
+          after: {
+            status: "REUPLOAD_REQUESTED",
+            accountStatus: updated.status,
+            verificationStatus: updated.verificationStatus,
+          },
+          reason,
+          documentsUpdated: documents.length,
+        },
+      });
+
+      return {
+        success: true,
+        applicantId,
+        applicantType: vendor ? "VENDOR" : "RIDER",
+        status: "REUPLOAD_REQUESTED",
+        documentsUpdated: documents.length,
+      };
+    });
+  }
+
   public async approveAllDocuments(
     applicantId: string,
     adminUserId: string,
     payload?: ApproveAllDocumentsRequest
   ) {
     return await this.prisma.$transaction(async (tx) => {
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
       // Check if applicantId is vendor or rider or doc
       const vendor = await tx.vendor.findUnique({ where: { id: applicantId } });
       const rider = !vendor ? await tx.rider.findUnique({ where: { id: applicantId } }) : null;
@@ -824,7 +1034,7 @@ export class VerificationService {
               status: "APPROVED",
               rejectReason: null,
               rejectRemarks: null,
-              reviewedByUserId: adminUserId,
+              reviewedByUserId: actorUserId,
               reviewedAt: new Date(),
             },
           });
@@ -832,7 +1042,7 @@ export class VerificationService {
           await tx.documentReview.create({
             data: {
               documentId: doc.id,
-              reviewedByUserId: adminUserId,
+              reviewedByUserId: actorUserId || adminUserId,
               action: "APPROVED",
               remarks: payload?.notes || "Approved via approve-all",
             },
@@ -842,18 +1052,18 @@ export class VerificationService {
         }
       }
 
-      await tx.adminAuditLog.create({
-        data: {
-          adminUserId,
-          targetType,
-          targetId: targetApplicantId,
-          action: "UPDATE",
-          changesSummary: {
-            action: "APPROVE_ALL_DOCUMENTS",
-            totalDocuments: docs.length,
-            newlyApprovedCount: approvedCount,
-            notes: payload?.notes || null,
-          },
+      await recordAdminAudit(tx, {
+        adminUserId: actorUserId || adminUserId,
+        targetType,
+        targetId: targetApplicantId,
+        action: "UPDATE",
+        changesSummary: {
+          actionName: "verification.documents.approved",
+          before: { approvedCount: docs.filter((doc) => doc.status === "APPROVED").length },
+          after: { approvedCount: docs.length },
+          totalDocuments: docs.length,
+          newlyApprovedCount: approvedCount,
+          reason: payload?.notes || null,
         },
       });
 
@@ -954,8 +1164,9 @@ export class VerificationService {
   ) {
     const isApproved = payload.decision === "APPROVED";
     const rejectionReason =
+      (payload as { notes?: string; reason?: string; remarks?: string }).reason?.trim() ||
       payload.notes?.trim() ||
-      (payload as { notes?: string; reason?: string }).reason?.trim();
+      (payload as { notes?: string; reason?: string; remarks?: string }).remarks?.trim();
 
     if (!isApproved && !rejectionReason) {
       throw new BadRequestError("Rejection requires a reason or notes explaining why the applicant was rejected");
@@ -1064,64 +1275,91 @@ export class VerificationService {
 
       // APPROVED sets status to ACTIVE and verificationStatus to APPROVED.
       // REJECTED sets verificationStatus to REJECTED only and preserves account status unchanged.
+      const actorUserId = await this.resolveAdminUserId(tx, adminUserId);
       const status = isApproved ? "ACTIVE" : (vendor ? vendor.status : rider!.status);
       const verificationStatus = isApproved ? "APPROVED" : "REJECTED";
       const reason = isApproved ? "Approved by admin" : rejectionReason;
 
       if (vendor) {
         await tx.vendor.update({
-          where: { id: applicantId, updatedAt: vendor.updatedAt },
+          where: { id: applicantId },
           data: {
             status: status as VendorStatus,
             verificationStatus: verificationStatus as VerificationStatus,
             statusReason: reason,
             statusChangedAt: new Date(),
-            statusChangedByUserId: adminUserId,
+            statusChangedByUserId: actorUserId,
           },
         });
 
-        await tx.adminAuditLog.create({
-          data: {
-            adminUserId,
-            targetType: "VENDOR",
-            targetId: applicantId,
-            action: isApproved ? "APPROVE" : "REJECT",
-            changesSummary: {
-              before: { status: vendor.status, verificationStatus: vendor.verificationStatus },
-              after: { status, verificationStatus, reason },
+        if (!isApproved) {
+          // Reject any pending documents for this vendor
+          await tx.document.updateMany({
+            where: { vendorId: applicantId, status: "PENDING", isDeleted: false },
+            data: {
+              status: "REJECTED",
+              rejectReason: reason,
+              reviewedByUserId: actorUserId,
+              reviewedAt: new Date(),
             },
+          });
+        }
+
+        await recordAdminAudit(tx, {
+          adminUserId: actorUserId || adminUserId,
+          targetType: "VENDOR",
+          targetId: applicantId,
+          action: isApproved ? "APPROVE" : "REJECT",
+          changesSummary: {
+            actionName: isApproved ? "verification.vendor.approved" : "verification.vendor.rejected",
+            before: { status: vendor.status, verificationStatus: vendor.verificationStatus },
+            after: { status, verificationStatus, reason },
+            reason: isApproved ? null : reason,
           },
         });
 
-        return { success: true, applicantType: "VENDOR", applicantId, status, verificationStatus };
+        return { success: true, applicantType: "VENDOR", applicantId, status, verificationStatus, reason };
       }
 
       if (rider) {
         await tx.rider.update({
-          where: { id: applicantId, updatedAt: rider.updatedAt },
+          where: { id: applicantId },
           data: {
             status: status as RiderStatus,
             verificationStatus: verificationStatus as VerificationStatus,
             statusReason: reason,
             statusChangedAt: new Date(),
-            statusChangedByUserId: adminUserId,
+            statusChangedByUserId: actorUserId,
           },
         });
 
-        await tx.adminAuditLog.create({
-          data: {
-            adminUserId,
-            targetType: "RIDER",
-            targetId: applicantId,
-            action: isApproved ? "APPROVE" : "REJECT",
-            changesSummary: {
-              before: { status: rider.status, verificationStatus: rider.verificationStatus },
-              after: { status, verificationStatus, reason },
+        if (!isApproved) {
+          // Reject any pending documents for this rider
+          await tx.document.updateMany({
+            where: { riderId: applicantId, status: "PENDING", isDeleted: false },
+            data: {
+              status: "REJECTED",
+              rejectReason: reason,
+              reviewedByUserId: actorUserId,
+              reviewedAt: new Date(),
             },
+          });
+        }
+
+        await recordAdminAudit(tx, {
+          adminUserId: actorUserId || adminUserId,
+          targetType: "RIDER",
+          targetId: applicantId,
+          action: isApproved ? "APPROVE" : "REJECT",
+          changesSummary: {
+            actionName: isApproved ? "verification.rider.approved" : "verification.rider.rejected",
+            before: { status: rider.status, verificationStatus: rider.verificationStatus },
+            after: { status, verificationStatus, reason },
+            reason: isApproved ? null : reason,
           },
         });
 
-        return { success: true, applicantType: "RIDER", applicantId, status, verificationStatus };
+        return { success: true, applicantType: "RIDER", applicantId, status, verificationStatus, reason };
       }
 
       throw new NotFoundError("Applicant not found");

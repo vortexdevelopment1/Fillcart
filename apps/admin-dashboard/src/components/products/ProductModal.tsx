@@ -1,24 +1,66 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Product, Category } from '../../data/products';
 import { CustomSelect } from '../common/CustomSelect';
-import { X, Image as ImageIcon, Loader2, Trash2, UploadCloud } from 'lucide-react';
+import { X, Image as ImageIcon, Loader2, Trash2, UploadCloud, AlertCircle } from 'lucide-react';
 import { uploadToCloudinary } from '../../services/cloudinaryService';
+import { vendorsService } from '../../services/vendorsService';
+
+interface VendorOption {
+  id: string;
+  name: string;
+  businessName: string;
+  ownerName?: string;
+  status: string;
+  verificationStatus: string;
+  canAddProducts: boolean;
+  category?: string;
+  city?: string;
+}
 
 interface ProductModalProps {
   isOpen: boolean;
   product: Product | null;
   categories: Category[];
   onClose: () => void;
-  onSave: (product: Partial<Product>) => void;
+  onSave: (product: Partial<Product> & { vendorId?: string; categoryId?: string; hsnCode?: string; gstPercentage?: number }) => Promise<any> | void;
+  initialVendorId?: string;
+  isVendorLocked?: boolean;
 }
 
-const AVAILABLE_VENDORS = [
-  'Fresh Mart Hub',
-  'Royal Kirana',
-  'Sharma Dairy',
-  'Green Grocers',
-  'City Supermarket',
-];
+export function getIndianStatutoryGst(categoryName: string): { slab: 0 | 5 | 12 | 18 | 28; hsnCode: string; description: string } {
+  const norm = (categoryName || '').toLowerCase();
+  if (norm.includes('fresh') || norm.includes('fruit') || norm.includes('vegetable') || norm.includes('produce')) {
+    return { slab: 0, hsnCode: '0709', description: '0% GST (Tax Exempt: Fresh Fruits & Vegetables under Indian GST rules)' };
+  }
+  if (norm.includes('dairy') || norm.includes('milk') || norm.includes('egg')) {
+    return { slab: 5, hsnCode: '0401', description: '5% GST (Essential Dairy & Packaged Provisions)' };
+  }
+  if (norm.includes('staple') || norm.includes('grain') || norm.includes('grocer') || norm.includes('atta') || norm.includes('rice') || norm.includes('dal') || norm.includes('oil') || norm.includes('spice')) {
+    return { slab: 5, hsnCode: '1006', description: '5% GST (Staples, Grains, Edible Oils & Spices under Indian GST rules)' };
+  }
+  if (norm.includes('bakery') || norm.includes('bread')) {
+    return { slab: 5, hsnCode: '1905', description: '5% GST (Breads & Basic Bakery Goods)' };
+  }
+  if (norm.includes('instant') || norm.includes('processed') || norm.includes('juice') || norm.includes('sauce') || norm.includes('pickle')) {
+    return { slab: 12, hsnCode: '2106', description: '12% GST (Processed, Packaged & Ready-to-eat Foods)' };
+  }
+  if (norm.includes('pharmacy') || norm.includes('wellness') || norm.includes('medicine')) {
+    return { slab: 12, hsnCode: '3004', description: '12% GST (Healthcare, Medicines & Wellness)' };
+  }
+  if (norm.includes('aerated') || norm.includes('carbonated') || norm.includes('energy drink')) {
+    return { slab: 28, hsnCode: '2202', description: '28% GST (Aerated Beverages & Carbonated Drinks)' };
+  }
+  if (norm.includes('clean') || norm.includes('detergent') || norm.includes('floor') || norm.includes('dish') || norm.includes('household')) {
+    return { slab: 18, hsnCode: '3402', description: '18% GST (Household Cleaners & Detergents)' };
+  }
+  if (norm.includes('personal') || norm.includes('cosmetic') || norm.includes('care') || norm.includes('beauty') || norm.includes('soap') || norm.includes('shampoo')) {
+    return { slab: 18, hsnCode: '3304', description: '18% GST (Personal Care, Hygiene & Cosmetics)' };
+  }
+  if (norm.includes('snack') || norm.includes('beverage') || norm.includes('biscuit') || norm.includes('chocolate') || norm.includes('confectionery')) {
+    return { slab: 18, hsnCode: '1905', description: '18% GST (Snacks, Biscuits & Confectionery)' };
+  }
+  return { slab: 5, hsnCode: '1006', description: '5% GST (Standard Food & Grocery Essentials)' };
+}
 
 export const AVAILABLE_BRANDS = [
   'Aashirvaad',
@@ -37,14 +79,24 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   categories,
   onClose,
   onSave,
+  initialVendorId,
+  isVendorLocked,
 }) => {
   const isEditing = Boolean(product);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [vendor, setVendor] = useState('Fresh Mart Hub');
+  const [vendorId, setVendorId] = useState<string>(initialVendorId || '');
+  const [vendorOptions, setVendorOptions] = useState<VendorOption[]>([]);
+  const [isLoadingVendors, setIsLoadingVendors] = useState(false);
   const [sku, setSku] = useState('');
+  const [hsnCode, setHsnCode] = useState('');
   const [brandChoice, setBrandChoice] = useState('Aashirvaad');
   const [customBrand, setCustomBrand] = useState('');
   const [mrp, setMrp] = useState<number>(0);
@@ -54,6 +106,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
 
+  const statutoryGst = getIndianStatutoryGst(category);
+
   // Image upload states
   const [imageUrl, setImageUrl] = useState('');
   const [isUploading, setIsUploading] = useState(false);
@@ -61,11 +115,38 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
+    setIsLoadingVendors(true);
+    vendorsService
+      .getVendorOptions()
+      .then((opts) => {
+        setVendorOptions(opts);
+        if (initialVendorId) {
+          setVendorId(initialVendorId);
+          const found = opts.find((o) => o.id === initialVendorId);
+          if (found) {
+            setVendor(found.businessName || found.name);
+          }
+        } else if (!product && opts.length > 0) {
+          setVendorId(opts[0].id);
+          setVendor(opts[0].businessName || opts[0].name);
+        } else if (product && (product as any).vendorId) {
+          setVendorId((product as any).vendorId);
+        }
+      })
+      .catch((err) => console.warn('Failed to load vendor options:', err))
+      .finally(() => setIsLoadingVendors(false));
+  }, [isOpen, initialVendorId, product]);
+
+  useEffect(() => {
     if (product) {
       setName(product.name);
-      setCategory(product.category);
+      const matchedCat = categories.find((c) => c.name === product.category) || categories[0];
+      setCategory(product.category || matchedCat?.name || '');
+      setCategoryId(matchedCat?.id || '');
       setVendor(product.vendor || 'Fresh Mart Hub');
       setSku(product.sku);
+      setHsnCode((product as any).hsnCode || getIndianStatutoryGst(product.category || matchedCat?.name || '').hsnCode);
 
       const isKnown = AVAILABLE_BRANDS.includes(product.brand) && product.brand !== 'Other';
       if (isKnown) {
@@ -84,11 +165,15 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setIsActive(product.isActive);
       setImageUrl(product.imageUrl || '');
       setUploadError(null);
+      setFormError(null);
     } else {
       setName('');
-      setCategory(categories[0]?.name || 'Grocery & Staples');
+      const firstCat = categories[0];
+      setCategory(firstCat?.name || 'Grocery & Staples');
+      setCategoryId(firstCat?.id || '');
       setVendor('Fresh Mart Hub');
       setSku(`SKU-${Math.floor(1000 + Math.random() * 9000)}`);
+      setHsnCode(getIndianStatutoryGst(firstCat?.name || 'Grocery & Staples').hsnCode);
       setBrandChoice('Aashirvaad');
       setCustomBrand('');
       setMrp(100);
@@ -99,6 +184,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setIsActive(true);
       setImageUrl('');
       setUploadError(null);
+      setFormError(null);
     }
   }, [product, categories, isOpen]);
 
@@ -170,34 +256,66 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    setFormError(null);
 
     const finalBrand =
       brandChoice === 'Other'
         ? customBrand.trim() || 'Other'
         : brandChoice;
 
+    const finalProductName =
+      name.trim() ||
+      `${finalBrand !== 'Other' ? finalBrand : customBrand || 'Product'} ${
+        description ? description.trim().slice(0, 30) : unit
+      }`.trim();
+
+    if (!finalProductName) {
+      setFormError('Product Name is required. Please enter product name.');
+      formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      const el = document.getElementById('product-name-input');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
+      return;
+    }
+
     const discountPct = mrp > 0 ? Math.max(0, Math.round(((mrp - salePrice) / mrp) * 100)) : 0;
 
-    onSave({
-      id: product?.id,
-      name: name.trim(),
-      category,
-      vendor,
-      sku: sku.trim(),
-      brand: finalBrand,
-      mrp: Number(mrp),
-      salePrice: Number(salePrice),
-      unit,
-      description: description.trim(),
-      discountPct,
-      itemsSold: product?.itemsSold || 0,
-      status,
-      isActive,
-      imageUrl: imageUrl.trim() || undefined,
-    });
+    const selectedVendor = vendorOptions.find(
+      (o) => o.id === vendorId || o.businessName.toLowerCase() === vendor.toLowerCase()
+    );
+
+    const targetCatId = categoryId || categories.find((c) => c.name === category)?.id || categories[0]?.id;
+
+    setIsSubmitting(true);
+    try {
+      await onSave({
+        id: product?.id,
+        name: finalProductName,
+        category,
+        categoryId: targetCatId,
+        vendor,
+        vendorId: vendorId || selectedVendor?.id,
+        sku: sku.trim(),
+        brand: finalBrand,
+        mrp: Number(mrp),
+        salePrice: Number(salePrice),
+        unit,
+        description: description.trim(),
+        discountPct,
+        itemsSold: product?.itemsSold || 0,
+        status,
+        isActive,
+        imageUrl: imageUrl.trim() || undefined,
+        hsnCode: hsnCode.trim() || statutoryGst.hsnCode,
+        gstPercentage: statutoryGst.slab,
+      });
+    } catch (err: any) {
+      setFormError(err?.message || 'Failed to save product. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -239,18 +357,35 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         </div>
 
         {/* Modal Body: Form in 2-column grid */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-sans">
+        <form ref={formRef} onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            {formError && (
+              <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2 animate-fade-in">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-sans">
             {/* 1. Product Name */}
             <div>
-              <label className="block text-ink/70 mb-1">Product Name *</label>
+              <label className="block text-ink/70 mb-1">
+                Product Name * {!name.trim() && formError && <span className="text-rose-500 font-semibold">(Required)</span>}
+              </label>
               <input
+                id="product-name-input"
                 type="text"
                 required
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (formError) setFormError(null);
+                }}
                 placeholder="e.g. Aashirvaad Atta 5kg"
-                className="w-full h-[38px] px-3 rounded-lg border border-black/[0.12] focus:outline-none focus:ring-2 focus:ring-secondary"
+                className={`w-full h-[38px] px-3 rounded-lg border ${
+                  !name.trim() && formError
+                    ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/20'
+                    : 'border-black/[0.12]'
+                } focus:outline-none focus:ring-2 focus:ring-secondary`}
               />
             </div>
 
@@ -258,41 +393,122 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <div>
               <label className="block text-ink/70 mb-1">Category *</label>
               <CustomSelect
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                value={categoryId || category}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const found = categories.find((c) => c.id === val || c.name === val);
+                  const selectedName = found ? found.name : val;
+                  if (found) {
+                    setCategory(found.name);
+                    setCategoryId(found.id);
+                  } else {
+                    setCategory(val);
+                  }
+                  const newStatutory = getIndianStatutoryGst(selectedName);
+                  setHsnCode(newStatutory.hsnCode);
+                }}
                 className="w-full h-[38px] px-3 rounded-lg border border-black/[0.12] bg-white focus:outline-none focus:ring-2 focus:ring-secondary"
               >
-                {Array.from(
-                  new Map(
-                    categories
-                      .filter((c) => !/\d{6,}/.test(c.name))
-                      .map((c) => [c.name.trim().toLowerCase(), c])
-                  ).values()
-                ).map((c) => (
-                  <option key={c.id} value={c.name}>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
               </CustomSelect>
+
+              {/* Indian Statutory GST Slab Badge */}
+              <div className="mt-1.5 flex items-center justify-between">
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                    statutoryGst.slab === 0
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : statutoryGst.slab === 5
+                      ? 'bg-blue-50 text-blue-700 border-blue-200'
+                      : statutoryGst.slab === 12
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : statutoryGst.slab === 18
+                      ? 'bg-purple-50 text-purple-700 border-purple-200'
+                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  GST: {statutoryGst.slab}% ({statutoryGst.slab === 0 ? 'Tax Exempt' : 'Indian Statutory Slab'})
+                </span>
+                <span className="text-[10px] text-ink/55 font-mono">HSN: {hsnCode || statutoryGst.hsnCode}</span>
+              </div>
             </div>
 
             {/* 3. Vendor Select */}
             <div>
-              <label className="block text-ink/70 mb-1">Vendor *</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-ink/70">
+                  Vendor * {isVendorLocked && <span className="text-[10px] text-primary font-medium">(Locked to this vendor)</span>}
+                </label>
+                {(() => {
+                  const sel = vendorOptions.find(
+                    (o) => o.id === vendorId || o.businessName.toLowerCase() === vendor.toLowerCase()
+                  );
+                  if (!sel) return null;
+                  return (
+                    <span
+                      className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
+                        sel.verificationStatus === 'APPROVED'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : sel.verificationStatus === 'REJECTED'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      }`}
+                    >
+                      {sel.verificationStatus === 'APPROVED' ? '✓ Verified' : sel.verificationStatus}
+                    </span>
+                  );
+                })()}
+              </div>
               <CustomSelect
-                value={vendor}
-                onChange={(e) => setVendor(e.target.value)}
-                className="w-full h-[38px] px-3 rounded-lg border border-black/[0.12] bg-white focus:outline-none focus:ring-2 focus:ring-secondary"
+                value={vendorId || vendor}
+                disabled={isVendorLocked}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setVendorId(val);
+                  const found = vendorOptions.find((o) => o.id === val || o.businessName === val);
+                  if (found) {
+                    setVendor(found.businessName || found.name);
+                  } else {
+                    setVendor(val);
+                  }
+                }}
+                className={`w-full h-[38px] px-3 rounded-lg border border-black/[0.12] bg-white focus:outline-none focus:ring-2 focus:ring-secondary ${
+                  isVendorLocked ? 'bg-neutral/40 cursor-not-allowed opacity-85' : ''
+                }`}
               >
-                {AVAILABLE_VENDORS.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
+                {isLoadingVendors ? (
+                  <option value="">Loading registered vendors...</option>
+                ) : vendorOptions.length > 0 ? (
+                  vendorOptions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.businessName || v.name} ({v.city || 'HQ'}) — {v.verificationStatus === 'APPROVED' ? '✓ Verified' : '⏳ Pending'}
+                    </option>
+                  ))
+                ) : (
+                  <option value={vendor}>{vendor}</option>
+                )}
               </CustomSelect>
+              {(() => {
+                const sel = vendorOptions.find(
+                  (o) => o.id === vendorId || o.businessName.toLowerCase() === vendor.toLowerCase()
+                );
+                if (sel && sel.verificationStatus !== 'APPROVED') {
+                  return (
+                    <p className="text-[10px] text-amber-700 mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3 flex-shrink-0" />
+                      Vendor is pending verification. Product will be saved in DRAFT until vendor is approved.
+                    </p>
+                  );
+                }
+                return null;
+              })()}
             </div>
 
-            {/* 4. SKU */}
+            {/* 4. SKU & HSN Code */}
             <div>
               <label className="block text-ink/70 mb-1">SKU / Item Code</label>
               <input
@@ -302,6 +518,22 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 placeholder="e.g. AAS-ATT-5KG"
                 className="w-full h-[38px] px-3 rounded-lg border border-black/[0.12] focus:outline-none focus:ring-2 focus:ring-secondary"
               />
+            </div>
+
+            <div>
+              <label className="block text-ink/70 mb-1">
+                HSN Code (Indian GST) *
+              </label>
+              <input
+                type="text"
+                value={hsnCode}
+                onChange={(e) => setHsnCode(e.target.value)}
+                placeholder="e.g. 1006"
+                className="w-full h-[38px] px-3 rounded-lg border border-black/[0.12] focus:outline-none focus:ring-2 focus:ring-secondary font-mono text-xs"
+              />
+              <p className="text-[10px] text-ink/50 mt-0.5 truncate" title={statutoryGst.description}>
+                {statutoryGst.description}
+              </p>
             </div>
 
             {/* 5. Brand with conditional Other input */}
@@ -382,6 +614,37 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 onChange={(e) => setSalePrice(Number(e.target.value))}
                 className="w-full h-[38px] px-3 rounded-lg border border-black/[0.12] focus:outline-none focus:ring-2 focus:ring-secondary"
               />
+            </div>
+
+            {/* Indian GST Tax Calculation Breakdown Banner */}
+            <div className="sm:col-span-2 p-3 rounded-xl bg-neutral/60 border border-primary/10 flex items-center justify-between text-xs animate-fade-in">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                    statutoryGst.slab === 0
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : statutoryGst.slab === 5
+                      ? 'bg-blue-100 text-blue-800'
+                      : statutoryGst.slab === 12
+                      ? 'bg-amber-100 text-amber-800'
+                      : statutoryGst.slab === 18
+                      ? 'bg-purple-100 text-purple-800'
+                      : 'bg-rose-100 text-rose-800'
+                  }`}
+                >
+                  GST {statutoryGst.slab}%
+                </span>
+                <span className="text-ink/75 font-medium">
+                  {statutoryGst.slab === 0
+                    ? 'Nil Rated / Tax Exempt under Indian GST'
+                    : `Statutory GST slab for ${category || 'Category'}`}
+                </span>
+              </div>
+              <span className="font-semibold text-ink">
+                {statutoryGst.slab === 0
+                  ? '₹0.00 Tax'
+                  : `₹${(Math.round(salePrice * (statutoryGst.slab / 100) * 100) / 100).toFixed(2)} GST`}
+              </span>
             </div>
 
             {/* 9. Status Select */}
@@ -529,24 +792,40 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 />
               </button>
             </div>
+            </div>
           </div>
 
-          {/* Modal Footer */}
-          <div className="pt-4 border-t border-primary/10 flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-full text-xs font-sans bg-white border border-primary/25 text-primary hover:bg-neutral transition-all"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isUploading}
-              className="px-6 py-2.5 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 transition-all shadow-sm disabled:opacity-50"
-            >
-              {isEditing ? 'Update Product' : 'Save Product'}
-            </button>
+          {/* Modal Footer (Pinned at bottom, always visible) */}
+          <div className="p-[16px_24px] border-t border-primary/10 bg-white flex flex-col gap-2 flex-shrink-0">
+            {formError && (
+              <div className="p-2.5 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2.5 rounded-full text-xs font-sans bg-white border border-primary/25 text-primary hover:bg-neutral transition-all font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isUploading || isSubmitting}
+                className="px-6 py-2.5 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 transition-all shadow-sm disabled:opacity-50 flex items-center gap-1.5"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Saving Product...</span>
+                  </>
+                ) : (
+                  <span>{isEditing ? 'Update Product' : 'Save Product'}</span>
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>

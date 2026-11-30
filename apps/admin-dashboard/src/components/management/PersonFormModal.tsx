@@ -27,7 +27,6 @@ const VEHICLE_TYPES = [
   'Scooter',
   'Electric',
   'Bicycle',
-  'On foot',
 ] as const;
 
 export const PersonFormModal: React.FC<PersonFormModalProps> = ({
@@ -81,7 +80,7 @@ export const PersonFormModal: React.FC<PersonFormModalProps> = ({
         const r = item as ManagementRider;
         setName(r.name || '');
         setAddress(r.address || '');
-        setVehicleType(r.vehicleType || 'Motorcycle');
+        setVehicleType((r.vehicleType === 'On foot' ? 'Bicycle' : r.vehicleType) || 'Motorcycle');
         setVehicleNumber(r.vehicleNumber === '-' ? '' : r.vehicleNumber || '');
         setEmergencyName(r.emergencyContact?.name || '');
         setEmergencyRelation(r.emergencyContact?.relation || 'Spouse');

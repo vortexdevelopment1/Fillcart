@@ -31,6 +31,21 @@ export class VendorsController {
     }
   };
 
+  public getVendorOptions = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const search = req.query.search as string | undefined;
+      const status = req.query.status as string | undefined;
+      const result = await this.vendorsService.getVendorOptions({ search, status });
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public getVendorDetails = async (
     req: AdminAuthRequest,
     res: Response,

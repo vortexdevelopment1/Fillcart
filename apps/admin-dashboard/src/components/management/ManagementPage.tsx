@@ -317,6 +317,32 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
     }
   };
 
+  const handleExport = () => {
+    if (items.length === 0) {
+      showToast(`No ${config.itemLabel} to export`);
+      return;
+    }
+    const headers = isVendor
+      ? ['ID', 'Store Name', 'Owner Name', 'Phone', 'Email', 'Category', 'City', 'Status', 'Verification']
+      : ['ID', 'Full Name', 'Phone', 'Email', 'Vehicle Type', 'City', 'Status', 'Verification'];
+    const rows = items.map((i: any) =>
+      isVendor
+        ? [i.id, i.storeName, i.ownerName, i.phone, i.email, i.businessCategory, i.city, i.status, i.verificationStatus]
+        : [i.id, i.fullName, i.phone, i.email, i.vehicleType, i.city, i.status, i.verificationStatus]
+    );
+    const csvContent =
+      'data:text/csv;charset=utf-8,' +
+      [headers.join(','), ...rows.map((r) => r.map((c: any) => `"${(String(c ?? '')).replace(/"/g, '""')}"`).join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `${isVendor ? 'vendors' : 'riders'}_export_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast(`Exported ${items.length} ${config.itemLabel} to CSV`);
+  };
+
   const handleOpenDocuments = (target: ManagementVendor | ManagementRider) => {
     navigate(`/document-verification?type=${config.type}&id=${target.id}`);
   };
@@ -334,7 +360,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => showToast(`Exporting ${config.itemLabel} list...`)}
+            onClick={handleExport}
             className="h-[36px] px-4 rounded-full border border-primary/15 bg-white text-xs font-sans text-ink hover:bg-neutral flex items-center gap-1.5 transition-colors focus:ring-2 focus:ring-secondary shadow-xs"
           >
             <Upload className="w-3.5 h-3.5" />
@@ -342,11 +368,13 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
           </button>
           <button
             type="button"
-            disabled={true}
-            title="Direct creation blocked. User onboarding requires Central Auth."
-            className="h-[36px] px-4 rounded-full bg-primary/45 text-white/70 text-xs font-sans font-medium flex items-center gap-1.5 cursor-not-allowed shadow-xs"
+            onClick={() => {
+              setFormItem(null);
+              setIsFormOpen(true);
+            }}
+            className="h-[36px] px-4 rounded-full bg-primary text-white text-xs font-sans font-medium flex items-center gap-1.5 hover:opacity-90 active:scale-95 transition-all shadow-xs"
           >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5] text-white/70" />
+            <Plus className="w-3.5 h-3.5 stroke-[2.5] text-white" />
             {config.addBtnText}
           </button>
         </div>

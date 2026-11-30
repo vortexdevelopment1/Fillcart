@@ -41,8 +41,12 @@ export interface Applicant {
   city: string;
   phone: string;
   email: string;
+  hasUploadedDocuments?: boolean;
+  uploadedDocumentsCount?: number;
   submittedAt: string;
   status: VerificationStatus;
+  statusReason?: string;
+  rejectReason?: string;
   stepApproved?: boolean;
   documents: VerificationDocument[];
   timeline: VerificationTimelineItem[];
@@ -154,10 +158,17 @@ export const createVendorDocuments = (
 // Helper to generate full rider documents checklist
 export const createRiderDocuments = (
   applicantId: string,
-  vehicleType: 'Motorcycle' | 'Scooter' | 'Electric' | 'Bicycle' | 'On foot' = 'Motorcycle',
+  vehicleType: string = 'Motorcycle',
   emergencyContact = { name: 'Kavita Verma', relation: 'Spouse', phone: '9876543210' }
 ): VerificationDocument[] => {
-  const isMotorVehicle = vehicleType === 'Motorcycle' || vehicleType === 'Scooter' || vehicleType === 'Electric';
+  const vType = (vehicleType || '').trim().toLowerCase();
+  const isMotorVehicle =
+    vType.includes('motorcycle') ||
+    vType.includes('bike') ||
+    vType.includes('scooter') ||
+    vType.includes('scooty') ||
+    vType.includes('electric') ||
+    vType.includes('ev');
 
   return [
     {

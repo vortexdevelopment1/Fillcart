@@ -6,7 +6,7 @@ export interface OrderItem {
   unit: string;
 }
 
-export type OrderStatus = 'Placed' | 'Preparing' | 'Out for delivery' | 'Delivered' | 'Cancelled';
+export type OrderStatus = 'Placed' | 'Preparing' | 'Out for delivery' | 'Delivered' | 'Cancelled' | 'Refund Issued';
 export type PaymentMethod = 'UPI' | 'Card' | 'Bank' | 'COD';
 
 export interface Order {
@@ -48,6 +48,7 @@ export interface Order {
   };
   cancelReason?: string;
   cancelRemarks?: string;
+  cancelledBy?: string;
   isRefunded?: boolean;
 }
 

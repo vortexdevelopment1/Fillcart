@@ -24,6 +24,7 @@ import {
   UserCheck,
   CheckCircle2,
   TrendingUp,
+  Download,
 } from 'lucide-react';
 
 const VALID_TABS = ['overview', 'vehicle', 'documents', 'deliveries', 'payouts', 'activity'] as const;
@@ -335,15 +336,6 @@ export const RiderDetailPage: React.FC = () => {
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
-          <button
-            type="button"
-            onClick={() => setIsEditOpen(true)}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-primary/15 bg-white text-xs font-sans font-medium text-ink hover:bg-neutral flex items-center gap-1.5 transition-colors focus:ring-2 focus:ring-secondary shadow-xs"
-          >
-            <Edit2 className="w-3.5 h-3.5 text-ink/70" />
-            Edit Profile
-          </button>
-
           {rider.status === 'Active' && (
             <button
               type="button"
@@ -581,12 +573,14 @@ export const RiderDetailPage: React.FC = () => {
                     <div>
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-sans font-semibold text-ink">
-                          {doc.documentType?.name || doc.documentType?.code || 'Document'}
+                          {doc.name || (typeof doc.documentType === 'string' ? doc.documentType : doc.documentType?.name) || 'Document'}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
                             doc.status === 'APPROVED'
                               ? 'bg-primary text-white'
+                              : doc.status === 'REJECTED'
+                              ? 'bg-rose-100 text-rose-700 border border-rose-300'
                               : 'bg-secondary/20 text-primary border border-secondary/40'
                           }`}
                         >
@@ -596,17 +590,46 @@ export const RiderDetailPage: React.FC = () => {
                       <div className="mt-2 text-xs font-mono text-ink/80 bg-neutral/50 p-2 rounded-[8px]">
                         {doc.documentNumberMasked || 'XXXX-XXXX-XXXX'}
                       </div>
+                      {doc.rejectReason && (
+                        <div className="mt-1.5 text-[11px] text-rose-600 bg-rose-50/80 px-2 py-1 rounded-[6px] border border-rose-200">
+                          <strong>Reason:</strong> {doc.rejectReason}
+                        </div>
+                      )}
                     </div>
-                    {doc.fileAsset?.fileUrl && (
+                    <div className="mt-3 flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => setLightboxDoc(doc.documentType?.name || 'Document')}
-                        className="mt-3 text-xs text-primary font-medium flex items-center gap-1 hover:underline"
+                        onClick={() => setLightboxDoc(doc.name || (typeof doc.documentType === 'string' ? doc.documentType : doc.documentType?.name) || 'Document')}
+                        className="text-xs text-primary font-medium flex items-center gap-1 hover:underline"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         Preview Document
                       </button>
-                    )}
+
+                      {doc.fileUrl || doc.fileAsset?.fileUrl ? (
+                        <a
+                          href={doc.fileUrl || doc.fileAsset?.fileUrl}
+                          download={`${doc.name || 'document'}.jpg`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-ink/70 hover:text-primary font-medium flex items-center gap-1 hover:underline"
+                          title="Download Document"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Download
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxDoc(doc.name || (typeof doc.documentType === 'string' ? doc.documentType : doc.documentType?.name) || 'Document')}
+                          className="text-xs text-ink/70 hover:text-primary font-medium flex items-center gap-1 hover:underline"
+                          title="Download Document"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Download
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -880,16 +903,7 @@ export const RiderDetailPage: React.FC = () => {
       </div>
 
       {/* ──────────── MODALS ──────────── */}
-      {/* 1. Edit Form Modal */}
-      <PersonFormModal
-        isOpen={isEditOpen}
-        type="rider"
-        item={rider}
-        onClose={() => setIsEditOpen(false)}
-        onSubmit={handleEditSubmit}
-      />
-
-      {/* 2. Confirm Action Modal */}
+      {/* 1. Confirm Action Modal */}
       <ConfirmActionModal
         isOpen={Boolean(confirmAction)}
         action={confirmAction}

@@ -72,5 +72,12 @@ export function createFinanceRouter(deps: FinanceRouterDependencies): Router {
     deps.financeController.getTaxes
   );
 
+  // PUT /api/v1/admin/finance/taxes/:id
+  router.put(
+    "/taxes/:id",
+    requirePermission("finance", "manage"),
+    deps.financeController.updateTaxSlab
+  );
+
   return router;
 }

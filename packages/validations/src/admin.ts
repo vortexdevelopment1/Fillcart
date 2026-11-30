@@ -145,6 +145,8 @@ export const approveAllDocumentsSchema = z.object({
 export const applicantDecisionSchema = z.object({
   decision: z.enum(["APPROVED", "REJECTED"]),
   notes: z.string().optional(),
+  reason: z.string().optional(),
+  remarks: z.string().optional(),
 });
 
 // ==========================================

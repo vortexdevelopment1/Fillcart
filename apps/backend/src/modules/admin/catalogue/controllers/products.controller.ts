@@ -99,11 +99,12 @@ export class ProductsController {
         throw new UnauthorizedError("Admin authentication required", ERROR_CODES.UNAUTHORIZED);
       }
       const id = req.params.id as string;
-      const body = req.body as UpdateProductStatusRequest;
+      const body = req.body as UpdateProductStatusRequest & { reason?: string };
       const result = await this.productsService.updateStatus(
         id,
         body.status,
         req.adminUser.id,
+        body.reason,
         req.ip,
         req.get("user-agent")
       );
@@ -149,6 +150,28 @@ export class ProductsController {
       const body = req.body as BulkUpdateProductStatusRequest;
       const result = await this.productsService.bulkUpdateStatus(
         body,
+        req.adminUser.id,
+        req.ip,
+        req.get("user-agent")
+      );
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public delete = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!req.adminUser) {
+        throw new UnauthorizedError("Admin authentication required", ERROR_CODES.UNAUTHORIZED);
+      }
+      const id = req.params.id as string;
+      const result = await this.productsService.delete(
+        id,
         req.adminUser.id,
         req.ip,
         req.get("user-agent")

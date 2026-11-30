@@ -10,6 +10,7 @@ import {
   Search,
   CheckCircle2,
   AlertCircle,
+  Eye,
   Edit2,
   Power,
   Trash2,
@@ -52,6 +53,9 @@ export const CouponsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Expired' | 'Disabled'>('All');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // View Details Modal State
+  const [viewingCoupon, setViewingCoupon] = useState<Coupon | null>(null);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -420,26 +424,26 @@ export const CouponsPage: React.FC = () => {
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
+                          onClick={() => setViewingCoupon(c)}
+                          className="p-1.5 rounded-lg border border-primary/20 text-ink/70 hover:text-primary hover:bg-neutral transition-colors"
+                          title="View coupon details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button
                           onClick={() => handleToggleStatus(c.id)}
                           className={`p-1.5 rounded-lg border transition-colors ${
                             c.status === 'Active'
                               ? 'border-primary/20 text-ink/60 hover:text-primary hover:bg-neutral'
                               : 'border-secondary bg-secondary/15 text-primary'
                           }`}
-                          title={c.status === 'Active' ? 'Disable coupon' : 'Enable coupon'}
+                          title={c.status === 'Active' ? 'Deactivate coupon' : 'Activate coupon'}
                         >
                           <Power className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => handleOpenEdit(c)}
-                          className="p-1.5 rounded-lg border border-primary/20 text-ink/60 hover:text-primary hover:bg-neutral transition-colors"
-                          title="Edit coupon parameters"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
                           onClick={() => handleDelete(c.id)}
-                          className="p-1.5 rounded-lg border border-primary/20 text-ink/60 hover:text-primary hover:bg-neutral transition-colors"
+                          className="p-1.5 rounded-lg border border-primary/20 text-ink/60 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors"
                           title="Delete coupon"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -454,7 +458,152 @@ export const CouponsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 4. Create / Edit Coupon Modal (Portaled to document.body so backdrop covers 100% of viewport without white strip) */}
+      {/* 4. View Coupon Details Modal */}
+      {viewingCoupon &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-primary/40 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+            onClick={() => setViewingCoupon(null)}
+          >
+            <div
+              className="w-full max-w-lg rounded-[24px] bg-white border border-primary/15 shadow-2xl p-6 space-y-4 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto no-scrollbar relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between pb-3 border-b border-primary/10">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-secondary/15 flex items-center justify-center text-primary flex-shrink-0">
+                    <Ticket className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-base font-bold text-primary px-2.5 py-0.5 rounded-lg bg-secondary/20 border border-secondary/35 select-all">
+                        {viewingCoupon.code}
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          viewingCoupon.status === 'Active'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : viewingCoupon.status === 'Disabled'
+                            ? 'bg-neutral text-ink/60 border border-primary/10'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                        }`}
+                      >
+                        {viewingCoupon.status}
+                      </span>
+                    </div>
+                    <span className="text-xs text-ink/50 mt-0.5 block">
+                      Audience: {viewingCoupon.applicableFor || 'All Customers'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setViewingCoupon(null)}
+                  className="w-8 h-8 rounded-full hover:bg-neutral flex items-center justify-center text-ink/50 hover:text-ink transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Grid details */}
+              <div className="grid grid-cols-2 gap-3 font-sans text-xs">
+                <div className="p-3 rounded-xl bg-neutral/40 border border-primary/10">
+                  <span className="text-[11px] text-ink/55 block">Discount Value</span>
+                  <span className="text-sm font-bold text-primary font-mono mt-0.5 block">
+                    {viewingCoupon.type === 'Percentage' ? `${viewingCoupon.value}% OFF` : `₹${viewingCoupon.value} Flat OFF`}
+                  </span>
+                  {viewingCoupon.type === 'Percentage' && viewingCoupon.maxDiscount && (
+                    <span className="text-[10px] text-ink/50">Capped at ₹{viewingCoupon.maxDiscount}</span>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-neutral/40 border border-primary/10">
+                  <span className="text-[11px] text-ink/55 block">Minimum Cart Value</span>
+                  <span className="text-sm font-bold text-ink font-mono mt-0.5 block">
+                    ₹{viewingCoupon.minOrder}
+                  </span>
+                  <span className="text-[10px] text-ink/50">Required to apply</span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-neutral/40 border border-primary/10">
+                  <span className="text-[11px] text-ink/55 block">Per User Limit</span>
+                  <span className="text-sm font-bold text-ink mt-0.5 block">
+                    {viewingCoupon.perUserLimit || 1} time(s) / user
+                  </span>
+                  <span className="text-[10px] text-ink/50">Redemptions per customer</span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-neutral/40 border border-primary/10">
+                  <span className="text-[11px] text-ink/55 block">Validity Window</span>
+                  <span className="text-xs font-semibold text-ink mt-0.5 block">
+                    {viewingCoupon.validFrom}
+                  </span>
+                  <span className="text-[10px] text-ink/50">Until {viewingCoupon.validTo}</span>
+                </div>
+              </div>
+
+              {/* Usage Progress bar */}
+              <div className="p-3 rounded-xl bg-neutral/30 border border-primary/10">
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="font-medium text-ink/75">Platform Redemptions</span>
+                  <span className="font-mono text-ink/60 text-[11px]">
+                    {viewingCoupon.usageCount} / {viewingCoupon.usageLimit} ({Math.min(100, Math.round((viewingCoupon.usageCount / viewingCoupon.usageLimit) * 100))}%)
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-neutral rounded-full overflow-hidden">
+                  <div
+                    style={{ width: `${Math.min(100, Math.round((viewingCoupon.usageCount / viewingCoupon.usageLimit) * 100))}%` }}
+                    className="h-full bg-primary rounded-full transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* Actions Footer */}
+              <div className="flex items-center justify-between pt-3 border-t border-primary/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleToggleStatus(viewingCoupon.id);
+                    setViewingCoupon((prev) => (prev ? { ...prev, status: prev.status === 'Active' ? 'Disabled' : 'Active' } : null));
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors ${
+                    viewingCoupon.status === 'Active'
+                      ? 'border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100'
+                      : 'border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                  }`}
+                >
+                  <Power className="w-3.5 h-3.5" />
+                  {viewingCoupon.status === 'Active' ? 'Deactivate' : 'Activate'}
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setViewingCoupon(null)}
+                    className="px-4 py-2 rounded-full border border-primary/20 text-ink/70 text-xs font-medium hover:bg-neutral transition-colors"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const c = viewingCoupon;
+                      setViewingCoupon(null);
+                      handleOpenEdit(c);
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-white text-xs font-medium hover:bg-primary/90 shadow-sm transition-colors"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    Edit Coupon
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* 5. Create / Edit Coupon Modal (Portaled to document.body so backdrop covers 100% of viewport without white strip) */}
       {isModalOpen &&
         createPortal(
           <div className="fixed inset-0 z-[100] bg-primary/40 backdrop-blur-xs flex items-center justify-center p-4">

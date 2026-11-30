@@ -284,4 +284,63 @@ export class CategoriesService {
       return { reordered: results };
     });
   }
+
+  public async delete(
+    id: string,
+    adminUserId: string,
+    ipAddress?: string,
+    userAgent?: string
+  ) {
+    const category = await this.prisma.category.findUnique({
+      where: { id },
+      include: {
+        products: { where: { isDeleted: false }, select: { id: true } },
+        subCategories: { where: { isDeleted: false }, select: { id: true } },
+      },
+    });
+
+    if (!category || category.isDeleted) {
+      throw new NotFoundError(`Category with ID '${id}' not found`);
+    }
+
+    if (category.products.length > 0) {
+      throw new BadRequestError(
+        `Cannot delete category "${category.name}" because it still has ${category.products.length} active product(s). Please remove or reassign the products first.`,
+        ERROR_CODES.BAD_REQUEST
+      );
+    }
+
+    if (category.subCategories.length > 0) {
+      throw new BadRequestError(
+        `Cannot delete category "${category.name}" because it still has ${category.subCategories.length} active sub-category(s).`,
+        ERROR_CODES.BAD_REQUEST
+      );
+    }
+
+    return await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.category.update({
+        where: { id },
+        data: {
+          isDeleted: true,
+          isActive: false,
+          deletedAt: new Date(),
+        },
+      });
+
+      await recordAdminAudit(tx, {
+        adminUserId,
+        action: "DELETE_SOFT",
+        targetType: "CATALOG",
+        targetId: id,
+        changesSummary: {
+          deletedEntity: "Category",
+          name: category.name,
+        },
+        ipAddress,
+        userAgent,
+      });
+
+      return { id: updated.id, isDeleted: true, message: `Category "${category.name}" deleted successfully` };
+    });
+  }
 }

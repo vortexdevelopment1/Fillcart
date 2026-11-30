@@ -125,34 +125,41 @@ export class InventoryService {
         },
       });
 
-      const currentQty = existing ? existing.quantityOnHand : 0;
-      const nextQty = currentQty + data.adjustmentQuantity;
-
-      if (nextQty < 0) {
+      if (!existing && data.adjustmentQuantity < 0) {
         throw new BadRequestError(
-          `Adjustment of ${data.adjustmentQuantity} would reduce inventory below zero (current stock: ${currentQty})`,
+          `Adjustment of ${data.adjustmentQuantity} would reduce inventory below zero (current stock: 0)`,
           ERROR_CODES.BAD_REQUEST
         );
       }
 
-      const updated = await tx.inventoryBalance.upsert({
-        where: {
-          storeId_variantId: {
-            storeId: data.storeId,
-            variantId: data.variantId,
-          },
-        },
-        create: {
-          storeId: data.storeId,
-          variantId: data.variantId,
-          quantityOnHand: nextQty,
-          lastRestockedAt: data.adjustmentQuantity > 0 ? new Date() : null,
-        },
-        update: {
-          quantityOnHand: nextQty,
-          ...(data.adjustmentQuantity > 0 && { lastRestockedAt: new Date() }),
-        },
-      });
+      if (existing && existing.quantityOnHand + data.adjustmentQuantity < 0) {
+        throw new BadRequestError(
+          `Adjustment of ${data.adjustmentQuantity} would reduce inventory below zero (current stock: ${existing.quantityOnHand})`,
+          ERROR_CODES.BAD_REQUEST
+        );
+      }
+
+      const updated = existing
+        ? await tx.inventoryBalance.update({
+            where: {
+              id: existing.id,
+              ...(data.adjustmentQuantity < 0
+                ? { quantityOnHand: { gte: Math.abs(data.adjustmentQuantity) } }
+                : {}),
+            },
+            data: {
+              quantityOnHand: { increment: data.adjustmentQuantity },
+              ...(data.adjustmentQuantity > 0 && { lastRestockedAt: new Date() }),
+            },
+          })
+        : await tx.inventoryBalance.create({
+            data: {
+              storeId: data.storeId,
+              variantId: data.variantId,
+              quantityOnHand: data.adjustmentQuantity,
+              lastRestockedAt: data.adjustmentQuantity > 0 ? new Date() : null,
+            },
+          });
 
       await recordAdminAudit(tx, {
         adminUserId,
@@ -165,8 +172,8 @@ export class InventoryService {
           variantId: data.variantId,
           adjustmentQuantity: data.adjustmentQuantity,
           reason: data.reason,
-          beforeOnHand: currentQty,
-          afterOnHand: nextQty,
+          beforeOnHand: existing?.quantityOnHand ?? 0,
+          afterOnHand: updated.quantityOnHand,
         },
         ipAddress,
         userAgent,

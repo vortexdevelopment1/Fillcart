@@ -18,13 +18,77 @@ export const mapBackendOrderToFrontend = (o: any): Order => {
     OUT_FOR_DELIVERY: 'Out for delivery',
     DELIVERED: 'Delivered',
     CANCELLED: 'Cancelled',
+    REFUNDED: 'Refund Issued',
   };
 
   const createdDate = o.createdAt ? new Date(o.createdAt) : new Date();
   const dateStr = createdDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const timeStr = createdDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 
-  const frontendStatus: OrderStatus = statusMap[o.status] || (o.status as OrderStatus) || 'Placed';
+  const isCod = o.paymentMethod === 'COD' || (o.payment?.paymentMethod as any) === 'COD';
+  const isRefundedFlag = !isCod && Boolean(o.isRefunded || o.paymentStatus === 'REFUNDED' || o.refundRecord);
+  const rawStatus = statusMap[o.status] || (o.status as OrderStatus) || 'Placed';
+  const frontendStatus: OrderStatus =
+    isRefundedFlag && (rawStatus === 'Cancelled' || o.status === 'CANCELLED' || o.status === 'REFUNDED')
+      ? 'Refund Issued'
+      : rawStatus;
+  const isCancelled = frontendStatus === 'Cancelled' || frontendStatus === 'Refund Issued';
+
+  // Format delivery address cleanly
+  let customerAddress = 'Delivery Address';
+  if (typeof o.deliveryAddress === 'string' && o.deliveryAddress.trim()) {
+    customerAddress = o.deliveryAddress.trim();
+  } else if (o.deliveryAddressFormatted && o.deliveryAddressFormatted.trim()) {
+    customerAddress = o.deliveryAddressFormatted.trim();
+  } else if (o.deliveryAddress && typeof o.deliveryAddress === 'object') {
+    const parts = [
+      o.deliveryAddress.flatHouseNumber,
+      o.deliveryAddress.streetAddress,
+      o.deliveryAddress.city,
+      o.deliveryAddress.postalCode ? `- ${o.deliveryAddress.postalCode}` : '',
+    ].filter(Boolean);
+    if (parts.length > 0) customerAddress = parts.join(', ');
+  } else if (o.customer?.address) {
+    customerAddress = o.customer.address;
+  }
+
+  // Format vendor store address cleanly
+  let storeAddress = '';
+  if (typeof o.storeAddress === 'string' && o.storeAddress.trim()) {
+    storeAddress = o.storeAddress.trim();
+  } else if (o.storeAddressFormatted && o.storeAddressFormatted.trim()) {
+    storeAddress = o.storeAddressFormatted.trim();
+  } else if (o.store && typeof o.store === 'object') {
+    const parts = [
+      o.store.addressLine1,
+      o.store.addressLine2,
+      o.store.city,
+      o.store.postalCode ? `- ${o.store.postalCode}` : '',
+    ].filter(Boolean);
+    if (parts.length > 0) storeAddress = parts.join(', ');
+  } else if (o.vendor?.address) {
+    storeAddress = o.vendor.address;
+  }
+
+  // Accurate monetary breakdown from backend single source of truth
+  const totalAmount = Number(
+    o.totalAmount ?? (o.totalAmountPaisa ? Number(o.totalAmountPaisa) / 100 : 0)
+  );
+  const deliveryFee = Number(
+    o.deliveryFee ?? (o.deliveryFeePaisa ? Number(o.deliveryFeePaisa) / 100 : 0)
+  );
+  const tax = Number(
+    o.tax ?? (o.taxPaisa ? Number(o.taxPaisa) / 100 : 0)
+  );
+  const discount = Number(
+    o.discount ?? (o.discountPaisa ? Number(o.discountPaisa) / 100 : 0)
+  );
+  const itemTotal = Number(
+    o.itemTotal ??
+      (o.itemTotalPaisa
+        ? Number(o.itemTotalPaisa) / 100
+        : Math.max(0, totalAmount - deliveryFee - tax + discount))
+  );
 
   return {
     id: o.id,
@@ -35,20 +99,24 @@ export const mapBackendOrderToFrontend = (o: any): Order => {
     customer: {
       name: o.customerName || o.customerProfile?.user?.fullName || o.customer?.name || 'Customer',
       phone: o.customerPhone || o.customerProfile?.user?.phone || o.customer?.phone || '',
-      email: o.customerProfile?.user?.displayEmail || o.customer?.email || '',
-      address: o.deliveryAddress ? `${o.deliveryAddress.addressLine1 || ''}, ${o.deliveryAddress.city || ''}` : (o.customer?.address || 'Delivery Address'),
+      email: o.customerEmail || o.customerProfile?.user?.displayEmail || o.customer?.email || '',
+      address: customerAddress,
     },
     vendor: {
       name: o.storeName || o.store?.storeName || o.vendor?.name || 'Merchant Store',
-      phone: o.store?.phone || o.vendor?.phone || '',
-      address: o.store ? `${o.store.addressLine1 || ''}, ${o.store.city || ''}` : (o.vendor?.address || ''),
+      phone: o.storePhone || o.store?.phone || o.vendor?.phone || '',
+      address: storeAddress,
     },
-    rider: o.riderName && o.riderName !== 'Unassigned'
+    rider: isCancelled
+      ? null
+      : o.activeRider
+      ? o.activeRider
+      : o.riderName && o.riderName !== 'Unassigned'
       ? {
           id: o.deliveryAssignments?.[0]?.riderId || o.rider?.id || 'r-1',
           name: o.riderName || o.rider?.name || 'Assigned Rider',
           phone: o.riderPhone || o.rider?.phone || '',
-          vehicleType: o.rider?.vehicleType || 'Motorcycle',
+          vehicleType: o.riderVehicleType || o.rider?.vehicleType || 'Motorcycle',
         }
       : o.rider || null,
     items: Array.isArray(o.items) && o.items.length > 0
@@ -56,7 +124,7 @@ export const mapBackendOrderToFrontend = (o: any): Order => {
           id: it.id || `item-${idx}`,
           name: it.productName || it.name || 'Product item',
           qty: it.quantity || it.qty || 1,
-          price: it.salePricePaisa ? Number(it.salePricePaisa) / 100 : (it.price || 0),
+          price: it.unitPricePaisa ? Number(it.unitPricePaisa) / 100 : (it.salePricePaisa ? Number(it.salePricePaisa) / 100 : (it.price || 0)),
           unit: it.variantName || it.unit || 'unit',
         }))
       : [
@@ -64,14 +132,14 @@ export const mapBackendOrderToFrontend = (o: any): Order => {
             id: 'item-1',
             name: 'Standard Order Package',
             qty: o.itemCount || 1,
-            price: Number(o.totalAmount || 0),
+            price: itemTotal || totalAmount,
             unit: 'pkg',
           },
         ],
-    itemTotal: Number(o.totalAmount || 0),
-    deliveryFee: 40,
-    tax: Math.round(Number(o.totalAmount || 0) * 0.05),
-    totalAmount: Number(o.totalAmount || 0),
+    itemTotal,
+    deliveryFee,
+    tax,
+    totalAmount,
     status: frontendStatus,
     timeline: {
       placedAt: timeStr,
@@ -80,9 +148,10 @@ export const mapBackendOrderToFrontend = (o: any): Order => {
       ...(frontendStatus === 'Delivered' ? { deliveredAt: timeStr } : {}),
       ...(frontendStatus === 'Cancelled' ? { cancelledAt: timeStr } : {}),
     },
-    cancelReason: o.cancelReason || o.cancellationRecord?.customReason,
-    cancelRemarks: o.cancelRemarks,
-    isRefunded: o.paymentStatus === 'REFUNDED' || Boolean(o.refundRecord),
+    cancelReason: o.cancelReason || o.cancellationRecord?.customReason || (isCancelled ? 'Cancelled by admin' : undefined),
+    cancelRemarks: o.cancelRemarks || undefined,
+    cancelledBy: o.cancelledBy || (isCancelled ? 'Admin' : undefined),
+    isRefunded: isRefundedFlag,
   };
 };
 
@@ -130,17 +199,35 @@ export const ordersService = {
   cancelOrder: async (
     id: string,
     reason: string,
-    remarks?: string
+    remarks?: string,
+    paymentMethod?: string
   ): Promise<any> => {
     try {
+      const isCod = paymentMethod === 'COD';
       const res = await adminClient.post(`/orders/${id}/cancel`, {
         reason,
         remarks,
-        triggerRefund: true,
+        triggerRefund: !isCod,
       });
       return res.data;
     } catch (err) {
       console.warn('Backend cancelOrder API warning:', err);
+      throw parseApiError(err);
+    }
+  },
+
+  // POST /api/v1/admin/orders/:id/refund
+  refundOrder: async (
+    id: string,
+    reason?: string
+  ): Promise<any> => {
+    try {
+      const res = await adminClient.post(`/orders/${id}/refund`, {
+        reason: reason || 'Admin issued full refund',
+      });
+      return res.data;
+    } catch (err) {
+      console.warn('Backend refundOrder API warning:', err);
       throw parseApiError(err);
     }
   },
@@ -176,6 +263,7 @@ export const ordersService = {
         'Out for delivery': 'OUT_FOR_DELIVERY',
         Delivered: 'DELIVERED',
         Cancelled: 'CANCELLED',
+        'Refund Issued': 'CANCELLED',
       };
       const backendStatus = statusMap[status] || status.toUpperCase().replace(/\s+/g, '_');
       const res = await adminClient.patch(`/orders/${id}/status`, {

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
-import { Order } from '../data/ordersData';
+import { Order, OrderStatus } from '../data/ordersData';
 import { ordersService } from '../services/ordersService';
 import { OrderRow } from '../components/orders/OrderRow';
 import { OrderDetailsModal } from '../components/orders/OrderDetailsModal';
@@ -8,6 +8,7 @@ import { OrdersActivityCard } from '../components/charts/OrdersActivityCard';
 import { HatchBar } from '../components/common/HatchBar';
 import { CustomSelect } from '../components/common/CustomSelect';
 import { SearchInput } from '../components/common/SearchInput';
+import { useToast } from '../context/ToastContext';
 import {
   Search,
   Filter,
@@ -32,6 +33,7 @@ export const OrdersPage: React.FC = () => {
     cancelOrder,
     refundOrder,
   } = useApp();
+  const { addToast } = useToast();
 
   const [orders, setOrders] = useState<Order[]>(fallbackOrders);
   const [search, setSearch] = useState('');
@@ -69,7 +71,9 @@ export const OrdersPage: React.FC = () => {
   const unassignedCount = orders.filter(
     (o) => !o.rider && (o.status === 'Placed' || o.status === 'Preparing')
   ).length;
-  const cancelledCount = orders.filter((o) => o.status === 'Cancelled').length;
+  const cancelledCount = orders.filter(
+    (o) => o.status === 'Cancelled' || o.status === 'Refund Issued' || o.isRefunded
+  ).length;
 
   const deliveredPct = Math.round((deliveredCount / totalOrdersCount) * 100) || 0;
   const inProgressPct = Math.round((inProgressCount / totalOrdersCount) * 100) || 0;
@@ -245,12 +249,13 @@ export const OrdersPage: React.FC = () => {
                   }}
                   className="px-3 py-1.5 rounded-full border border-primary/15 bg-neutral/40 font-sans text-xs text-ink focus:outline-none focus:ring-2 focus:ring-secondary"
                 >
-                  <option value="All">All Statuses ({totalOrdersCount})</option>
+                  <option value="All">All Orders ({totalOrdersCount})</option>
                   <option value="Placed">Placed</option>
                   <option value="Preparing">Preparing</option>
                   <option value="Out for delivery">Out for delivery</option>
                   <option value="Delivered">Delivered</option>
                   <option value="Cancelled">Cancelled</option>
+                  <option value="Refund Issued">Refund Issued</option>
                 </CustomSelect>
               </div>
             </div>
@@ -407,46 +412,89 @@ export const OrdersPage: React.FC = () => {
           setIsDetailsOpen(false);
           setActiveOrder(null);
         }}
-        onUpdateStatus={(orderId, status) => {
-          ordersService.updateOrderStatus(orderId, status).catch((err) => {
-            console.warn('API updateOrderStatus sync:', err);
-          });
-          updateOrderStatus(orderId, status);
-          setOrders((prev) =>
-            prev.map((o) => (o.id === orderId ? { ...o, status } : o))
-          );
-          if (activeOrder && activeOrder.id === orderId) {
-            setActiveOrder({ ...activeOrder, status });
+        onUpdateStatus={async (orderId, status) => {
+          try {
+            await ordersService.updateOrderStatus(orderId, status);
+            updateOrderStatus(orderId, status);
+            setOrders((prev) =>
+              prev.map((o) => (o.id === orderId ? { ...o, status } : o))
+            );
+            if (activeOrder && activeOrder.id === orderId) {
+              setActiveOrder({ ...activeOrder, status });
+            }
+            addToast('success', 'Status Updated', `Order status updated to ${status}`);
+            await loadOrders();
+          } catch (err: any) {
+            console.error('Failed to update order status:', err);
+            addToast('error', 'Update Failed', err?.message || 'Could not update status in database');
           }
         }}
-        onAssignRider={(orderId, rider) => {
-          ordersService.assignRider(orderId, rider.id).catch((err) => {
-            console.warn('API assignRider sync:', err);
-          });
-          assignRider(orderId, rider);
-          setOrders((prev) =>
-            prev.map((o) => (o.id === orderId ? { ...o, rider } : o))
-          );
-          if (activeOrder && activeOrder.id === orderId) {
-            setActiveOrder({ ...activeOrder, rider });
+        onAssignRider={async (orderId, rider) => {
+          try {
+            await ordersService.assignRider(orderId, rider.id);
+            assignRider(orderId, rider);
+            setOrders((prev) =>
+              prev.map((o) => (o.id === orderId ? { ...o, rider } : o))
+            );
+            if (activeOrder && activeOrder.id === orderId) {
+              setActiveOrder({ ...activeOrder, rider });
+            }
+            addToast('success', 'Rider Assigned', `Assigned ${rider.name} to order`);
+            await loadOrders();
+          } catch (err: any) {
+            console.error('Failed to assign rider:', err);
+            addToast('error', 'Assignment Failed', err?.message || 'Could not assign rider');
           }
         }}
-        onCancelOrder={(orderId, reason, remarks) => {
-          ordersService.cancelOrder(orderId, reason, remarks).catch((err) => {
-            console.warn('API cancelOrder sync:', err);
-          });
-          cancelOrder(orderId, reason, remarks);
-          setOrders((prev) =>
-            prev.map((o) => (o.id === orderId ? { ...o, status: 'Cancelled', cancelReason: reason, cancelRemarks: remarks } : o))
-          );
-          if (activeOrder && activeOrder.id === orderId) {
-            setActiveOrder({ ...activeOrder, status: 'Cancelled', cancelReason: reason, cancelRemarks: remarks });
+        onCancelOrder={async (orderId, reason, remarks) => {
+          try {
+            await ordersService.cancelOrder(orderId, reason, remarks);
+            cancelOrder(orderId, reason, remarks);
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === orderId
+                  ? { ...o, status: 'Cancelled', cancelReason: reason, cancelRemarks: remarks }
+                  : o
+              )
+            );
+            if (activeOrder && activeOrder.id === orderId) {
+              setActiveOrder({
+                ...activeOrder,
+                status: 'Cancelled',
+                cancelReason: reason,
+                cancelRemarks: remarks,
+              });
+            }
+            addToast('success', 'Order Cancelled', 'Order has been cancelled and saved to database');
+            await loadOrders();
+          } catch (err: any) {
+            console.error('Failed to cancel order:', err);
+            addToast('error', 'Cancellation Failed', err?.message || 'Could not cancel order');
           }
         }}
-        onRefundOrder={(orderId) => {
-          refundOrder(orderId);
-          if (activeOrder && activeOrder.id === orderId) {
-            setActiveOrder({ ...activeOrder, isRefunded: true });
+        onRefundOrder={async (orderId) => {
+          try {
+            await ordersService.refundOrder(orderId);
+            refundOrder(orderId);
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === orderId
+                  ? { ...o, status: 'Refund Issued' as OrderStatus, isRefunded: true }
+                  : o
+              )
+            );
+            if (activeOrder && activeOrder.id === orderId) {
+              setActiveOrder({
+                ...activeOrder,
+                status: 'Refund Issued' as OrderStatus,
+                isRefunded: true,
+              });
+            }
+            addToast('success', 'Refund Processed', 'Full refund has been issued and saved to database');
+            await loadOrders();
+          } catch (err: any) {
+            console.error('Failed to refund order:', err);
+            addToast('error', 'Refund Failed', err?.message || 'Could not process refund in database');
           }
         }}
       />

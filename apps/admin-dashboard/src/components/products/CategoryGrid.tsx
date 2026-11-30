@@ -109,8 +109,8 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
         </div>
       </div>
 
-      {/* Grid of Category Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* Grid of Category Cards (4 cards each row on desktop & tablet) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
         {/* First Card: Dashed + Add Category Card */}
         <button
           type="button"

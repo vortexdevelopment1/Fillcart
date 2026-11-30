@@ -149,6 +149,16 @@ export const createProductSchema = z.object({
   description: z.string().max(2000).nullable().optional(),
   categoryId: z.string().uuid("Invalid category ID"),
   brandId: z.string().uuid("Invalid brand ID").nullable().optional(),
+  vendorId: z.string().uuid("Invalid vendor ID").nullable().optional(),
+  imageUrl: z.string().nullable().optional(),
+  unit: z.string().max(50).nullable().optional(),
+  mrpPaisa: z
+    .union([z.string().regex(/^\d+$/, "mrpPaisa must be positive integer string"), z.number().int().nonnegative()])
+    .optional(),
+  salePricePaisa: z
+    .union([z.string().regex(/^\d+$/, "salePricePaisa must be positive integer string"), z.number().int().nonnegative()])
+    .optional(),
+  stock: z.coerce.number().int().nonnegative().optional(),
   hsnCode: z.string().max(20).nullable().optional(),
   status: productStatusSchema.default("DRAFT"),
   variants: z
@@ -184,6 +194,7 @@ export const getProductsQuerySchema = z.object({
 
 export const updateProductStatusSchema = z.object({
   status: productStatusSchema,
+  reason: z.string().max(500).optional(),
 });
 
 export const moderateProductSchema = z.object({
@@ -205,6 +216,7 @@ export const moderateProductSchema = z.object({
 export const bulkUpdateProductStatusSchema = z.object({
   productIds: z.array(z.string().uuid("Invalid product ID")).min(1, "At least one product ID must be provided"),
   status: productStatusSchema,
+  reason: z.string().max(500).optional(),
 });
 
 // ============================================================================

@@ -38,6 +38,13 @@ export function createVendorsRouter(deps: VendorsRouterDependencies): Router {
     deps.vendorsController.createVendor
   );
 
+  // GET /api/v1/admin/vendors/options
+  router.get(
+    "/options",
+    requirePermission("vendors", "view"),
+    deps.vendorsController.getVendorOptions
+  );
+
   // GET /api/v1/admin/vendors/:id
   router.get(
     "/:id",

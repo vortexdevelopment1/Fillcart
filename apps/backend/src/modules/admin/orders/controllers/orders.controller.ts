@@ -10,6 +10,19 @@ import type {
 export class OrdersController {
   constructor(private ordersService: OrdersService) {}
 
+  public getOrderStats = async (
+    _req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const result = await this.ordersService.getOrderStats();
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public getOrders = async (
     req: AdminAuthRequest,
     res: Response,
@@ -80,6 +93,22 @@ export class OrdersController {
       const adminUserId = req.adminUser?.id || "system";
       const payload = req.body as any;
       const result = await this.ordersService.updateOrderStatus(id, adminUserId, payload);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public refundOrder = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const adminUserId = req.adminUser?.id || "system";
+      const payload = req.body as { reason?: string };
+      const result = await this.ordersService.refundOrder(id, adminUserId, payload);
       res.status(200).json(result);
     } catch (err) {
       next(err);

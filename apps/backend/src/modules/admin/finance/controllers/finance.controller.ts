@@ -71,7 +71,7 @@ export class FinanceController {
   ): Promise<void> => {
     try {
       const payload = req.body as CreateCommissionRuleRequest;
-      const result = await this.financeService.createCommissionRule(payload);
+      const result = await this.financeService.createCommissionRule(payload, req.adminUser!.id);
       res.status(201).json(result);
     } catch (err) {
       next(err);
@@ -98,7 +98,7 @@ export class FinanceController {
   ): Promise<void> => {
     try {
       const payload = req.body as CreateCouponRequest;
-      const result = await this.financeService.createCoupon(payload);
+      const result = await this.financeService.createCoupon(payload, req.adminUser!.id);
       res.status(201).json(result);
     } catch (err) {
       next(err);
@@ -112,6 +112,20 @@ export class FinanceController {
   ): Promise<void> => {
     try {
       const result = await this.financeService.getTaxes();
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public updateTaxSlab = async (
+    req: AdminAuthRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      const id = String(req.params.id);
+      const result = await this.financeService.updateTaxSlab(id, req.body, req.adminUser!.id);
       res.status(200).json(result);
     } catch (err) {
       next(err);

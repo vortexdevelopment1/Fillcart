@@ -73,6 +73,12 @@ export function createCatalogueRouter(deps: CatalogueRouterDependencies): Router
     deps.categoriesController.updateStatus
   );
 
+  router.delete(
+    "/categories/:id",
+    requirePermission("products", "manage"),
+    deps.categoriesController.delete
+  );
+
   // ---------------------------------------------------------------------------
   // Brands
   // ---------------------------------------------------------------------------
@@ -153,6 +159,12 @@ export function createCatalogueRouter(deps: CatalogueRouterDependencies): Router
     requirePermission("products", "manage"),
     validateRequest({ body: moderateProductSchema }),
     deps.productsController.moderate
+  );
+
+  router.delete(
+    "/products/:id",
+    requirePermission("products", "manage"),
+    deps.productsController.delete
   );
 
   // ---------------------------------------------------------------------------

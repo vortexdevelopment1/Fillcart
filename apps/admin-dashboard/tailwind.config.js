@@ -29,7 +29,7 @@ export default {
         'content-2xl': '1760px',
       },
       fontFamily: {
-        sans: ['"Poppins"', 'sans-serif'],
+        sans: ['"Poppins"', '"Noto Sans Devanagari"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
         heading: ['"Arbutus Slab"', 'Georgia', 'serif'],
         serif: ['"Arbutus Slab"', 'Georgia', 'serif'],
       },

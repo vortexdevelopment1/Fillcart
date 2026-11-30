@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { VerificationDocument, DocumentStatus } from '../../data/verification';
 import { CustomSelect } from '../common/CustomSelect';
-import { Eye, Check, X, ShieldAlert, Phone, User, HeartHandshake, ChevronDown } from 'lucide-react';
+import { Check, X, ShieldAlert, Phone, User, HeartHandshake, ChevronDown } from 'lucide-react';
+import { DocumentDownloadButton, DocumentPreviewTile } from './DocumentPreviewActions';
 
 interface ChangeStatusControlProps {
   status: DocumentStatus;
@@ -18,88 +19,36 @@ const ChangeStatusControl: React.FC<ChangeStatusControlProps> = ({
   onApprove,
   onStartReject,
 }) => {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // Close menu on click outside
-  useEffect(() => {
-    if (!isMenuOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isMenuOpen]);
-
-  // Close menu on Escape
-  useEffect(() => {
-    if (!isMenuOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsMenuOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMenuOpen]);
-
   const isApproved = status?.toLowerCase() === 'approved';
   const isRejected = status?.toLowerCase() === 'rejected';
 
-  // 1. Status = Approved: HIDE Approve & Reject. Show subtle "Change status" control.
+  // 1. If already approved, show subtle Approve indicator and allow Reject button
   if (isApproved) {
     return (
-      <div className="relative inline-flex items-center" ref={menuRef}>
+      <div className="flex items-center gap-1.5">
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-sans bg-primary/10 text-primary font-medium">
+          ✓ Approved
+        </span>
         <button
           type="button"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          aria-label={`Change status for ${documentName}`}
-          aria-haspopup="menu"
-          aria-expanded={isMenuOpen}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-sans text-ink/65 hover:text-ink hover:bg-neutral transition-colors border border-primary/20 focus:outline-none focus:ring-2 focus:ring-secondary min-h-[36px] sm:min-h-0 cursor-pointer"
+          onClick={onStartReject}
+          className="px-3 py-1 rounded-full text-[11px] font-sans border border-rose-500 text-rose-600 bg-white hover:bg-rose-50 transition-all focus:outline-none focus:ring-2 focus:ring-secondary active:scale-95 cursor-pointer min-h-[32px]"
+          aria-label={`Reject ${documentName}`}
         >
-          <span>Change status</span>
-          <ChevronDown
-            className={`w-3 h-3 text-ink/50 transition-transform duration-150 ${
-              isMenuOpen ? 'rotate-180' : ''
-            }`}
-          />
+          Reject
         </button>
-
-        {isMenuOpen && (
-          <div
-            role="menu"
-            aria-label={`Status options for ${documentName}`}
-            className="absolute right-0 bottom-full mb-1.5 z-30 bg-white rounded-xl shadow-card-hover border border-primary/15 py-1 min-w-[130px] animate-in fade-in duration-150"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setIsMenuOpen(false);
-                onStartReject();
-              }}
-              className="w-full text-left px-3 py-1.5 text-[11px] font-sans text-[#DC2626] hover:bg-[#FEE2E2]/60 flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <X className="w-3 h-3 stroke-[2]" />
-              <span>Reject</span>
-            </button>
-          </div>
-        )}
       </div>
     );
   }
 
-  // 2. Status = Rejected: HIDE Reject. Show original Approve button only.
+  // 2. If already rejected, DO NOT show Reject button again! Only show Approve button to re-approve
   if (isRejected) {
     return (
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => onApprove(documentId)}
-          className="px-3 py-1 rounded-full text-[11px] font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary cursor-pointer shadow-xs min-h-[36px] sm:min-h-0"
+          className="px-3 py-1 rounded-full text-[11px] font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary cursor-pointer shadow-xs min-h-[32px]"
           aria-label={`Approve ${documentName}`}
         >
           Approve
@@ -108,13 +57,13 @@ const ChangeStatusControl: React.FC<ChangeStatusControlProps> = ({
     );
   }
 
-  // 3. Status = Pending / Not yet reviewed / Not approved or rejected yet: Show original Approve and Reject buttons
+  // 3. Status = Pending / Not reviewed yet: Show both Approve and Reject
   return (
     <div className="flex items-center gap-1.5">
       <button
         type="button"
         onClick={() => onApprove(documentId)}
-        className="px-3 py-1 rounded-full text-[11px] font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary cursor-pointer shadow-xs min-h-[36px] sm:min-h-0"
+        className="px-3 py-1 rounded-full text-[11px] font-sans bg-primary text-white hover:opacity-90 active:scale-95 transition-all focus:outline-none focus:ring-2 focus:ring-secondary cursor-pointer shadow-xs min-h-[32px]"
         aria-label={`Approve ${documentName}`}
       >
         Approve
@@ -122,7 +71,7 @@ const ChangeStatusControl: React.FC<ChangeStatusControlProps> = ({
       <button
         type="button"
         onClick={onStartReject}
-        className="px-3 py-1 rounded-full text-[11px] font-sans bg-white border border-primary text-primary hover:bg-black/[0.04] transition-all focus:outline-none focus:ring-2 focus:ring-secondary active:scale-95 cursor-pointer min-h-[36px] sm:min-h-0"
+        className="px-3 py-1 rounded-full text-[11px] font-sans border border-rose-500 text-rose-600 bg-white hover:bg-rose-50 transition-all focus:outline-none focus:ring-2 focus:ring-secondary active:scale-95 cursor-pointer min-h-[32px]"
         aria-label={`Reject ${documentName}`}
       >
         Reject
@@ -322,17 +271,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
       <div>
         <div className="flex items-start gap-3">
           {/* 56px Square Thumbnail button labelled "Preview" with clean theme styling */}
-          <button
-            type="button"
-            onClick={() => onPreview(document.name)}
-            className="w-[56px] h-[56px] rounded-[12px] bg-neutral/80 hover:bg-secondary/15 flex-shrink-0 flex flex-col items-center justify-center cursor-pointer transition-colors group focus:outline-none focus:ring-2 focus:ring-secondary border border-primary/10 shadow-2xs"
-            aria-label={`Preview ${document.name}`}
-          >
-            <Eye className="w-4 h-4 text-secondary group-hover:text-primary mb-0.5 transition-colors" />
-            <span className="text-[10px] font-sans font-medium text-ink/70 group-hover:text-primary leading-none transition-colors">
-              Preview
-            </span>
-          </button>
+          <DocumentPreviewTile documentName={document.name} onPreview={() => onPreview(document.name)} />
 
           {/* Document Info */}
           <div className="flex-1 min-w-0">
@@ -341,17 +280,20 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
                 {document.name}
               </h5>
 
-              {/* Requirement Badge: Required (black pill) or Optional / Conditional (outline pill) */}
+              {/* Requirement Badge: Red star indicator (*) or subtle icon */}
               {document.requirement === 'Required' ? (
-                <span className="px-2 py-0.2 rounded-full text-[9px] font-sans bg-primary text-white leading-tight">
-                  Required
+                <span
+                  title="Required Document"
+                  className="inline-flex items-center justify-center text-rose-500 font-bold text-xs select-none px-1"
+                >
+                  *
                 </span>
               ) : document.requirement === 'Optional' ? (
-                <span className="px-2 py-0.2 rounded-full text-[9px] font-sans border border-primary/40 text-primary bg-white leading-tight">
+                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-sans border border-primary/25 text-primary/70 bg-white leading-tight">
                   Optional
                 </span>
               ) : (
-                <span className="px-2 py-0.2 rounded-full text-[9px] font-sans border border-primary/40 text-primary bg-white leading-tight">
+                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-sans border border-primary/25 text-primary/70 bg-white leading-tight">
                   Conditional
                 </span>
               )}
@@ -408,7 +350,14 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
       </div>
 
       {/* Action Buttons: Status-aware actions */}
-      <div className="flex items-center justify-end gap-1.5 mt-3 pt-2 border-t border-black/[0.05]">
+      <div className="flex items-center justify-between gap-1.5 mt-3 pt-2 border-t border-black/[0.05]">
+        {/* Download Icon Button */}
+        <DocumentDownloadButton
+          documentName={document.name || 'document'}
+          fileUrl={(document as any).fileUrl}
+          onPreview={() => onPreview(document.name)}
+        />
+
         <ChangeStatusControl
           status={document.status}
           documentId={document.id}

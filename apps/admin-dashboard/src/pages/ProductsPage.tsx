@@ -161,50 +161,29 @@ export const ProductsPage: React.FC = () => {
 
     if (editingProduct) {
       try {
-        await productsService.updateProduct(editingProduct.id, productData, categoryId);
+        const res = await productsService.updateProduct(editingProduct.id, productData, categoryId);
+        const updated = res.data || ({ ...editingProduct, ...productData } as Product);
+        setProducts((prev) => prev.map((p) => (p.id === editingProduct.id ? updated : p)));
+        showToast(`Updated "${productData.name || editingProduct.name}"`);
+        setIsProductModalOpen(false);
       } catch (err: any) {
-        console.warn('Update product error:', err);
+        showToast(err?.message || 'Failed to update product');
+        return;
       }
-      setProducts((prev) =>
-        prev.map((p) => (p.id === editingProduct.id ? ({ ...p, ...productData } as Product) : p))
-      );
-      showToast(`Updated "${productData.name || editingProduct.name}"`);
     } else {
-      let createdProduct: Product | null = null;
       try {
         const res = await productsService.createProduct(productData, categoryId);
-        if (res.success && res.data) {
-          createdProduct = res.data;
+        const newProduct = res.data;
+        if (newProduct) {
+          setProducts((prev) => [newProduct, ...prev]);
         }
+        showToast(`Added "${productData.name || 'Product'}" to catalogue`);
+        setIsProductModalOpen(false);
       } catch (err: any) {
-        console.warn('Create product error:', err);
+        showToast(err?.message || 'Failed to create product');
+        return;
       }
-
-      const mrpVal = productData.mrp ?? 100;
-      const saleVal = productData.salePrice ?? mrpVal;
-      const discount = mrpVal > 0 ? Math.round(((mrpVal - saleVal) / mrpVal) * 100) : 0;
-
-      const newProduct: Product = createdProduct || {
-        id: `prod-${Date.now()}`,
-        name: productData.name || 'New Item',
-        category: productData.category || (categories[0]?.name ?? 'Grocery & Staples'),
-        vendor: productData.vendor || 'Fresh Mart Hub',
-        mrp: mrpVal,
-        salePrice: saleVal,
-        discountPct: discount > 0 ? discount : 0,
-        itemsSold: 0,
-        status: productData.status || 'Active',
-        sku: productData.sku || `SKU-${Date.now().toString().slice(-6)}`,
-        brand: productData.brand || 'Fillkart Essentials',
-        unit: productData.unit || '1 kg',
-        description: productData.description || '',
-        imageUrl: productData.imageUrl,
-        isActive: productData.isActive ?? true,
-      };
-      setProducts((prev) => [newProduct, ...prev]);
-      showToast(`Added "${newProduct.name}" to catalogue`);
     }
-    setIsProductModalOpen(false);
   };
 
   // Handlers for Category CRUD
@@ -223,33 +202,33 @@ export const ProductsPage: React.FC = () => {
     const nextActive = cat ? !cat.isActive : true;
     try {
       await categoriesService.toggleCategoryStatus(categoryId, nextActive);
+      setCategories((prev) =>
+        prev.map((c) => {
+          if (c.id === categoryId) {
+            showToast(`Marked "${c.name}" as ${nextActive ? 'Active' : 'Inactive'}`);
+            return { ...c, isActive: nextActive };
+          }
+          return c;
+        })
+      );
     } catch (err: any) {
-      console.warn('Toggle category status error:', err);
+      showToast(err?.message || 'Failed to toggle category status');
     }
-    setCategories((prev) =>
-      prev.map((c) => {
-        if (c.id === categoryId) {
-          showToast(`Marked "${c.name}" as ${nextActive ? 'Active' : 'Inactive'}`);
-          return { ...c, isActive: nextActive };
-        }
-        return c;
-      })
-    );
   };
 
   const handleSaveCategory = async (categoryData: Partial<Category>) => {
     if (editingCategory) {
       try {
-        await categoriesService.updateCategory(editingCategory.id, categoryData);
+        const res = await categoriesService.updateCategory(editingCategory.id, categoryData);
+        const updated = res.data ? ({ ...editingCategory, ...res.data } as Category) : ({ ...editingCategory, ...categoryData } as Category);
+        setCategories((prev) => prev.map((c) => (c.id === editingCategory.id ? updated : c)));
+        showToast(`Updated category "${categoryData.name || editingCategory.name}"`);
+        setIsCategoryModalOpen(false);
       } catch (err: any) {
-        console.warn('Update category error:', err);
+        showToast(err?.message || 'Failed to update category');
+        return;
       }
-      setCategories((prev) =>
-        prev.map((c) => (c.id === editingCategory.id ? ({ ...c, ...categoryData } as Category) : c))
-      );
-      showToast(`Updated category "${categoryData.name || editingCategory.name}"`);
     } else {
-      let createdCat: Category | null = null;
       try {
         const res = await categoriesService.createCategory({
           name: categoryData.name || 'New Category',
@@ -257,24 +236,16 @@ export const ProductsPage: React.FC = () => {
           isActive: categoryData.isActive ?? true,
           parentCategory: categoryData.parentCategory,
         });
-        if (res.success && res.data) {
-          createdCat = res.data;
+        if (res.data) {
+          setCategories((prev) => [...prev, res.data]);
         }
+        showToast(`Created category "${categoryData.name || 'Category'}"`);
+        setIsCategoryModalOpen(false);
       } catch (err: any) {
-        console.warn('Create category error:', err);
+        showToast(err?.message || 'Failed to create category');
+        return;
       }
-
-      const newCat: Category = createdCat || {
-        id: `cat-${Date.now()}`,
-        name: categoryData.name || 'New Category',
-        iconName: categoryData.iconName || 'ShoppingBag',
-        productCount: 0,
-        isActive: categoryData.isActive ?? true,
-      };
-      setCategories((prev) => [...prev, newCat]);
-      showToast(`Created category "${newCat.name}"`);
     }
-    setIsCategoryModalOpen(false);
   };
 
   // Confirm delete handler
@@ -283,22 +254,23 @@ export const ProductsPage: React.FC = () => {
 
     if (deleteItem.type === 'product') {
       try {
-        await productsService.disableProduct(deleteItem.id);
+        await productsService.deleteProduct(deleteItem.id);
+        setProducts((prev) => prev.filter((p) => p.id !== deleteItem.id));
+        showToast(`Deleted "${deleteItem.name}"`);
+        setDeleteItem(null);
       } catch (err: any) {
-        console.warn('Delete product error:', err);
+        showToast(err?.message || 'Failed to delete product');
       }
-      setProducts((prev) => prev.filter((p) => p.id !== deleteItem.id));
-      showToast(`Deleted "${deleteItem.name}"`);
     } else {
       try {
         await categoriesService.deleteCategory(deleteItem.id);
+        setCategories((prev) => prev.filter((c) => c.id !== deleteItem.id));
+        showToast(`Deleted category "${deleteItem.name}"`);
+        setDeleteItem(null);
       } catch (err: any) {
-        console.warn('Delete category error:', err);
+        showToast(err?.message || 'Failed to delete category');
       }
-      setCategories((prev) => prev.filter((c) => c.id !== deleteItem.id));
-      showToast(`Deleted category "${deleteItem.name}"`);
     }
-    setDeleteItem(null);
   };
 
   // Export statistics handler

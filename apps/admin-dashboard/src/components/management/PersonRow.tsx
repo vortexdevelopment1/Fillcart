@@ -195,17 +195,19 @@ export const PersonRow: React.FC<PersonRowProps> = ({
                 View details
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onEdit();
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] hover:bg-neutral text-ink text-left"
-              >
-                <Edit2 className="w-3.5 h-3.5" />
-                Edit
-              </button>
+              {type === 'vendor' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onEdit();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] hover:bg-neutral text-ink text-left"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  Edit
+                </button>
+              )}
 
               {/* Set Inactive / Set Active */}
               {item.status === 'Active' ? (

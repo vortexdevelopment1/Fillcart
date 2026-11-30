@@ -50,24 +50,32 @@ export const ApplicantRow: React.FC<ApplicantRowProps> = ({ applicant, onReview 
 
         {/* Col 4: Documents progress: applicable ticks in a row + "x/y approved" - hidden on mobile */}
         <div className="hidden md:flex flex-col justify-center">
-          <div className="flex items-center gap-[3px] w-full max-w-[130px]">
-            {applicableDocs.map((doc) => {
-              let tickColor = 'bg-neutral border border-primary/15'; // Pending
-              if (doc.status === 'Approved') tickColor = 'bg-secondary';
-              else if (doc.status === 'Rejected') tickColor = 'bg-primary';
+          {applicant.hasUploadedDocuments === false ? (
+            <span className="font-sans text-[11px] text-ink/55 leading-tight">
+              No documents uploaded · 0 of {applicableDocs.length}
+            </span>
+          ) : (
+            <>
+              <div className="flex items-center gap-[3px] w-full max-w-[130px]">
+                {applicableDocs.map((doc) => {
+                  let tickColor = 'bg-neutral border border-primary/15';
+                  if (doc.status === 'Approved') tickColor = 'bg-secondary';
+                  else if (doc.status === 'Rejected') tickColor = 'bg-primary';
 
-              return (
-                <div
-                  key={doc.id}
-                  className={`h-[16px] flex-1 max-w-[14px] min-w-[8px] rounded-[2px] transition-colors ${tickColor}`}
-                  title={`${doc.name}: ${doc.status}`}
-                />
-              );
-            })}
-          </div>
-          <span className="font-sans text-[11px] text-ink/55 leading-none mt-1">
-            {approvedDocsCount}/{applicableDocs.length} approved
-          </span>
+                  return (
+                    <div
+                      key={doc.id}
+                      className={`h-[16px] flex-1 max-w-[14px] min-w-[8px] rounded-[2px] transition-colors ${tickColor}`}
+                      title={`${doc.name}: ${doc.status}`}
+                    />
+                  );
+                })}
+              </div>
+              <span className="font-sans text-[11px] text-ink/55 leading-none mt-1">
+                {approvedDocsCount}/{applicableDocs.length} approved
+              </span>
+            </>
+          )}
         </div>
 
         {/* Col 5: Status badge - hidden on mobile */}
@@ -100,7 +108,9 @@ export const ApplicantRow: React.FC<ApplicantRowProps> = ({ applicant, onReview 
           {applicant.submittedAt}
         </span>
         <span className="px-2 py-0.5 rounded-full bg-neutral text-ink/75 font-sans">
-          {approvedDocsCount}/{applicableDocs.length} approved
+          {applicant.hasUploadedDocuments === false
+            ? `No documents uploaded · 0 of ${applicableDocs.length}`
+            : `${approvedDocsCount}/${applicableDocs.length} approved`}
         </span>
 
         {/* Full-width Review button on < 480px */}
