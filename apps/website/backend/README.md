@@ -152,15 +152,18 @@ All endpoints return standardized JSON responses:
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/health` | None | Service liveness health check |
 | `GET` | `/api/v1/home` | None | Home hero banners, featured categories, and 4 sections |
-| `GET` | `/api/v1/categories` | `featured=true` (optional) | Active categories ordered by position |
-| `GET` | `/api/v1/stores` | `q` (optional name search) | Active neighbourhood stores |
-| `GET` | `/api/v1/stores/:slug` | Path parameter `:slug` | Store detail and catalog products (max 24) |
-| `GET` | `/api/v1/products` | `category`, `store`, `q`, `sort`, `page`, `limit` | Paginated catalog search and filtering |
-| `GET` | `/api/v1/products/:slug` | Path parameter `:slug` | Product detail with gallery, nutrition, brand, and 8 related items |
-| `GET` | `/api/v1/offers` | `type` (`BANK` \| `WALLET` \| `UPI`, optional) | Active payment and bank discount offers |
+| `GET` | `/api/v1/categories` | `featured=true` (optional) | Active categories ordered by position with hero banner info |
+| `GET` | `/api/v1/categories/:slug` | Path parameter `:slug` | Category detail with aggregated subcategories, brands, priceRange, and hero |
+| `GET` | `/api/v1/stores` | `q`, `lat`, `lng`, `sort` (`distance` \| `rating` \| `popular` \| `name`) | Active neighbourhood stores with Haversine distanceKm, isOpen, delivery estimate |
+| `GET` | `/api/v1/stores/:slug` | Path parameter `:slug`, optional `lat`, `lng` | Store detail and catalog products (max 24) |
+| `GET` | `/api/v1/products` | `category`, `store`, `brand`, `subcategory`, `inStock`, `minPrice`, `maxPrice`, `q`, `sort` (`popular` \| `price_asc` \| `price_desc` \| `discount` \| `rating`), `page`, `limit` (max 50) | Paginated catalog search and filtering with extended attributes |
+| `GET` | `/api/v1/products/:slug` | Path parameter `:slug` | Product detail with tagline, packSizes, highlights, info, nutrition, brand, and related items |
+| `GET` | `/api/v1/offers` | `type` (`BANK` \| `WALLET` \| `UPI`, optional) | Active payment and bank discount offers with aliases (`name`, `headline`, `validTill`, `details`, `termsUrl`) |
 | `POST` | `/api/v1/contact` | Body: `{ fullName, email, phone?, subject?, message }` | Contact inquiry submission (rate limited: 5 req / 10 min) |
-| `GET` | `/api/v1/search` | `q` (min 2 chars), `limit` (default 8, max 20) | Unified search across products, stores, and categories |
+| `GET` | `/api/v1/search` | `q` (min 2 chars), `category`?, `store`?, `limit` (default 8, max 50) | Unified search across products, stores, and categories with filters |
 | `GET` | `/api/v1/search/suggestions` | `q` (min 1 char) | Quick dropdown suggestions (name, type, slug; max 8) |
+| `GET` | `/api/v1/blogs` | `category` (optional), `page`, `limit` (max 50) | Published blog posts with distinct categories list |
+| `GET` | `/api/v1/blogs/:slug` | Path parameter `:slug` | Full published blog post detail |
 | `GET` | `/api/v1/careers/openings` | `department` (optional), `q` (optional) | Hyperlocal job openings list |
 | `POST` | `/api/v1/careers/applications` | Body: `{ fullName, email, phone, jobTitle?, department?, experience?, resumeName?, coverNote? }` | Career job application submission (rate limited: 5 req / 10 min) |
 | `POST` | `/api/v1/partners/vendor-applications` | Body: `{ storeName, ownerName, phone, email, category?, city, address }` | Merchant / store onboarding lead capture (rate limited: 5 req / 10 min) |
@@ -182,6 +185,7 @@ All endpoints return standardized JSON responses:
 | `GET` | `/api/v1/wishlist` | None | Fetch user's wishlisted products |
 | `POST` | `/api/v1/wishlist/items` | Body: `{ productId \| slug }` | Add product to user's wishlist |
 | `DELETE` | `/api/v1/wishlist/items/:productId` | Path parameter `:productId` (UUID or slug) | Remove product from user's wishlist |
+| `POST` | `/api/v1/wishlist/merge` | Body: `{ productIds: string[] }` (max 100) | Merge guest wishlist into user's account (idempotent, skips invalid ids) |
 | `GET` | `/api/v1/addresses` | None | List saved delivery addresses for user |
 | `POST` | `/api/v1/addresses` | Body: `{ label, fullName, phone, line1, line2?, landmark?, city, state, pincode, isDefault? }` | Create new delivery address |
 | `PATCH` | `/api/v1/addresses/:id` | Body: Address fields to update | Update existing delivery address |

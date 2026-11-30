@@ -3,8 +3,8 @@
 > **Document Type:** Read-Only Engineering & Database Architecture Audit  
 > **Target Scope:** Customer Website Backend (`apps/website/backend`) & Storefront Frontend (`apps/website/frontend`)  
 > **Auditor:** Antigravity Engineering AI Assistant  
-> **Date:** November 26, 2026  
-> **Status:** Final Read-Only Audit Baseline  
+> **Date:** November 26, 2026 (Updated: November 30, 2026)  
+> **Status:** Final Read-Only Audit Baseline (See `docs/API_CONTRACT.md` for Ground Truth Contract & Implementation Status)  
 
 ---
 
