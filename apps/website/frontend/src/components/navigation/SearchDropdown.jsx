@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, X, Star, Plus, Minus, ArrowRight, Store, Sparkles, ChevronRight, Tag, Loader2 } from "lucide-react";
-import { searchCatalog } from "../../lib/utils/searchUtils.js";
 import { useCart } from "../../lib/context/CartContext.jsx";
-import productService from "../../services/productService.js";
+import catalogService from "../../services/catalogService.js";
 
 const ROTATING_PLACEHOLDERS = [
   "Search for 'milk'",
@@ -74,15 +73,15 @@ export default function SearchDropdown({
       if (q.length >= 1) {
         setLoading(true);
         try {
-          const res = await productService.getProducts({ search: q, limit: 30 });
+          const res = await catalogService.search({ q, limit: 12 });
           if (isMounted) {
-            let apiProducts = res.data || [];
-            if (apiProducts.length === 0) {
-              const allRes = await productService.getProducts({ limit: 200 });
-              apiProducts = allRes.data || [];
-            }
-            const searchRes = searchCatalog(q, apiProducts);
-            setSearchResult(searchRes);
+            setSearchResult({
+              products: res.products || [],
+              stores: res.stores || [],
+              categories: res.categories || [],
+              topCategoryMatch: res.categories?.[0] || null,
+              didYouMean: null,
+            });
             setIsOpen(true);
           }
         } catch (err) {

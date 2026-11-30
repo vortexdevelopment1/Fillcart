@@ -1,16 +1,52 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import StoreCard from "../../components/common/StoreCard.jsx";
-import { stores } from "../../lib/data/storesData.js";
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown, Check, RefreshCw } from "lucide-react";
+import { useCart } from "../../lib/context/CartContext.jsx";
+import catalogService from "../../services/catalogService.js";
+import ErrorState from "../../components/common/ui/ErrorState.jsx";
 
 export default function StoresListingPage() {
+  const { userLocation } = useCart();
+  const [stores, setStores] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
   const [activeFilter, setActiveFilter] = useState("all");
   const [sortBy, setSortBy] = useState("recommended");
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const sortDropdownRef = useRef(null);
+
+  const fetchStores = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = {};
+      if (userLocation?.lat != null && userLocation?.lng != null) {
+        params.lat = userLocation.lat;
+        params.lng = userLocation.lng;
+        if (sortBy === "distance") {
+          params.sort = "distance";
+        }
+      }
+      if (sortBy === "rating") {
+        params.sort = "rating";
+      }
+      const data = await catalogService.getStores(params);
+      setStores(data || []);
+    } catch (err) {
+      console.error("Error fetching stores:", err);
+      setError(err?.message || "Failed to load stores. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [userLocation, sortBy]);
+
+  useEffect(() => {
+    fetchStores();
+  }, [fetchStores]);
 
   const STORE_SORT_OPTIONS = [
     { value: "recommended", label: "Sort by: Recommended" },
@@ -272,7 +308,31 @@ export default function StoresListingPage() {
         {/* 3. STORES GRID (4 columns, gap 16px, padding 24px 112px 72px) */}
         <section className="w-full px-6 sm:px-12 lg:px-[112px] pt-[24px] pb-[72px]">
           <div className="max-w-[1216px] mx-auto">
-            {filteredAndSortedStores.length > 0 ? (
+            {loading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-full h-[167.25px] rounded-[18px] border-[0.8px] border-[#E6E8E5] overflow-hidden bg-white animate-pulse"
+                  >
+                    <div className="h-[104px] bg-[#F4F5F8]" />
+                    <div className="h-[63.25px] px-[14px] flex items-center justify-between">
+                      <div className="space-y-1.5">
+                        <div className="h-[13px] bg-[#ECEEF2] rounded w-28" />
+                        <div className="h-[9px] bg-[#ECEEF2] rounded w-20" />
+                      </div>
+                      <div className="h-[14px] w-[14px] bg-[#ECEEF2] rounded" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : error ? (
+              <ErrorState
+                title="Failed to load stores"
+                message={error}
+                onRetry={fetchStores}
+              />
+            ) : filteredAndSortedStores.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filteredAndSortedStores.map((store) => (
                   <StoreCard

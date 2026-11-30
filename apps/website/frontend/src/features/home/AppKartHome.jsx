@@ -13,41 +13,101 @@ import {
   ShoppingBag, RefreshCw, AlertCircle
 } from "lucide-react";
 import { useCart } from "../../lib/context/CartContext.jsx";
-import productService from "../../services/productService.js";
+import catalogService from "../../services/catalogService.js";
 import { SHOP_BY_CATEGORY } from "../../lib/config/shopByCategory.js";
-import { POPULAR_PRODUCTS } from "../../lib/config/popularProducts.js";
-import { HOME_ESSENTIALS_PRODUCTS } from "../../lib/config/homeEssentialsProducts.js";
-import { DAILY_CARE_PRODUCTS } from "../../lib/config/dailyCareProducts.js";
-import { CHILL_FROZEN_PRODUCTS } from "../../lib/config/chillFrozenProducts.js";
-import { stores as defaultStores } from "../../lib/data/storesData.js";
 
 export default function AppKartHome() {
   const { userLocation } = useCart();
   const navigate = useNavigate();
 
-  // Stores & Products State (Using instant local catalog data without network overhead)
-  const stores = defaultStores;
-  const loadingStores = false;
-  const storeError = null;
+  // Stores state
+  const [stores, setStores] = useState([]);
+  const [loadingStores, setLoadingStores] = useState(true);
+  const [storeError, setStoreError] = useState(null);
 
-  const popularProducts = POPULAR_PRODUCTS;
-  const loadingPopular = false;
-  const popularError = null;
+  // Home sections state
+  const [banners, setBanners] = useState([]);
+  const [backendCategories, setBackendCategories] = useState([]);
+  const [popularProducts, setPopularProducts] = useState([]);
+  const [homeProducts, setHomeProducts] = useState([]);
+  const [dailyCareProducts, setDailyCareProducts] = useState([]);
+  const [chillProducts, setChillProducts] = useState([]);
 
-  const homeProducts = HOME_ESSENTIALS_PRODUCTS;
-  const loadingHome = false;
-  const homeError = null;
+  const [loadingHome, setLoadingHome] = useState(true);
+  const [homeError, setHomeError] = useState(null);
 
-  const dailyCareProducts = DAILY_CARE_PRODUCTS;
-  const loadingDailyCare = false;
-  const dailyCareError = null;
+  const fetchStores = useCallback(async () => {
+    setLoadingStores(true);
+    setStoreError(null);
+    try {
+      const params = {};
+      if (userLocation?.lat != null && userLocation?.lng != null) {
+        params.lat = userLocation.lat;
+        params.lng = userLocation.lng;
+        params.sort = "distance";
+      }
+      const data = await catalogService.getStores(params);
+      setStores(data || []);
+    } catch (err) {
+      console.error("Error loading stores:", err);
+      setStoreError(err?.message || "Failed to load stores. Please try again.");
+    } finally {
+      setLoadingStores(false);
+    }
+  }, [userLocation]);
 
-  const chillProducts = CHILL_FROZEN_PRODUCTS;
-  const loadingChill = false;
-  const chillError = null;
+  const fetchHomeData = useCallback(async () => {
+    setLoadingHome(true);
+    setHomeError(null);
+    try {
+      const data = await catalogService.getHome();
+      setBanners(data.banners || []);
+      setBackendCategories(data.categories || []);
 
-  const backendCategories = [];
-  const noop = () => {};
+      const popularSec = (data.sections || []).find((s) => s.id === "popular");
+      const homeSec = (data.sections || []).find((s) => s.id === "home-essentials");
+      const dailySec = (data.sections || []).find((s) => s.id === "daily-care");
+      const chillSec = (data.sections || []).find((s) => s.id === "chill-frozen");
+
+      setPopularProducts(popularSec?.products || []);
+      setHomeProducts(homeSec?.products || []);
+      setDailyCareProducts(dailySec?.products || []);
+      setChillProducts(chillSec?.products || []);
+    } catch (err) {
+      console.error("Error loading home data:", err);
+      setHomeError(err?.message || "Failed to load home page content. Please try again.");
+    } finally {
+      setLoadingHome(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStores();
+  }, [fetchStores]);
+
+  useEffect(() => {
+    fetchHomeData();
+  }, [fetchHomeData]);
+
+  // Map API banners into carousel slide shapes if provided
+  const carouselBanners = banners.length > 0
+    ? [
+        { id: "home-main", type: "existing" },
+        ...banners.map((b) => ({
+          id: b.id,
+          type: "promo",
+          background: "linear-gradient(90deg, #D8FFDB 0%, #FFEAD2 50%, #FFDFAE 100%)",
+          titleLines: b.title ? [b.title] : ["Groceries for", "Your Daily Needs"],
+          subtitleLines: b.subtitle ? [b.subtitle] : [
+            "Fresh fruits & vegetables, dairy, snacks,",
+            "staples and more — all at great prices.",
+          ],
+          ctaLabel: b.tag || "Shop Now",
+          ctaTo: b.targetUrl || "/category/grocery",
+          image: b.imageUrl,
+        })),
+      ]
+    : undefined;
 
   // Scroll helper
   const scrollRow = (ref, direction) => {
@@ -68,7 +128,7 @@ export default function AppKartHome() {
       <main className="flex-1 max-w-[1216px] w-full mx-auto px-4 sm:px-6 xl:px-0 pt-6 pb-12 sm:pb-16 space-y-12">
         
         {/* 1. HERO SECTION (Auto-Scrolling Banner Carousel) */}
-        <HomeBannerCarousel />
+        <HomeBannerCarousel banners={carouselBanners} />
 
         {/* 2. "SHOP FROM NEARBY STORES" (Figma: Eyebrow #936D00, Title #101828, View all #2F6842, 5-col grid) */}
         <section aria-labelledby="stores-heading" className="w-full text-left">
@@ -126,7 +186,7 @@ export default function AppKartHome() {
               <p className="text-xs text-[#6B7280]">{storeError}</p>
               <button
                 type="button"
-                onClick={noop}
+                onClick={fetchStores}
                 className="text-xs font-bold text-[#2F6842] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw size={12} /> Retry
@@ -188,9 +248,9 @@ export default function AppKartHome() {
           viewAllLink="/category/grocery"
           viewAllText="View all products"
           products={popularProducts}
-          loading={loadingPopular}
-          error={popularError}
-          onRetry={noop}
+          loading={loadingHome}
+          error={homeError}
+          onRetry={fetchHomeData}
         />
 
         {/* 6. "HOME ESSENTIALS" (Reusable ProductSection matching Figma) */}
@@ -202,7 +262,7 @@ export default function AppKartHome() {
           products={homeProducts}
           loading={loadingHome}
           error={homeError}
-          onRetry={noop}
+          onRetry={fetchHomeData}
         />
 
         {/* 7. "DAILY CARE" (Reusable ProductSection matching Figma) */}
@@ -212,9 +272,9 @@ export default function AppKartHome() {
           viewAllLink="/category/beauty"
           viewAllText="View all"
           products={dailyCareProducts}
-          loading={loadingDailyCare}
-          error={dailyCareError}
-          onRetry={noop}
+          loading={loadingHome}
+          error={homeError}
+          onRetry={fetchHomeData}
         />
 
         {/* 8. "CHILL ZONE" / "FROZEN FAVOURITES" (Exact Screenshot Specification) */}
@@ -277,7 +337,7 @@ export default function AppKartHome() {
               </p>
               <button
                 type="button"
-                onClick={noop}
+                onClick={fetchHomeData}
                 className="text-xs font-bold text-[#2F6842] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 style={{ fontFamily: "var(--font-sans, 'Manrope', sans-serif)" }}
               >

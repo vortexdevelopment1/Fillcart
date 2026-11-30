@@ -14,14 +14,49 @@ import {
   RotateCcw,
   Check,
   Truck,
+  RefreshCw,
 } from "lucide-react";
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import ListingProductCard from "../../components/common/ListingProductCard.jsx";
 import CategoryPromoBanners from "../../components/common/CategoryPromoBanners.jsx";
 import CategoryTile from "../../components/common/CategoryTile.jsx";
-import { getStore } from "../../lib/data/storesData.js";
+import { imageMap } from "../../lib/config/imageMap.js";
 import { DEFAULT_PRODUCT_IMAGE } from "../../lib/config/images.js";
+import catalogService from "../../services/catalogService.js";
+import { useCart } from "../../lib/context/CartContext.jsx";
+import ErrorState from "../../components/common/ui/ErrorState.jsx";
+
+/** Helper to get section tile image from title */
+function getSectionTileImage(title) {
+  if (!title) return imageMap?.categoryTile?.fallback || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
+  const t = title.trim().toLowerCase();
+  if (t.includes("atta") || t.includes("dal") || t.includes("grain") || t.includes("staple")) {
+    return imageMap?.categoryTile?.attaDalRice || imageMap?.categoryTile?.fallback;
+  }
+  if (t.includes("oil") || t.includes("ghee") || t.includes("masala") || t.includes("spice")) {
+    return imageMap?.categoryTile?.oilGheeMasala || imageMap?.categoryTile?.fallback;
+  }
+  if (t.includes("dry fruit") || t.includes("breakfast") || t.includes("cereal")) {
+    return imageMap?.categoryTile?.dryFruitsBreakfast || imageMap?.categoryTile?.fallback;
+  }
+  if (t.includes("fruit") || t.includes("veg") || t.includes("green") || t.includes("herb")) {
+    return imageMap?.categoryTile?.fruitsVeggies || imageMap?.categoryTile?.fallback;
+  }
+  if (t.includes("dairy") || t.includes("milk") || t.includes("cheese")) {
+    return imageMap?.categoryTile?.dairy || imageMap?.categoryTile?.fallback;
+  }
+  if (t.includes("egg") || t.includes("meat") || t.includes("fish") || t.includes("chicken")) {
+    return imageMap?.categoryTile?.eggsMeatFish || imageMap?.categoryTile?.fallback;
+  }
+  if (t.includes("snack") || t.includes("beverage") || t.includes("drink")) {
+    return imageMap?.categoryTile?.snacksBeverages || imageMap?.categoryTile?.fallback;
+  }
+  if (t.includes("biscuit") || t.includes("cookie") || t.includes("bakery") || t.includes("bread")) {
+    return imageMap?.categoryTile?.biscuitsCookies || imageMap?.categoryTile?.fallback;
+  }
+  return imageMap?.categoryTile?.fallback || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
+}
 
 /** Helper to safely encode URI without double-encoding */
 function safeEncodeURI(path) {
@@ -679,7 +714,70 @@ function FeatureStrip({ store }) {
 /** MAIN STORE DETAIL PAGE */
 export default function StoreDetailPage() {
   const { slug } = useParams();
-  const store = useMemo(() => getStore(slug), [slug]);
+  const { userLocation } = useCart();
+  const [store, setStore] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchStoreData = useCallback(async () => {
+    if (!slug) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const locParams =
+        userLocation?.lat != null && userLocation?.lng != null
+          ? { lat: userLocation.lat, lng: userLocation.lng }
+          : {};
+      const [storeData, productsRes] = await Promise.all([
+        catalogService.getStore(slug, locParams),
+        catalogService.getProducts({ store: slug, limit: 50 }),
+      ]);
+      const combinedProducts =
+        productsRes?.items && productsRes.items.length > 0
+          ? productsRes.items
+          : (storeData?.products || []);
+
+      // Group products into subcategory sections
+      const subcatMap = new Map();
+      combinedProducts.forEach((p) => {
+        const subTitle = p.subcategory || p.categoryName || "All Products";
+        const subId = subTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        if (!subcatMap.has(subId)) {
+          subcatMap.set(subId, {
+            id: subId,
+            title: subTitle,
+            tileImage: getSectionTileImage(subTitle),
+            products: [],
+          });
+        }
+        subcatMap.get(subId).products.push({
+          ...p,
+          sectionId: subId,
+          sectionTitle: subTitle,
+        });
+      });
+      const sections = Array.from(subcatMap.values());
+
+      setStore({
+        ...storeData,
+        sections,
+        products: combinedProducts,
+      });
+    } catch (err) {
+      console.error("Error loading store detail:", err);
+      if (err?.status === 404 || err?.code === "NOT_FOUND") {
+        setStore(null);
+      } else {
+        setError(err?.message || "Failed to load store.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [slug, userLocation]);
+
+  useEffect(() => {
+    fetchStoreData();
+  }, [fetchStoreData]);
 
   // Set document title
   useEffect(() => {
@@ -692,29 +790,32 @@ export default function StoreDetailPage() {
 
   // Flatten all products of this store
   const allStoreProducts = useMemo(() => {
-    if (!store || !store.sections) return [];
-    const prods = [];
-    const shortBrandFallback = (() => {
-      if (store?.slug === "city-artisan-bakery") return "City Artisan";
-      if (store?.slug === "green-leaf-farm-organics") return "Green Leaf";
-      if (store?.slug === "daily-needs-express") return "Daily Needs";
-      if (store?.slug === "medplus-pharmacy-wellness") return "MedPlus";
-      return store?.name || "Store Brand";
-    })();
+    if (!store) return [];
+    if (Array.isArray(store.sections) && store.sections.length > 0) {
+      const prods = [];
+      const shortBrandFallback = (() => {
+        if (store?.slug === "city-artisan-bakery") return "City Artisan";
+        if (store?.slug === "green-leaf-farm-organics") return "Green Leaf";
+        if (store?.slug === "daily-needs-express") return "Daily Needs";
+        if (store?.slug === "medplus-pharmacy-wellness") return "MedPlus";
+        return store?.name || "Store Brand";
+      })();
 
-    store.sections.forEach((sec) => {
-      if (Array.isArray(sec.products)) {
-        sec.products.forEach((p) => {
-          prods.push({
-            ...p,
-            sectionId: sec.id,
-            sectionTitle: sec.title,
-            brand: p.brand || shortBrandFallback,
+      store.sections.forEach((sec) => {
+        if (Array.isArray(sec.products)) {
+          sec.products.forEach((p) => {
+            prods.push({
+              ...p,
+              sectionId: sec.id,
+              sectionTitle: sec.title,
+              brand: p.brand || shortBrandFallback,
+            });
           });
-        });
-      }
-    });
-    return prods;
+        }
+      });
+      return prods;
+    }
+    return store.products || [];
   }, [store]);
 
   // Compute store's max price rounded up to next 100
@@ -917,6 +1018,46 @@ export default function StoreDetailPage() {
     setAvailabilityState({ inStock: true, outOfStock: false });
     setViewMode("best-sellers");
   };
+
+  if (loading) {
+    return (
+      <div
+        style={{ fontFamily: "'Inter', sans-serif" }}
+        className="bg-white min-h-screen text-[#101828] flex flex-col"
+      >
+        <Navbar />
+        <main className="grow max-w-[1216px] w-full mx-auto px-4 sm:px-6 py-8 animate-pulse space-y-6">
+          <div className="w-full h-[331px] bg-[#F4F5F8] rounded-[32px]" />
+          <div className="w-full h-[66px] bg-[#F4F5F8] rounded-[18px]" />
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 h-[200px]">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="bg-[#F4F5F8] rounded-[24px]" />
+            ))}
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div
+        style={{ fontFamily: "'Inter', sans-serif" }}
+        className="bg-white min-h-screen text-[#101828] flex flex-col"
+      >
+        <Navbar />
+        <main className="grow flex items-center justify-center py-20 px-4">
+          <ErrorState
+            title="Failed to load store"
+            message={error}
+            onRetry={fetchStoreData}
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   // Unknown Store State
   if (!store) {

@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import Footer from "../../components/layout/Footer.jsx";
 import Navbar from "../../components/layout/Navbar.jsx";
 import ProductCard from "../../components/common/ProductCard.jsx";
-import { Star, Sparkles, ShoppingBag, Layers, ArrowRight, Loader2 } from "lucide-react";
+import { Star, Sparkles, ShoppingBag, Layers, ArrowRight, Loader2, RefreshCw } from "lucide-react";
 import { useCart } from "../../lib/context/CartContext.jsx";
-import productService, { CATEGORIES } from "../../services/productService.js";
-import { searchCatalog, filterAndSortProducts, getSimilarProducts } from "../../lib/utils/searchUtils.js";
+import catalogService from "../../services/catalogService.js";
+import { CATEGORIES } from "../../services/productService.js";
+import ErrorState from "../../components/common/ui/ErrorState.jsx";
 
 export default function SearchResultsPage() {
   const [searchParams] = useSearchParams();
@@ -17,74 +18,69 @@ export default function SearchResultsPage() {
   const { cart } = useCart();
   const navigate = useNavigate();
 
-  const [allProducts, setAllProducts] = useState([]);
   const [matchingProducts, setMatchingProducts] = useState([]);
+  const [matchedCategories, setMatchedCategories] = useState([]);
+  const [matchedStores, setMatchedStores] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  // Fetch search products from backend/local catalog
-  useEffect(() => {
-    let isMounted = true;
-    const fetchSearchData = async () => {
-      setLoading(true);
-      try {
-        const [searchRes, generalRes] = await Promise.all([
-          productService.getProducts({
-            search: query,
-            category: categoryFilter,
-            store: storeFilter,
-            limit: 100,
-          }),
-          productService.getProducts({ limit: 250 }),
-        ]);
-
-        if (isMounted) {
-          let matched = searchRes.data || [];
-          const all = generalRes.data || [];
-
-          // If strict search had 0 items, use searchCatalog fuzzy matching on all products
-          if (matched.length === 0 && query) {
-            const catalog = searchCatalog(query, all);
-            matched = catalog.products || [];
-            if (categoryFilter && categoryFilter !== "all") {
-              matched = matched.filter((p) => p.categoryKey === categoryFilter);
-            }
-            if (storeFilter && storeFilter !== "all") {
-              matched = matched.filter((p) => p.store?.toLowerCase().includes(storeFilter.toLowerCase()));
-            }
-          }
-
-          setMatchingProducts(matched);
-          setAllProducts(all);
-        }
-      } catch (err) {
-        console.error("Error fetching search results:", err);
-      } finally {
-        if (isMounted) setLoading(false);
+  const fetchSearchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (query.trim().length >= 2) {
+        const res = await catalogService.search({
+          q: query.trim(),
+          category: categoryFilter !== "all" ? categoryFilter : undefined,
+          store: storeFilter || undefined,
+          limit: 50,
+        });
+        setMatchingProducts(res.products || []);
+        setMatchedCategories(res.categories || []);
+        setMatchedStores(res.stores || []);
+      } else {
+        const res = await catalogService.getProducts({
+          q: query.trim() || undefined,
+          category: categoryFilter !== "all" ? categoryFilter : undefined,
+          store: storeFilter || undefined,
+          limit: 50,
+        });
+        setMatchingProducts(res.items || []);
+        setMatchedCategories([]);
+        setMatchedStores([]);
       }
-    };
-
-    fetchSearchData();
-    return () => { isMounted = false; };
+    } catch (err) {
+      console.error("Error fetching search results:", err);
+      setError(err?.message || "Failed to load search results. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }, [query, categoryFilter, storeFilter]);
 
-  // Perform instant fuzzy catalog search for category suggestions
-  const searchResults = useMemo(() => {
-    return searchCatalog(query, allProducts);
-  }, [query, allProducts]);
+  useEffect(() => {
+    fetchSearchData();
+  }, [fetchSearchData]);
 
-  // Similar Products Recommendations
-  const similarProducts = useMemo(() => {
-    return getSimilarProducts(matchingProducts, allProducts, query);
-  }, [matchingProducts, allProducts, query]);
-
-  // Matching or Similar Categories for search query
+  // Categories related to the query or default categories
   const relatedCategories = useMemo(() => {
-    if (!query) return CATEGORIES.slice(0, 5);
-    if (searchResults.categories && searchResults.categories.length > 0) {
-      return searchResults.categories;
+    if (matchedCategories.length > 0) {
+      return matchedCategories.slice(0, 5).map((c) => ({
+        id: c.id,
+        key: c.slug,
+        name: c.name,
+        img: c.imageUrl || c.heroImage,
+        count: 10,
+      }));
     }
     return CATEGORIES.slice(0, 5);
-  }, [query, searchResults]);
+  }, [matchedCategories]);
+
+  // Similar Products from results
+  const similarProducts = useMemo(() => {
+    return matchingProducts.length > 6 ? matchingProducts.slice(6, 12) : [];
+  }, [matchingProducts]);
+
+  const displayProducts = matchingProducts.length > 6 ? matchingProducts.slice(0, 6) : matchingProducts;
 
   return (
     <div className="bg-white min-h-screen text-[#111925] flex flex-col font-sans" style={{ fontFamily: "'Manrope', sans-serif" }}>
@@ -109,13 +105,6 @@ export default function SearchResultsPage() {
                 {matchingProducts.length} product{matchingProducts.length === 1 ? "" : "s"} ready for instant 15-30 min delivery
               </p>
             </div>
-
-            {searchResults.didYouMean && query && (
-              <div className="flex items-center gap-1.5 bg-[#FCF4E3] border border-[#FEC201]/40 px-3 py-1.5 rounded-full text-xs font-bold text-[#111925]">
-                <Sparkles size={14} className="text-[#111925]" />
-                <span>Did you mean <button onClick={() => navigate(`/search?q=${encodeURIComponent(searchResults.didYouMean)}`)} className="underline font-black cursor-pointer">"{searchResults.didYouMean}"</button>?</span>
-              </div>
-            )}
           </div>
         </div>
       </section>
@@ -147,6 +136,12 @@ export default function SearchResultsPage() {
                 </div>
               ))}
             </div>
+          ) : error ? (
+            <ErrorState
+              title="Search failed"
+              message={error}
+              onRetry={fetchSearchData}
+            />
           ) : matchingProducts.length === 0 ? (
             <div className="bg-white border border-[#ECEEF2] rounded-3xl p-10 text-center max-w-md mx-auto my-6 space-y-3 shadow-xs">
               <div className="w-14 h-14 bg-[#FCF4E3] text-[#111925] rounded-full flex items-center justify-center mx-auto">
@@ -165,7 +160,7 @@ export default function SearchResultsPage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5 sm:gap-4">
-              {matchingProducts.map((p) => (
+              {displayProducts.map((p) => (
                 <ProductCard key={p.id || p.productId || p._id} product={p} />
               ))}
             </div>

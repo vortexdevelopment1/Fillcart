@@ -11,14 +11,46 @@ import {
   ShoppingCart,
   CheckCircle2,
   ChevronRight,
+  RefreshCw,
 } from "lucide-react";
-import { bankOffers, walletOffers } from "../../lib/data/paymentOffersData.js";
+import catalogService from "../../services/catalogService.js";
+import ErrorState from "../../components/common/ui/ErrorState.jsx";
 
 export default function PaymentOffersPage() {
   const location = useLocation();
   const [activeTab, setActiveTab] = useState("all-offers");
   const [copiedCode, setCopiedCode] = useState(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
+
+  const [bankOffers, setBankOffers] = useState([]);
+  const [walletOffers, setWalletOffers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchOffers = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await catalogService.getOffers();
+      const banks = (data || []).filter(
+        (o) => o.type === "BANK" || !o.type || o.type === "CARD"
+      );
+      const wallets = (data || []).filter(
+        (o) => o.type === "WALLET" || o.type === "UPI"
+      );
+      setBankOffers(banks);
+      setWalletOffers(wallets);
+    } catch (err) {
+      console.error("Error loading payment offers:", err);
+      setError(err?.message || "Failed to load payment offers.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchOffers();
+  }, [fetchOffers]);
 
   const hasBankOffers = Array.isArray(bankOffers) && bankOffers.length > 0;
   const hasWalletOffers = Array.isArray(walletOffers) && walletOffers.length > 0;
@@ -544,124 +576,143 @@ export default function PaymentOffersPage() {
         {/* c) BODY: padding 56px 112px 72px; flex column; gap 56px */}
         <div className="w-full px-6 sm:px-12 lg:px-[112px] pt-[40px] sm:pt-[56px] pb-[72px]">
           <div className="max-w-[1216px] mx-auto flex flex-col gap-[48px] sm:gap-[56px]">
-            {/* 1. BANK OFFERS SECTION */}
-            {hasBankOffers && (
-              <section
-                id="bank-offers"
-                aria-labelledby="heading-bank-offers"
-                style={{ scrollMarginTop: "126px" }}
-                className="w-full flex flex-col gap-6"
-              >
-                {/* Section Header */}
-                <div className="flex flex-col gap-1 text-left">
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: 800,
-                      letterSpacing: "1.6px",
-                      color: "#936D00",
-                    }}
-                    className="uppercase leading-none"
-                  >
-                    PAY SMART
-                  </span>
-                  <h2
-                    id="heading-bank-offers"
-                    style={{
-                      fontSize: "26px",
-                      fontWeight: 800,
-                      letterSpacing: "-0.9px",
-                      color: "#101828",
-                    }}
-                    className="mt-1 leading-snug"
-                  >
-                    Bank offers
-                  </h2>
-                  <p
-                    style={{
-                      fontSize: "14px",
-                      fontWeight: 500,
-                      color: "#667085",
-                    }}
-                    className="m-0"
-                  >
-                    Extra savings on credit and debit cards.
-                  </p>
-                </div>
-
-                {/* 3 Equal Cards Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {bankOffers.map((offer) => renderOfferCard(offer, "bank"))}
-                </div>
-              </section>
-            )}
-
-            {/* 2. WALLET CASHBACK SECTION */}
-            {hasWalletOffers && (
-              <section
-                id="wallet-cashback"
-                aria-labelledby="heading-wallet-cashback"
-                style={{ scrollMarginTop: "126px" }}
-                className="w-full flex flex-col gap-6"
-              >
-                {/* Section Header */}
-                <div className="flex flex-col gap-1 text-left">
-                  <span
-                    style={{
-                      fontSize: "10px",
-                      fontWeight: 800,
-                      letterSpacing: "1.6px",
-                      color: "#936D00",
-                    }}
-                    className="uppercase leading-none"
-                  >
-                    REWARDS
-                  </span>
-                  <h2
-                    id="heading-wallet-cashback"
-                    style={{
-                      fontSize: "26px",
-                      fontWeight: 800,
-                      letterSpacing: "-0.9px",
-                      color: "#101828",
-                    }}
-                    className="mt-1 leading-snug"
-                  >
-                    Wallet cashback
-                  </h2>
-                  <p
-                    style={{
-                      fontSize: "14px",
-                      fontWeight: 500,
-                      color: "#667085",
-                    }}
-                    className="m-0"
-                  >
-                    Get cashback in your wallet on eligible orders.
-                  </p>
-                </div>
-
-                {/* 3 Equal Cards Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {walletOffers.map((offer) => renderOfferCard(offer, "wallet"))}
-                </div>
-              </section>
-            )}
-
-            {/* If both lists are empty */}
-            {!hasBankOffers && !hasWalletOffers && (
-              <div
-                style={{
-                  border: "0.8px solid #E7E8E5",
-                  borderRadius: "24px",
-                  padding: "48px 24px",
-                }}
-                className="w-full text-center bg-[#F9FAFB]"
-              >
-                <p className="text-[15px] font-semibold text-[#667085]">
-                  No payment offers currently active. Check back soon!
-                </p>
+            {loading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-full h-[220px] rounded-[24px] bg-[#F4F5F8] animate-pulse"
+                  />
+                ))}
               </div>
+            ) : error ? (
+              <ErrorState
+                title="Failed to load offers"
+                message={error}
+                onRetry={fetchOffers}
+              />
+            ) : (
+              <>
+                {/* 1. BANK OFFERS SECTION */}
+                {hasBankOffers && (
+                  <section
+                    id="bank-offers"
+                    aria-labelledby="heading-bank-offers"
+                    style={{ scrollMarginTop: "126px" }}
+                    className="w-full flex flex-col gap-6"
+                  >
+                    {/* Section Header */}
+                    <div className="flex flex-col gap-1 text-left">
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: 800,
+                          letterSpacing: "1.6px",
+                          color: "#936D00",
+                        }}
+                        className="uppercase leading-none"
+                      >
+                        PAY SMART
+                      </span>
+                      <h2
+                        id="heading-bank-offers"
+                        style={{
+                          fontSize: "26px",
+                          fontWeight: 800,
+                          letterSpacing: "-0.9px",
+                          color: "#101828",
+                        }}
+                        className="mt-1 leading-snug"
+                      >
+                        Bank offers
+                      </h2>
+                      <p
+                        style={{
+                          fontSize: "14px",
+                          fontWeight: 500,
+                          color: "#667085",
+                        }}
+                        className="m-0"
+                      >
+                        Extra savings on credit and debit cards.
+                      </p>
+                    </div>
+
+                    {/* 3 Equal Cards Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {bankOffers.map((offer) => renderOfferCard(offer, "bank"))}
+                    </div>
+                  </section>
+                )}
+
+                {/* 2. WALLET CASHBACK SECTION */}
+                {hasWalletOffers && (
+                  <section
+                    id="wallet-cashback"
+                    aria-labelledby="heading-wallet-cashback"
+                    style={{ scrollMarginTop: "126px" }}
+                    className="w-full flex flex-col gap-6"
+                  >
+                    {/* Section Header */}
+                    <div className="flex flex-col gap-1 text-left">
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: 800,
+                          letterSpacing: "1.6px",
+                          color: "#936D00",
+                        }}
+                        className="uppercase leading-none"
+                      >
+                        REWARDS
+                      </span>
+                      <h2
+                        id="heading-wallet-cashback"
+                        style={{
+                          fontSize: "26px",
+                          fontWeight: 800,
+                          letterSpacing: "-0.9px",
+                          color: "#101828",
+                        }}
+                        className="mt-1 leading-snug"
+                      >
+                        Wallet cashback
+                      </h2>
+                      <p
+                        style={{
+                          fontSize: "14px",
+                          fontWeight: 500,
+                          color: "#667085",
+                        }}
+                        className="m-0"
+                      >
+                        Get cashback in your wallet on eligible orders.
+                      </p>
+                    </div>
+
+                    {/* 3 Equal Cards Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {walletOffers.map((offer) => renderOfferCard(offer, "wallet"))}
+                    </div>
+                  </section>
+                )}
+
+                {/* If both lists are empty */}
+                {!hasBankOffers && !hasWalletOffers && (
+                  <div
+                    style={{
+                      border: "0.8px solid #E7E8E5",
+                      borderRadius: "24px",
+                      padding: "48px 24px",
+                    }}
+                    className="w-full text-center bg-[#F9FAFB]"
+                  >
+                    <p className="text-[15px] font-semibold text-[#667085]">
+                      No payment offers currently active. Check back soon!
+                    </p>
+                  </div>
+                )}
+              </>
             )}
 
             {/* 3. "HOW TO USE AN OFFER" PANEL */}

@@ -15,12 +15,23 @@ import ListingProductCard from "../../components/common/ListingProductCard.jsx";
 import CategoryHeroBanner from "../../components/common/CategoryHeroBanner.jsx";
 import CategoryTile from "../../components/common/CategoryTile.jsx";
 import { imageMap } from "../../lib/config/imageMap.js";
-import {
-  categoryPages,
-  commonDiscountFilters,
-  commonAvailability,
-} from "../../lib/data/categoryPageData.js";
 import { DEFAULT_HERO_IMAGE, DEFAULT_PRODUCT_IMAGE } from "../../lib/config/images.js";
+import catalogService from "../../services/catalogService.js";
+import ErrorState from "../../components/common/ui/ErrorState.jsx";
+
+function mapSortOptionToApi(sortBy) {
+  switch (sortBy) {
+    case "Price: Low to High":
+      return "price_asc";
+    case "Price: High to Low":
+      return "price_desc";
+    case "Discount":
+      return "discount";
+    case "Popularity":
+    default:
+      return "popular";
+  }
+}
 
 /** 8 Grocery "Shop by Category" tiles in exact Figma order */
 const GROCERY_TILES = [
@@ -191,21 +202,18 @@ export default function CategoryListingPage() {
 
   const rawKey = (slug || searchParams.get("cat") || "grocery").toLowerCase();
 
-  // If slug is provided but unknown, redirect to /category/grocery
-  if (slug && !categoryPages[rawKey]) {
-    return <Navigate to="/category/grocery" replace />;
-  }
+  const [categoryData, setCategoryData] = useState(null);
+  const [loadingCategory, setLoadingCategory] = useState(true);
+  const [categoryError, setCategoryError] = useState(null);
 
-  const currentCategory = categoryPages[rawKey] || categoryPages.grocery;
+  const [products, setProducts] = useState([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [productsError, setProductsError] = useState(null);
 
   // Filter States
-  const [selectedSubcategory, setSelectedSubcategory] = useState(
-    currentCategory.subcategories[0]
-  );
+  const [selectedSubcategory, setSelectedSubcategory] = useState(null);
   const [selectedCategoryTile, setSelectedCategoryTile] = useState(null);
-  const [maxPrice, setMaxPrice] = useState(
-    currentCategory.priceRange?.max || 1000
-  );
+  const [maxPrice, setMaxPrice] = useState(1000);
   const [selectedBrands, setSelectedBrands] = useState([]);
   const [showAllBrands, setShowAllBrands] = useState(false);
   const [selectedDiscounts, setSelectedDiscounts] = useState([]);
@@ -224,6 +232,99 @@ export default function CategoryListingPage() {
     { value: "Price: High to Low", label: "Price high to low" },
     { value: "Discount", label: "Discount" },
   ];
+
+  const fetchCategory = useCallback(async () => {
+    setLoadingCategory(true);
+    setCategoryError(null);
+    try {
+      const data = await catalogService.getCategory(rawKey);
+      setCategoryData(data);
+      const subcats = [
+        `All ${data.name || "Groceries"}`,
+        ...(data.subcategories || []).map((s) => (typeof s === "string" ? s : s.name)),
+      ];
+      setSelectedSubcategory(subcats[0]);
+      if (data.priceRange?.max) {
+        setMaxPrice(data.priceRange.max);
+      }
+    } catch (err) {
+      console.error("Error fetching category:", err);
+      setCategoryError(err?.message || "Failed to load category.");
+    } finally {
+      setLoadingCategory(false);
+    }
+  }, [rawKey]);
+
+  useEffect(() => {
+    fetchCategory();
+  }, [fetchCategory]);
+
+  const fetchProducts = useCallback(async () => {
+    setLoadingProducts(true);
+    setProductsError(null);
+    try {
+      const isAllSub =
+        !selectedSubcategory ||
+        selectedSubcategory.toLowerCase().startsWith("all");
+      const subcategoryParam = isAllSub ? undefined : selectedSubcategory;
+      const brandParam =
+        selectedBrands.length > 0 ? selectedBrands.join(",") : undefined;
+      const sortParam = mapSortOptionToApi(sortBy);
+      const inStockParam =
+        availabilityState.inStock && !availabilityState.outOfStock
+          ? true
+          : !availabilityState.inStock && availabilityState.outOfStock
+          ? false
+          : undefined;
+
+      const res = await catalogService.getProducts({
+        category: rawKey,
+        subcategory: subcategoryParam,
+        brand: brandParam,
+        minPrice: 0,
+        maxPrice,
+        sort: sortParam,
+        inStock: inStockParam,
+        limit: 50,
+      });
+      setProducts(res.items || []);
+    } catch (err) {
+      console.error("Error fetching category products:", err);
+      setProductsError(err?.message || "Failed to load products.");
+    } finally {
+      setLoadingProducts(false);
+    }
+  }, [rawKey, selectedSubcategory, selectedBrands, maxPrice, sortBy, availabilityState]);
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
+
+  const currentCategory = useMemo(() => {
+    if (!categoryData) {
+      return {
+        name: rawKey.charAt(0).toUpperCase() + rawKey.slice(1),
+        hero: {
+          title: "Groceries for Your Daily Needs",
+          subtitle: "Fresh fruits & vegetables, dairy, snacks, staples and more.",
+          image: "https://res.cloudinary.com/l44x18ko/image/upload/v1795688029/fillcart/banners/category-hero.svg",
+        },
+        subcategories: ["All Products"],
+        brands: [],
+        priceRange: { min: 0, max: 1000 },
+        products: [],
+      };
+    }
+    const subcategories = [
+      `All ${categoryData.name || "Groceries"}`,
+      ...(categoryData.subcategories || []).map((s) => (typeof s === "string" ? s : s.name)),
+    ];
+    return {
+      ...categoryData,
+      subcategories,
+      products,
+    };
+  }, [categoryData, rawKey, products]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -480,6 +581,38 @@ export default function CategoryListingPage() {
   }, [currentCategory]);
 
   const heroData = currentCategory.hero || {};
+
+  if (loadingCategory) {
+    return (
+      <div className="bg-white min-h-screen text-[#101828] flex flex-col font-sans">
+        <Navbar />
+        <main className="grow max-w-[1216px] w-full mx-auto px-4 sm:px-6 xl:px-0 py-6 animate-pulse space-y-6">
+          <div className="w-full h-[220px] bg-[#F4F5F8] rounded-[32px]" />
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 h-[400px]">
+            <div className="h-full bg-[#F4F5F8] rounded-[24px]" />
+            <div className="lg:col-span-3 h-full bg-[#F4F5F8] rounded-[24px]" />
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (categoryError) {
+    return (
+      <div className="bg-white min-h-screen text-[#101828] flex flex-col font-sans">
+        <Navbar />
+        <main className="grow flex items-center justify-center py-20 px-4">
+          <ErrorState
+            title="Failed to load category"
+            message={categoryError}
+            onRetry={fetchCategory}
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white min-h-screen text-[#101828] flex flex-col font-sans">
@@ -1023,7 +1156,21 @@ export default function CategoryListingPage() {
               </div>
 
               {/* Product Grid: 4 columns of 211.5px with 24px gap on desktop, 2 cols on phones, 3 on tablets */}
-              {filteredProducts.length > 0 ? (
+              {loadingProducts ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 justify-between lg:[grid-template-columns:repeat(4,211.5px)] w-full">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="w-full h-[393px] bg-[#F4F5F8] rounded-[24px] animate-pulse" />
+                  ))}
+                </div>
+              ) : productsError ? (
+                <div className="w-full py-8">
+                  <ErrorState
+                    title="Failed to load products"
+                    message={productsError}
+                    onRetry={fetchProducts}
+                  />
+                </div>
+              ) : filteredProducts.length > 0 ? (
                 <div
                   className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 justify-between lg:[grid-template-columns:repeat(4,211.5px)] w-full"
                 >

@@ -24,13 +24,25 @@ import Footer from "../../components/layout/Footer.jsx";
 import ImageViewer from "../../components/common/ImageViewer.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import { useWishlist } from "../../lib/context/WishlistContext.jsx";
-import {
-  getProductDetail,
-  relatedProducts,
-  defaultReviewsData,
-  defaultFaqsData,
-  MAX_THUMBS,
-} from "../../lib/data/productDetailData.js";
+import catalogService from "../../services/catalogService.js";
+import ErrorState from "../../components/common/ui/ErrorState.jsx";
+
+const MAX_THUMBS = 5;
+
+const defaultFaqsData = [
+  {
+    q: "How fast is delivery for this product?",
+    a: "Orders placed before 6 PM are delivered the same day in our designated delivery windows (typically within 10-30 minutes for quick commerce zones).",
+  },
+  {
+    q: "Can I schedule a recurring delivery for this item?",
+    a: "Yes! Use the Schedule & Repeat option to get this product delivered daily, weekly, or monthly with easy pause, skip, or cancel options.",
+  },
+  {
+    q: "What is the return policy?",
+    a: "If the product arrives damaged or unsatisfied with quality, contact support within 24 hours for an instant replacement or refund to your wallet.",
+  },
+];
 
 const DELIVERY_SLOT_OPTIONS = [
   { id: "slot-today-eve", label: "Today · 7–9 PM", badge: "Fastest" },
@@ -51,10 +63,113 @@ export default function ProductDetailPage() {
   const { cart, addToCart, removeFromCart } = useCart();
   const wishlistContext = useWishlist ? useWishlist() : null;
 
-  // Retrieve structured product detail from productDetailData
-  const product = useMemo(() => {
-    return getProductDetail(slugOrId);
+  const [product, setProduct] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchProduct = useCallback(async () => {
+    if (!slugOrId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const productData = await catalogService.getProduct(slugOrId);
+
+      // Fetch reviews
+      let reviewsData = {
+        average: productData.rating || 0,
+        totalReviews: productData.reviewCount || 0,
+        breakdown: [5, 4, 3, 2, 1].map((stars) => ({ stars, count: 0, percentage: 0 })),
+        reviews: [],
+      };
+      try {
+        const revRes = await catalogService.getProductReviews(slugOrId, { page: 1, limit: 10 });
+        const dist = revRes.summary?.distribution || {};
+        const total = revRes.summary?.count || revRes.items?.length || 0;
+        reviewsData = {
+          average: revRes.summary?.average ?? productData.rating,
+          totalReviews: total,
+          breakdown: [5, 4, 3, 2, 1].map((stars) => {
+            const count = dist[stars] || 0;
+            return {
+              stars,
+              count,
+              percentage: total > 0 ? Math.round((count / total) * 100) : 0,
+            };
+          }),
+          reviews: (revRes.items || []).map((rev) => ({
+            id: rev.id,
+            name: rev.user?.fullName || rev.userName || "Verified Customer",
+            rating: rev.rating,
+            date: rev.createdAt
+              ? new Date(rev.createdAt).toLocaleDateString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })
+              : "Recent",
+            verified: true,
+            text: rev.comment || rev.title || "",
+          })),
+        };
+      } catch (revErr) {
+        console.warn("Reviews load failed:", revErr);
+      }
+
+      // Fetch related products
+      let related = [];
+      if (Array.isArray(productData.related) && productData.related.length > 0) {
+        related = productData.related.filter((p) => p.slug !== productData.slug);
+      } else if (productData.categoryKey || productData.category?.slug) {
+        try {
+          const relRes = await catalogService.getProducts({
+            category: productData.categoryKey || productData.category?.slug,
+            limit: 8,
+          });
+          related = (relRes.items || []).filter((p) => p.slug !== productData.slug);
+        } catch (relErr) {
+          console.warn("Related products load failed:", relErr);
+        }
+      }
+
+      setProduct({
+        ...productData,
+        gallery:
+          productData.galleryImageUrls?.length > 0
+            ? productData.galleryImageUrls
+            : [productData.image],
+        reviewsCount: productData.reviewCount || 0,
+        boughtThisWeek: productData.boughtThisWeekText || "",
+        about: productData.description || "",
+        seller: {
+          name: productData.store?.name || productData.storeName || "FreshMart",
+          rating: productData.store?.rating || 4.8,
+          ratingsCount: "1.2k+ ratings",
+        },
+        delivery: {
+          headline: "Get it by",
+          highlight: "Today, 7–9 PM",
+          sub: "Free delivery on orders above ₹199",
+        },
+        reviewsData,
+        faqsData: defaultFaqsData,
+      });
+      setRelatedProducts(related);
+    } catch (err) {
+      console.error("Error loading product detail:", err);
+      if (err?.status === 404 || err?.code === "NOT_FOUND") {
+        setProduct(null);
+      } else {
+        setError(err?.message || "Failed to load product details.");
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [slugOrId]);
+
+  useEffect(() => {
+    fetchProduct();
+  }, [fetchProduct]);
 
   // Gallery state
   const [activeThumbIdx, setActiveThumbIdx] = useState(0);
@@ -115,6 +230,35 @@ export default function ProductDetailPage() {
     setIsScheduleDropdownOpen(false);
     window.scrollTo(0, 0);
   }, [slugOrId]);
+
+  if (loading) {
+    return (
+      <div className="bg-white min-h-screen text-[#101828] flex flex-col font-sans">
+        <Navbar />
+        <main className="grow max-w-[1216px] w-full mx-auto px-4 sm:px-6 xl:px-0 py-8 animate-pulse space-y-8">
+          <div className="w-full h-[487px] bg-[#F4F5F8] rounded-[24px]" />
+          <div className="w-full h-[200px] bg-[#F4F5F8] rounded-[24px]" />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-white min-h-screen text-[#101828] flex flex-col font-sans">
+        <Navbar />
+        <main className="grow flex items-center justify-center py-20 px-4">
+          <ErrorState
+            title="Failed to load product"
+            message={error}
+            onRetry={fetchProduct}
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   // If product not found
   if (!product) {
