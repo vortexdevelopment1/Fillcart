@@ -103,9 +103,9 @@ export default function WishlistPage() {
       )}
 
       {/* Main Container */}
-      <main className="flex-1 max-w-[1216px] w-full mx-auto px-4 sm:px-6 py-6 md:py-8 space-y-6">
+      <main className="flex-1 max-w-[1216px] xl:max-w-[1360px] 2xl:max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4 md:py-6 space-y-4">
         {/* Breadcrumbs */}
-        <nav className="flex items-center gap-2 text-xs font-semibold text-[#6B7280]">
+        <nav className="flex items-center gap-1.5 text-xs font-medium text-[#6B7280]">
           <Link to="/" className="hover:text-[#111925] transition-colors">
             Home
           </Link>
@@ -113,44 +113,32 @@ export default function WishlistPage() {
           <span className="text-[#111925] font-bold">My Wishlist</span>
         </nav>
 
-        {/* Page Hero Header */}
-        <div className="bg-[#FCF4E3] border border-[#FEC201]/30 rounded-3xl p-6 sm:p-8 shadow-xs relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5 z-10">
-            <div className="inline-flex items-center gap-2 bg-white text-rose-600 border border-rose-100 px-3 py-1 rounded-full text-xs font-black">
-              <Heart size={14} className="fill-rose-500 text-rose-500" />
-              <span>SAVED COLLECTION</span>
+        {/* Compact Wishlist Heading Row */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#ECEEF2]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-[#FFF5D9] flex items-center justify-center border border-[#FEC201]/40 shrink-0">
+              <Heart size={15} className="fill-[#111925] text-[#111925]" />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[#111925] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-[#111925] tracking-tight">
               My Wishlist
             </h1>
-            <p className="text-xs sm:text-sm text-[#6B7280] font-semibold max-w-xl">
-              All your favorite groceries, daily essentials, and fresh staples saved for instant re-ordering.
-            </p>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#F4F5F8] text-[#6B7280] border border-[#ECEEF2]">
+              {wishlist.length} {wishlist.length === 1 ? "item" : "items"}
+            </span>
           </div>
 
-          <div className="flex items-center gap-3 z-10 self-start md:self-auto">
-            <div className="bg-white border border-[#ECEEF2] rounded-2xl px-4 py-3 text-center">
-              <span className="block text-xl font-black text-[#111925]">
-                {wishlist.length}
-              </span>
-              <span className="text-[10px] font-extrabold uppercase text-[#6B7280] tracking-wider">
-                {wishlist.length === 1 ? "Item" : "Items"} Saved
-              </span>
-            </div>
-
-            {wishlist.length > 0 && (
-              <button
-                onClick={() => {
-                  wishlist.forEach((prod) => addToCart(prod));
-                  triggerToast(`Added all ${wishlist.length} items to your cart! 🛒`);
-                }}
-                className="bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] font-black text-xs px-5 py-3.5 rounded-full shadow-sm hover:shadow-md transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <ShoppingCart size={15} />
-                <span>Move All to Cart</span>
-              </button>
-            )}
-          </div>
+          {wishlist.length > 0 && (
+            <button
+              onClick={() => {
+                wishlist.forEach((prod) => addToCart(prod));
+                triggerToast(`Added all ${wishlist.length} items to your cart! 🛒`);
+              }}
+              className="bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] font-extrabold text-xs px-4 py-2 sm:py-2.5 rounded-full shadow-2xs hover:shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+            >
+              <ShoppingCart size={14} />
+              <span>Move All to Cart</span>
+            </button>
+          )}
         </div>
 
         {/* Loading Spinner / Skeleton State */}
@@ -215,31 +203,40 @@ export default function WishlistPage() {
           </div>
         ) : (
           /* Populated Wishlist View */
-          <div className="space-y-5">
-            {/* Filter & Search Bar */}
-            <div className="bg-white border border-[#ECEEF2] rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs">
+          <div className="space-y-4">
+            {/* Compact Filter & Search Bar (no bulky container) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
               <div className="relative w-full sm:w-72">
                 <Search
-                  size={15}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280]"
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
                 />
                 <input
                   type="text"
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
                   placeholder="Filter by name, store..."
-                  className="w-full pl-9 pr-3.5 py-2 bg-[#F4F5F8] border border-[#ECEEF2] rounded-full text-xs font-semibold text-[#111925] placeholder:text-[#6B7280] focus:outline-none focus:border-[#FEC201] transition-colors"
+                  className="w-full pl-8 pr-7 py-2 bg-[#F4F5F8] border border-[#ECEEF2] rounded-full text-xs font-medium text-[#111925] placeholder:text-[#6B7280] focus:outline-none focus:border-[#FEC201] focus:bg-white transition-all"
                 />
+                {searchFilter && (
+                  <button
+                    onClick={() => setSearchFilter("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                    aria-label="Clear filter"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
 
               {availableCategories.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto no-scrollbar">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                   <button
                     onClick={() => setSelectedCategory("all")}
-                    className={`px-3 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                       selectedCategory === "all"
                         ? "bg-[#FEC201] text-[#111925]"
-                        : "bg-[#F4F5F8] text-[#111925] hover:bg-[#FCF4E3]"
+                        : "bg-[#F4F5F8] text-[#6B7280] hover:text-[#111925] hover:bg-[#ECEEF2]"
                     }`}
                   >
                     All ({wishlist.length})
@@ -252,10 +249,10 @@ export default function WishlistPage() {
                       <button
                         key={catKey}
                         onClick={() => setSelectedCategory(catKey)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition-colors capitalize cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors capitalize cursor-pointer ${
                           selectedCategory === catKey
                             ? "bg-[#FEC201] text-[#111925]"
-                            : "bg-[#F4F5F8] text-[#111925] hover:bg-[#FCF4E3]"
+                            : "bg-[#F4F5F8] text-[#6B7280] hover:text-[#111925] hover:bg-[#ECEEF2]"
                         }`}
                       >
                         {catKey} ({count})
@@ -266,13 +263,13 @@ export default function WishlistPage() {
               )}
             </div>
 
-            {/* Product Cards Grid */}
+            {/* Product Cards Grid: 6 columns on large desktop (xl:grid-cols-6) */}
             {filteredWishlist.length === 0 ? (
               <div className="bg-white border border-[#ECEEF2] rounded-2xl p-8 text-center text-xs text-[#6B7280] font-semibold">
                 No wishlist products match your filter "{searchFilter}".
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-3.5">
                 {filteredWishlist.map((item) => {
                   const targetId = item.productId || item.id || String(item._id);
                   const prodImage =

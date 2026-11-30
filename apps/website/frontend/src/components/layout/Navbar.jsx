@@ -237,7 +237,7 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
 
   // Row 2 Navigation links according to Figma specification
   const row2Links = [
-    { label: "All categories", to: "/", hasIcon: true },
+    { label: "All", to: "/", hasIcon: true },
     { label: "Grocery", to: "/category/grocery" },
     { label: "Dairy", to: "/category/dairy" },
     { label: "Electronics", to: "/category/electronics" },
@@ -364,25 +364,25 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
             <button
               type="button"
               onClick={() => setAddressDropdownOpen(!addressDropdownOpen)}
-              className="flex items-center gap-2 sm:gap-2.5 px-1.5 sm:px-2 py-1 rounded-xl hover:bg-[#F4F5F8] transition-colors cursor-pointer text-left group select-none max-w-full"
+              className="flex items-center gap-2 sm:gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-[#F4F5F8] border border-transparent hover:border-[#ECEEF2] transition-all cursor-pointer text-left group select-none max-w-full"
               aria-expanded={addressDropdownOpen}
               aria-label="Select delivery address"
             >
               <MapPin
-                size={22}
+                size={20}
                 strokeWidth={2.4}
                 className="text-[#D49400] shrink-0"
               />
               <div className="flex flex-col leading-tight min-w-0">
-                <span className="text-[12px] sm:text-[13px] font-medium text-[#667085] leading-none mb-1">
+                <span className="text-[11px] sm:text-[12px] font-semibold text-[#667085] leading-none mb-0.5">
                   Deliver to
                 </span>
                 <div className="flex items-center gap-1 min-w-0">
-                  <span className="text-[13px] sm:text-[15px] font-extrabold text-[#101828] tracking-tight truncate max-w-[110px] min-[360px]:max-w-[130px] sm:max-w-[170px] lg:max-w-[210px]">
+                  <span className="text-[13px] sm:text-[14px] font-extrabold text-[#101828] tracking-tight truncate max-w-[110px] min-[360px]:max-w-[130px] sm:max-w-[160px] lg:max-w-[190px]">
                     {displayLocation}
                   </span>
                   <ChevronDown
-                    size={16}
+                    size={15}
                     strokeWidth={2.4}
                     className={`text-[#101828] transition-transform shrink-0 ${
                       addressDropdownOpen ? "rotate-180" : ""
@@ -439,22 +439,7 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
                     )}
                   </div>
 
-                  <Link
-                  to="/wishlist"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-[#111925] hover:bg-[#F4F5F8] transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Heart size={16} className={wishlistCount > 0 ? "text-[#DC2626] fill-[#DC2626]" : "text-[#111925]"} />
-                    <span>My Wishlist</span>
-                  </div>
-                  {wishlistCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#FEE2E2] text-[#DC2626]">
-                      {wishlistCount}
-                    </span>
-                  )}
-                </Link>
-                {user ? (
+                  {user ? (
                     loadingAddresses ? (
                       <div className="p-3 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
                         <Loader2 size={14} className="animate-spin text-[#FEC201]" />
@@ -541,24 +526,24 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
           </div>
 
           {/* Desktop Wide Pill Search Bar (Inside Row 1 at >= 1024px) */}
-          <div className="hidden lg:flex flex-1 min-w-[200px] max-w-2xl mx-1 lg:mx-4">
+          <div className="hidden lg:flex flex-1 min-w-[220px] max-w-2xl mx-2 lg:mx-5">
             <SearchDropdown
               defaultValue={currentSearchQuery}
               onSearchSubmit={(val) => {
                 if (onSearchChange) onSearchChange(val);
                 navigate(`/search?q=${encodeURIComponent(val)}`);
               }}
-              inputClassName="bg-[#F4F5F8] border border-transparent focus:border-[#FEC201] rounded-full py-2.5 text-xs sm:text-sm text-[#111925] shadow-none"
+              inputClassName="bg-[#F4F5F8] border border-[#ECEEF2] focus:border-[#FEC201] focus:bg-white rounded-full py-2.5 text-xs sm:text-sm text-[#111925] shadow-2xs transition-all"
             />
           </div>
 
-          {/* Right Action Buttons: Auth/Profile + Yellow Rounded-Square Cart */}
-          <div className="flex items-center gap-1 min-[360px]:gap-1.5 sm:gap-3 shrink-0 ml-auto lg:ml-0">
+          {/* Right Action Buttons: Auth/Profile + Wishlist + Yellow Cart */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 ml-auto lg:ml-0">
             {/* Login / Profile Button */}
             {user ? (
               <Link
                 to="/profile"
-                className="w-10 h-10 min-[480px]:w-auto min-[480px]:h-auto flex items-center justify-center gap-2 rounded-full min-[480px]:px-3 py-1.5 text-xs font-bold bg-[#F4F5F8] hover:bg-[#ECEEF2] text-[#111925] transition-colors cursor-pointer min-h-[36px]"
+                className="h-10 flex items-center justify-center gap-2 rounded-xl px-3 sm:px-3.5 text-xs font-bold bg-[#F4F5F8] hover:bg-[#ECEEF2] border border-[#ECEEF2] text-[#111925] transition-all cursor-pointer shadow-2xs"
                 title="View Profile"
                 aria-label="User Profile"
               >
@@ -573,46 +558,46 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
                     {userInitial}
                   </div>
                 )}
-                <span className="hidden sm:inline">Profile</span>
+                <span className="hidden sm:inline font-extrabold">Profile</span>
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="w-10 h-10 min-[480px]:w-auto min-[480px]:h-auto text-xs sm:text-sm font-bold text-[#111925] hover:text-black min-[480px]:px-4 py-1.5 sm:py-2 rounded-full hover:bg-[#F4F5F8] transition-colors cursor-pointer min-h-[36px] flex items-center justify-center shrink-0"
+                className="h-10 px-3.5 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold text-[#111925] bg-[#F4F5F8] hover:bg-[#ECEEF2] border border-[#ECEEF2] transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 shadow-2xs"
                 title="Login"
                 aria-label="Login"
               >
-                <User size={20} className="min-[480px]:hidden text-[#111925]" />
+                <User size={18} className="text-[#111925]" />
                 <span className="hidden min-[480px]:inline">Login</span>
               </Link>
             )}
 
-            {/* Wishlist Button: Left side of cart icon */}
+            {/* Wishlist Button: Matching Cart Yellow Rounded Button with count badge */}
             <Link
               to="/wishlist"
-              className="w-10 h-10 sm:w-[40px] sm:h-[41px] rounded-[10px] sm:rounded-[12px] bg-[#F4F5F8] hover:bg-[#EAECEF] text-[#111925] flex items-center justify-center relative transition-all shadow-2xs cursor-pointer shrink-0 focus:outline-hidden focus-visible:ring-3 focus-visible:ring-[#111925] focus-visible:ring-offset-2"
+              className="w-10 h-10 rounded-xl bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] flex items-center justify-center relative transition-all shadow-xs hover:shadow-md cursor-pointer shrink-0"
               title="Wishlist"
               aria-label={`Wishlist, ${wishlistCount} items`}
             >
               <Heart
-                size={20}
-                className={wishlistCount > 0 ? "text-[#DC2626] fill-[#DC2626]" : "text-[#111925]"}
+                size={19}
+                className={`text-[#111925] ${wishlistCount > 0 ? "fill-[#111925]" : ""}`}
               />
               {wishlistCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-black flex items-center justify-center shadow-xs border border-white">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FFF9A4] text-[#171717] text-[10px] font-black flex items-center justify-center shadow-xs border border-black/10">
                   {wishlistCount}
                 </span>
               )}
             </Link>
 
-            {/* Cart Button: Exact Figma Yellow Rounded-Square (40px x 41px, 12px radius) with count badge */}
+            {/* Cart Button: Exact Fillcart Yellow Rounded Button with count badge */}
             <Link
               to="/cart"
-              className="w-10 h-10 sm:w-[40px] sm:h-[41px] rounded-[10px] sm:rounded-[12px] bg-[#F5B800] hover:bg-[#E5AC00] text-[#0A0A0B] flex items-center justify-center relative transition-all shadow-xs cursor-pointer shrink-0 focus:outline-hidden focus-visible:ring-3 focus-visible:ring-[#111925] focus-visible:ring-offset-2"
+              className="w-10 h-10 rounded-xl bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] flex items-center justify-center relative transition-all shadow-xs hover:shadow-md cursor-pointer shrink-0"
               title="Shopping Cart"
               aria-label={`Cart, ${cartCount} items`}
             >
-              <CartIcon size={20} className="text-[#0A0A0B]" />
+              <CartIcon size={19} className="text-[#111925]" />
               {cartCount > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FFF9A4] text-[#171717] text-[10px] font-black flex items-center justify-center shadow-xs border border-black/10">
                   {cartCount}
@@ -648,14 +633,14 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
                 className={({ isActive }) =>
                   `px-3.5 sm:px-4 py-1.5 rounded-full whitespace-nowrap transition-all relative cursor-pointer text-xs sm:text-sm select-none inline-flex items-center gap-2 ${
                     isActive
-                      ? "bg-[#FFF5D9] text-[#101828] font-bold"
-                      : "text-[#6B7280] hover:text-[#101828] hover:bg-[#F4F5F8] font-medium"
+                      ? "bg-[#FFF5D9] text-[#101828] font-bold border border-[#FEC201]/40"
+                      : "text-[#6B7280] hover:text-[#101828] hover:bg-[#F4F5F8] font-medium border border-transparent"
                   }`
                 }
               >
                 {link.hasIcon && (
                   <LayoutGrid
-                    size={17}
+                    size={16}
                     strokeWidth={2.2}
                     className="shrink-0 text-current"
                   />
@@ -683,8 +668,8 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
                 aria-label="More categories menu"
                 className={`px-3 sm:px-3.5 py-1.5 rounded-full flex items-center gap-1 whitespace-nowrap transition-all relative cursor-pointer text-xs sm:text-sm focus:outline-none select-none ${
                   isMoreActive
-                    ? "bg-[#FFF6D8] text-[#101828] font-bold"
-                    : "text-[#6B7280] hover:text-[#101828] hover:bg-[#F4F5F8] font-medium"
+                    ? "bg-[#FFF6D8] text-[#101828] font-bold border border-[#FEC201]/40"
+                    : "text-[#6B7280] hover:text-[#101828] hover:bg-[#F4F5F8] font-medium border border-transparent"
                 }`}
               >
                 <span>More</span>
@@ -904,11 +889,11 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
                   className="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-[#111925] hover:bg-[#F4F5F8] transition-colors"
                 >
                   <div className="flex items-center gap-2">
-                    <Heart size={16} className={wishlistCount > 0 ? "text-[#DC2626] fill-[#DC2626]" : "text-[#111925]"} />
+                    <Heart size={16} className={`text-[#111925] ${wishlistCount > 0 ? "fill-[#111925]" : ""}`} />
                     <span>My Wishlist</span>
                   </div>
                   {wishlistCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#FEE2E2] text-[#DC2626]">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#FFF9A4] text-[#171717] border border-black/10">
                       {wishlistCount}
                     </span>
                   )}
