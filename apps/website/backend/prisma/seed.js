@@ -18,6 +18,7 @@ import { CHILL_FROZEN_PRODUCTS } from "../src/data/chillFrozenProducts.js";
 import { DAILY_CARE_PRODUCTS } from "../src/data/dailyCareProducts.js";
 import { HOME_ESSENTIALS_PRODUCTS } from "../src/data/homeEssentialsProducts.js";
 import { toSlug } from "../src/data/productLookup.js";
+import { productOverrides } from "../src/data/productDetailData.js";
 import { BLOG_POSTS } from "../src/data/blogData.js";
 
 async function main() {
@@ -30,6 +31,7 @@ async function main() {
   // Primary categories from SHOP_BY_CATEGORY (exact Figma order and tokens)
   for (const cat of SHOP_BY_CATEGORY) {
     const slug = cat.slug;
+    const pageData = categoryPages[slug];
     const category = await prisma.category.upsert({
       where: { slug },
       update: {
@@ -37,6 +39,9 @@ async function main() {
         position: cat.position,
         imageUrl: cat.image,
         colorToken: cat.colorToken,
+        heroImage: pageData?.hero?.image || null,
+        heroTitle: pageData?.hero?.title || null,
+        heroSubtitle: pageData?.hero?.subtitle || null,
         isFeatured: true,
         isActive: true,
       },
@@ -46,6 +51,9 @@ async function main() {
         position: cat.position,
         imageUrl: cat.image,
         colorToken: cat.colorToken,
+        heroImage: pageData?.hero?.image || null,
+        heroTitle: pageData?.hero?.title || null,
+        heroSubtitle: pageData?.hero?.subtitle || null,
         isFeatured: true,
         isActive: true,
       },
@@ -71,6 +79,9 @@ async function main() {
           subtitle: pageData.hero?.subtitle || null,
           position: extraPos++,
           imageUrl: pageData.hero?.image || null,
+          heroImage: pageData.hero?.image || null,
+          heroTitle: pageData.hero?.title || null,
+          heroSubtitle: pageData.hero?.subtitle || null,
           isActive: true,
         },
         create: {
@@ -79,6 +90,9 @@ async function main() {
           subtitle: pageData.hero?.subtitle || null,
           position: extraPos++,
           imageUrl: pageData.hero?.image || null,
+          heroImage: pageData.hero?.image || null,
+          heroTitle: pageData.hero?.title || null,
+          heroSubtitle: pageData.hero?.subtitle || null,
           isActive: true,
         },
       });
@@ -112,6 +126,8 @@ async function main() {
         openHours: st.hours || "7 AM – 11 PM",
         coverImageUrl: st.cover || null,
         logoImageUrl: st.logo || null,
+        isVerified: Boolean(st.verified !== false),
+        tags: st.tags || null,
         isActive: true,
       },
       create: {
@@ -129,6 +145,8 @@ async function main() {
         openHours: st.hours || "7 AM – 11 PM",
         coverImageUrl: st.cover || null,
         logoImageUrl: st.logo || null,
+        isVerified: Boolean(st.verified !== false),
+        tags: st.tags || null,
         isActive: true,
       },
     });
@@ -150,6 +168,7 @@ async function main() {
 
     const existing = mergedProducts.get(slug);
     if (!existing) {
+      const override = productOverrides[slug] || {};
       mergedProducts.set(slug, {
         slug,
         name: rawProd.name,
@@ -164,6 +183,12 @@ async function main() {
         primaryImageUrl: rawProd.image || rawProd.primaryImageUrl || null,
         galleryImageUrls: (rawProd.image || rawProd.primaryImageUrl) ? [rawProd.image || rawProd.primaryImageUrl] : [],
         categorySlug: rawProd.categorySlug || rawProd.categoryKey || rawProd.section || null,
+        subcategory: rawProd.subcategory || null,
+        tagline: override.tagline || rawProd.tagline || null,
+        boughtThisWeekText: override.boughtThisWeek || rawProd.boughtThisWeek || null,
+        highlights: override.highlights || rawProd.highlights || null,
+        info: override.info || rawProd.info || null,
+        packSizes: override.packSizes || rawProd.packSizes || null,
         isPopular: Boolean(flagOverrides.isPopular || rawProd.isPopular),
         isHomeEssential: Boolean(flagOverrides.isHomeEssential || rawProd.isHomeEssential),
         isDailyCare: Boolean(flagOverrides.isDailyCare || rawProd.isDailyCare),
@@ -206,6 +231,17 @@ async function main() {
       }
       if (!existing.categorySlug && (rawProd.categorySlug || rawProd.categoryKey || rawProd.section)) {
         existing.categorySlug = rawProd.categorySlug || rawProd.categoryKey || rawProd.section;
+      }
+      if (!existing.subcategory && rawProd.subcategory) {
+        existing.subcategory = rawProd.subcategory;
+      }
+      const override = productOverrides[slug];
+      if (override) {
+        if (!existing.tagline && override.tagline) existing.tagline = override.tagline;
+        if (!existing.boughtThisWeekText && override.boughtThisWeek) existing.boughtThisWeekText = override.boughtThisWeek;
+        if (!existing.highlights && override.highlights) existing.highlights = override.highlights;
+        if (!existing.info && override.info) existing.info = override.info;
+        if (!existing.packSizes && override.packSizes) existing.packSizes = override.packSizes;
       }
     }
   }
@@ -271,6 +307,12 @@ async function main() {
       galleryImageUrls: prod.galleryImageUrls,
       categoryId,
       storeId: defaultStoreId,
+      tagline: prod.tagline || null,
+      boughtThisWeekText: prod.boughtThisWeekText || null,
+      highlights: prod.highlights || null,
+      info: prod.info || null,
+      packSizes: prod.packSizes || null,
+      subcategory: prod.subcategory || null,
       isActive: true,
     };
 
@@ -299,6 +341,12 @@ async function main() {
         galleryImageUrls: prod.galleryImageUrls,
         categoryId,
         storeId: defaultStoreId,
+        tagline: prod.tagline || null,
+        boughtThisWeekText: prod.boughtThisWeekText || null,
+        highlights: prod.highlights || null,
+        info: prod.info || null,
+        packSizes: prod.packSizes || null,
+        subcategory: prod.subcategory || null,
         isPopular: prod.isPopular,
         isHomeEssential: prod.isHomeEssential,
         isDailyCare: prod.isDailyCare,
@@ -421,7 +469,10 @@ async function main() {
       where: { code: off.code },
     });
 
-    const description = (off.details || []).join(" • ");
+    const cleanDetails = (off.details || []).map((d) =>
+      typeof d === "string" ? d.replace(/â‚¹/g, "₹") : d
+    );
+    const description = cleanDetails.join(" • ");
 
     if (existing) {
       await prisma.offer.update({
@@ -432,6 +483,7 @@ async function main() {
           title: off.headline,
           discountText: off.headline,
           description,
+          details: cleanDetails,
           isActive: true,
         },
       });
@@ -444,6 +496,7 @@ async function main() {
           title: off.headline,
           discountText: off.headline,
           description,
+          details: cleanDetails,
           isActive: true,
         },
       });
