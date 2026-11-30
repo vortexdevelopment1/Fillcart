@@ -4,7 +4,9 @@ import authClient, {
   setAccessToken as setTokenInMemory,
   clearAccessToken,
   parseJwtPayload,
+  onSessionExpired,
 } from "../../services/authClient.js";
+import { setOnUnauthorized } from "../../services/apiClient.js";
 
 const AuthContext = createContext(null);
 
@@ -39,16 +41,26 @@ export function AuthProvider({ children }) {
   // Guard against double invocation in React StrictMode
   const silentRefreshTriggered = useRef(false);
 
+  // Register unauthorized handlers to bring user to logged out state if token refresh fails
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      updateSession(null);
+    });
+    const unsubscribe = onSessionExpired(() => {
+      updateSession(null);
+    });
+    return () => {
+      if (typeof unsubscribe === "function") unsubscribe();
+    };
+  }, [updateSession]);
+
   useEffect(() => {
     if (silentRefreshTriggered.current) return;
     silentRefreshTriggered.current = true;
 
     const restoreSession = async () => {
       try {
-        const refreshedToken = await Promise.race([
-          authClient.refreshAccessToken(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 3000)),
-        ]);
+        const refreshedToken = await authClient.refreshAccessToken();
         if (refreshedToken) {
           updateSession(refreshedToken);
         } else {

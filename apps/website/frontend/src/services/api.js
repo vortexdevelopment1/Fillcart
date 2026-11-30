@@ -1,3 +1,9 @@
+/**
+ * DEPRECATED: use apiClient.js
+ *
+ * This legacy client targets Central Auth (port 4000/api).
+ * It is maintained for backwards compatibility during migration tasks F1-F5.
+ */
 import axios from "axios";
 import authClient, { getAccessToken, clearAccessToken } from "./authClient.js";
 

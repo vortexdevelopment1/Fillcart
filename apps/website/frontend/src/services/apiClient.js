@@ -1,14 +1,9 @@
 import axios from "axios";
 import authClient, { getAccessToken, clearAccessToken } from "./authClient.js";
+import { API_URL } from "./config.js";
 
-// Customer Website Backend API URL (default http://127.0.0.1:4100/api/v1)
-const rawWebsiteApiUrl =
-  import.meta.env.VITE_WEBSITE_API_URL ||
-  (import.meta.env.PROD
-    ? "https://fillcarts-backend.onrender.com/api/v1"
-    : "http://127.0.0.1:4100/api/v1");
-
-const API_BASE_URL = rawWebsiteApiUrl.trim().replace(/\/+$/, "");
+// Canonical Customer Website Backend API URL (Default: http://127.0.0.1:4100/api/v1)
+const API_BASE_URL = API_URL;
 
 const http = axios.create({
   baseURL: API_BASE_URL,
@@ -16,6 +11,14 @@ const http = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+});
+
+// Normalize request URLs so that paths starting with /api/v1 do not duplicate baseURL
+http.interceptors.request.use((config) => {
+  if (config.url && config.url.startsWith("/api/v1/")) {
+    config.url = config.url.replace(/^\/api\/v1/, "");
+  }
+  return config;
 });
 
 // Attach Authorization header using in-memory Central Auth access token
@@ -30,6 +33,23 @@ http.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+let onUnauthorizedCallback = null;
+
+export const setOnUnauthorized = (cb) => {
+  onUnauthorizedCallback = cb;
+};
+
+function notifyUnauthorized(err) {
+  clearAccessToken();
+  if (typeof onUnauthorizedCallback === "function") {
+    try {
+      onUnauthorizedCallback(err);
+    } catch (e) {
+      console.warn("Unauthorized callback error:", e);
+    }
+  }
+}
+
 // Response interceptor: unwraps { success, data } -> data, extracts error { code, message }, and handles 401 retry
 http.interceptors.response.use(
   (response) => {
@@ -38,13 +58,19 @@ http.interceptors.response.use(
       if (response.data.success) {
         return response.data.data !== undefined ? response.data.data : response.data;
       }
+      // If backend explicitly returned { success: false, error: ... } with 200 OK
+      const err = new Error(response.data.error?.message || "Request failed");
+      err.code = response.data.error?.code || "OPERATION_FAILED";
+      err.status = response.status || 200;
+      err.raw = response.data;
+      throw err;
     }
     return response.data;
   },
   async (error) => {
     const originalRequest = error.config;
 
-    // 401 Unauthorized handling: try single rolling refresh, retry once, then redirect to login
+    // 401 Unauthorized handling: try single rolling refresh, retry once, then notify logged-out state
     if (
       error.response &&
       error.response.status === 401 &&
@@ -59,20 +85,20 @@ http.interceptors.response.use(
           return http(originalRequest);
         }
       } catch (refreshErr) {
-        clearAccessToken();
-        if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-          const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
-          window.location.href = `/login?redirect=${returnTo}&returnTo=${returnTo}`;
-        }
+        notifyUnauthorized(refreshErr);
         return Promise.reject(formatApiError(refreshErr));
       }
+    }
+
+    if (error.response && error.response.status === 401) {
+      notifyUnauthorized(error);
     }
 
     return Promise.reject(formatApiError(error));
   }
 );
 
-function formatApiError(err) {
+export function formatApiError(err) {
   const backendError = err?.response?.data?.error;
   const message =
     backendError?.message ||
@@ -82,12 +108,12 @@ function formatApiError(err) {
     "An unexpected error occurred.";
 
   const code = backendError?.code || (err?.response ? `HTTP_${err.response.status}` : "NETWORK_ERROR");
-  const status = err?.response?.status || 500;
+  const status = err?.response?.status || err?.status || 500;
 
   const errorObj = new Error(message);
   errorObj.code = code;
   errorObj.status = status;
-  errorObj.raw = err?.response?.data;
+  errorObj.raw = err?.response?.data || err?.raw;
   return errorObj;
 }
 
@@ -98,6 +124,8 @@ export const apiClient = {
   put: (url, data, config) => http.put(url, data, config),
   delete: (url, config) => http.delete(url, config),
   raw: http,
+  setOnUnauthorized,
 };
 
+export { API_BASE_URL };
 export default apiClient;

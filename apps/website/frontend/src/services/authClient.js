@@ -1,15 +1,9 @@
 import axios from "axios";
 import { coordinateWebLockRefresh } from "@fillcart/ui-web";
+import { AUTH_URL } from "./config.js";
 
-// Resolve Central Auth base URL from Vite environment variables with fallback
-const rawAuthUrl =
-  import.meta.env.VITE_AUTH_API_URL ||
-  import.meta.env.VITE_API_URL ||
-  (import.meta.env.PROD
-    ? "https://fillcarts-backend.onrender.com"
-    : "http://localhost:4000");
-
-const AUTH_BASE_URL = rawAuthUrl.trim().replace(/\/+$/, "");
+// Canonical Central Auth base URL (e.g. http://127.0.0.1:4000/api/v1)
+const AUTH_BASE_URL = AUTH_URL;
 
 /**
  * Pure dependency-free JWT payload decoder
@@ -33,7 +27,7 @@ export function parseJwtPayload(token) {
   }
 }
 
-// In-memory access token storage (never written to localStorage or sessionStorage)
+// In-memory access token storage (never written to localStorage or persistent storage)
 let inMemoryAccessToken = null;
 
 export const getAccessToken = () => inMemoryAccessToken;
@@ -44,6 +38,33 @@ export const setAccessToken = (token) => {
 
 export const clearAccessToken = () => {
   inMemoryAccessToken = null;
+};
+
+// Fallback storage key for refresh token (used across page reloads on HTTP 127.0.0.1 where __Host- cookies are rejected without TLS)
+const REFRESH_TOKEN_STORAGE_KEY = "fillcart_rt_fallback";
+
+export const getFallbackRefreshToken = () => {
+  if (typeof window === "undefined" || !window.sessionStorage) return null;
+  try {
+    return sessionStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+};
+
+export const setFallbackRefreshToken = (token) => {
+  if (typeof window === "undefined" || !window.sessionStorage) return;
+  try {
+    if (token) {
+      sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
+    } else {
+      sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+    }
+  } catch {}
+};
+
+export const clearFallbackRefreshToken = () => {
+  setFallbackRefreshToken(null);
 };
 
 export const isTokenFresh = () => {
@@ -63,16 +84,45 @@ const authHttp = axios.create({
   },
 });
 
+// Normalize request URLs so that paths starting with /api/v1 do not duplicate baseURL
+authHttp.interceptors.request.use((config) => {
+  if (config.url && config.url.startsWith("/api/v1/")) {
+    config.url = config.url.replace(/^\/api\/v1/, "");
+  }
+  return config;
+});
+
+let onUnauthorizedListeners = [];
+
+export const onSessionExpired = (cb) => {
+  if (typeof cb === "function") {
+    onUnauthorizedListeners.push(cb);
+  }
+  return () => {
+    onUnauthorizedListeners = onUnauthorizedListeners.filter((fn) => fn !== cb);
+  };
+};
+
+function notifySessionExpired(err) {
+  onUnauthorizedListeners.forEach((fn) => {
+    try {
+      fn(err);
+    } catch (e) {
+      console.warn("Session expiration callback error:", e);
+    }
+  });
+}
+
 /**
- * Central Auth Client Services
+ * Central Auth Client Services (communicates with Central Auth on port 4000)
  */
 const authClient = {
   /**
    * Register a new Customer account
-   * POST /api/v1/auth/register
+   * POST /auth/register
    */
   async register({ email, password, fullName, phone, accountType = "CUSTOMER" }) {
-    const response = await authHttp.post("/api/v1/auth/register", {
+    const response = await authHttp.post("/auth/register", {
       email: email.trim(),
       password,
       fullName: fullName.trim(),
@@ -82,56 +132,70 @@ const authClient = {
     if (response.data?.accessToken) {
       setAccessToken(response.data.accessToken);
     }
+    if (response.data?.refreshToken) {
+      setFallbackRefreshToken(response.data.refreshToken);
+    }
     return response.data;
   },
 
   /**
    * Authenticate with email & password
-   * POST /api/v1/auth/login
+   * POST /auth/login
    */
   async login({ email, password }) {
-    const response = await authHttp.post("/api/v1/auth/login", {
+    const response = await authHttp.post("/auth/login", {
       email: email.trim(),
       password,
     });
     if (response.data?.accessToken) {
       setAccessToken(response.data.accessToken);
     }
+    if (response.data?.refreshToken) {
+      setFallbackRefreshToken(response.data.refreshToken);
+    }
     return response.data;
   },
 
   /**
-   * Execute single-use rolling refresh token rotation via HttpOnly cookie
-   * POST /api/v1/auth/refresh
+   * Execute single-use rolling refresh token rotation via HttpOnly cookie (or fallback token body)
+   * POST /auth/refresh
    */
   async refresh() {
-    const response = await authHttp.post("/api/v1/auth/refresh");
+    const fallbackRt = getFallbackRefreshToken();
+    const payload = fallbackRt ? { refreshToken: fallbackRt } : {};
+    const response = await authHttp.post("/auth/refresh", payload);
     if (response.data?.accessToken) {
       setAccessToken(response.data.accessToken);
+    }
+    if (response.data?.refreshToken) {
+      setFallbackRefreshToken(response.data.refreshToken);
     }
     return response.data;
   },
 
   /**
    * Terminate authenticated session family
-   * POST /api/v1/auth/logout
+   * POST /auth/logout
    */
   async logout() {
     try {
       const token = getAccessToken();
+      const fallbackRt = getFallbackRefreshToken();
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      await authHttp.post("/api/v1/auth/logout", {}, { headers });
+      const payload = fallbackRt ? { refreshToken: fallbackRt } : {};
+      await authHttp.post("/auth/logout", payload, { headers });
     } finally {
       clearAccessToken();
+      clearFallbackRefreshToken();
     }
   },
 
   /**
    * Request phone verification OTP (MSG91 gateway)
-   * POST /api/v1/auth/otp/send
+   * POST /auth/otp/send
    */
   async sendOtp({ phone, accountType = "CUSTOMER", purpose = "PHONE_VERIFICATION" }) {
-    const response = await authHttp.post("/api/v1/auth/otp/send", {
+    const response = await authHttp.post("/auth/otp/send", {
       phone: phone.trim(),
       accountType,
       purpose,
@@ -141,10 +205,10 @@ const authClient = {
 
   /**
    * Verify phone OTP challenge (phone verification only, returns no tokens)
-   * POST /api/v1/auth/otp/verify
+   * POST /auth/otp/verify
    */
   async verifyOtp({ challengeId, otp, phone, accountType = "CUSTOMER", purpose = "PHONE_VERIFICATION" }) {
-    const response = await authHttp.post("/api/v1/auth/otp/verify", {
+    const response = await authHttp.post("/auth/otp/verify", {
       challengeId,
       otp: otp.trim(),
       phone: phone.trim(),
@@ -161,14 +225,21 @@ const authClient = {
     return await coordinateWebLockRefresh(
       async () => {
         try {
-          const res = await authHttp.post("/api/v1/auth/refresh");
+          const fallbackRt = getFallbackRefreshToken();
+          const payload = fallbackRt ? { refreshToken: fallbackRt } : {};
+          const res = await authHttp.post("/auth/refresh", payload);
           if (res.data?.accessToken) {
             setAccessToken(res.data.accessToken);
+            if (res.data?.refreshToken) {
+              setFallbackRefreshToken(res.data.refreshToken);
+            }
             return res.data.accessToken;
           }
           return null;
         } catch (err) {
           clearAccessToken();
+          clearFallbackRefreshToken();
+          notifySessionExpired(err);
           throw err;
         }
       },
