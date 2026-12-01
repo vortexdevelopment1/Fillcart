@@ -346,15 +346,16 @@ class CategoriesScreen extends StatelessWidget {
                         child: Container(
                           width: 36,
                           height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.7),
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           alignment: Alignment.center,
                           child: SvgPicture.asset(
                             'assets/svg/Heart.svg',
                             width: 18,
-                            height: 16,
+                            height: 18,
                           ),
                         ),
                       ),

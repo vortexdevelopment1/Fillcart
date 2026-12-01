@@ -194,16 +194,17 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                 child: Container(
                   width: 38,
                   height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFFE5E7EB)),
                   ),
                   alignment: Alignment.center,
                   child: SvgPicture.asset(
                     'assets/svg/Back.svg',
-                    width: 16,
-                    height: 16,
+                    width: 20,
+                    height: 20,
                     colorFilter: const ColorFilter.mode(
                       Color(0xFF1E1E1E),
                       BlendMode.srcIn,
@@ -228,16 +229,17 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                 child: Container(
                   width: 38,
                   height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFFE5E7EB)),
                   ),
                   alignment: Alignment.center,
                   child: SvgPicture.asset(
                     'assets/svg/search.svg',
-                    width: 18,
-                    height: 18,
+                    width: 20,
+                    height: 20,
                     colorFilter: const ColorFilter.mode(
                       Color(0xFF1E1E1E),
                       BlendMode.srcIn,
@@ -253,16 +255,17 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                 child: Container(
                   width: 38,
                   height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFFE5E7EB)),
                   ),
                   alignment: Alignment.center,
                   child: SvgPicture.asset(
                     'assets/svg/Cart.svg',
-                    width: 18,
-                    height: 18,
+                    width: 21,
+                    height: 21,
                     colorFilter: const ColorFilter.mode(
                       Color(0xFF1E1E1E),
                       BlendMode.srcIn,
@@ -297,10 +300,10 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                         decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFFF5B014) : Colors.white,
+                          color: isSelected ? const Color(0xFFF5B800) : Colors.white,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: isSelected ? const Color(0xFFF5B014) : const Color(0xFFE5E7EB),
+                            color: isSelected ? const Color(0xFFF5B800) : const Color(0xFFE5E7EB),
                           ),
                         ),
                         alignment: Alignment.center,
@@ -309,7 +312,7 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                            color: isSelected ? Colors.black : const Color(0xFF4B5563),
+                            color: isSelected ? Colors.black : const Color(0xFF374151),
                           ),
                         ),
                       ),
@@ -348,8 +351,8 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                         children: [
                           SvgPicture.asset(
                             'assets/svg/Filter.svg',
-                            width: 14,
-                            height: 14,
+                            width: 15,
+                            height: 15,
                             colorFilter: const ColorFilter.mode(
                               Color(0xFF1F1F1F),
                               BlendMode.srcIn,
@@ -359,9 +362,9 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                           const Text(
                             'Filter',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF1F1F1F),
+                              color: Color(0xFF374151),
                             ),
                           ),
                         ],
@@ -397,17 +400,17 @@ class _CategoryListingScreenState extends State<CategoryListingScreen> {
                               TextSpan(
                                 text: 'Sort: ',
                                 style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w400,
-                                  color: Color(0xFF6B7280),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF9CA3AF),
                                 ),
                                 children: [
                                   TextSpan(
                                     text: _selectedSort,
                                     style: const TextStyle(
-                                      fontSize: 12.5,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF1F1F1F),
+                                      color: Color(0xFF374151),
                                     ),
                                   ),
                                 ],

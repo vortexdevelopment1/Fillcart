@@ -1,8 +1,9 @@
-import 'package:fillcart_customer/features/home/presentation/screens/customer_home_screen.dart';
 import 'package:fillcart_customer/features/categories/presentation/screens/categories_screen.dart';
+import 'package:fillcart_customer/features/home/presentation/screens/customer_home_screen.dart';
 import 'package:fillcart_customer/features/orders/presentation/screens/orders_screen.dart';
 import 'package:fillcart_customer/features/search/presentation/screens/search_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// Authoritative bottom navigation bar for storefront screens matching Figma designs.
 class StorefrontBottomNav extends StatelessWidget {
@@ -71,29 +72,29 @@ class StorefrontBottomNav extends StatelessWidget {
             context: context,
             index: 0,
             label: 'Home',
-            iconPath: 'assets/card-icons/Home.png',
-            fallbackIcon: Icons.home_outlined,
+            svgPath: 'assets/bottomnavigation/home.svg',
+            filledSvgPath: 'assets/bottomnavigation/home_fillded.svg',
           ),
           _buildItem(
             context: context,
             index: 1,
             label: 'Categories',
-            iconPath: 'assets/card-icons/Categories.png',
-            fallbackIcon: Icons.grid_view_rounded,
+            svgPath: 'assets/bottomnavigation/Categories.svg',
+            filledSvgPath: 'assets/bottomnavigation/Categories_fillded.svg',
           ),
           _buildItem(
             context: context,
             index: 2,
             label: 'Search',
-            iconPath: 'assets/card-icons/Search.png',
-            fallbackIcon: Icons.search_rounded,
+            svgPath: 'assets/bottomnavigation/Search.svg',
+            filledSvgPath: 'assets/bottomnavigation/Search_fillded.svg',
           ),
           _buildItem(
             context: context,
             index: 3,
             label: 'Order',
-            iconPath: 'assets/card-icons/Order 4.png',
-            fallbackIcon: Icons.receipt_long_outlined,
+            svgPath: 'assets/bottomnavigation/Order.svg',
+            filledSvgPath: 'assets/bottomnavigation/Order_fillded.svg',
           ),
         ],
       ),
@@ -104,8 +105,8 @@ class StorefrontBottomNav extends StatelessWidget {
     required BuildContext context,
     required int index,
     required String label,
-    required String iconPath,
-    required IconData fallbackIcon,
+    required String svgPath,
+    required String filledSvgPath,
   }) {
     final isSelected = currentIndex == index;
 
@@ -129,12 +130,10 @@ class StorefrontBottomNav extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                iconPath,
+              SvgPicture.asset(
+                filledSvgPath,
                 width: 18,
                 height: 18,
-                color: const Color(0xFFF5B014),
-                errorBuilder: (_, _, _) => Icon(fallbackIcon, size: 18, color: const Color(0xFFF5B014)),
               ),
               const SizedBox(width: 6),
               Text(
@@ -156,12 +155,10 @@ class StorefrontBottomNav extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       child: Container(
         padding: const EdgeInsets.all(10),
-        child: Image.asset(
-          iconPath,
+        child: SvgPicture.asset(
+          svgPath,
           width: 21,
           height: 21,
-          color: const Color(0xFF757575),
-          errorBuilder: (_, _, _) => Icon(fallbackIcon, size: 21, color: const Color(0xFF757575)),
         ),
       ),
     );

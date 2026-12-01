@@ -35,7 +35,7 @@ class ProductCard extends StatelessWidget {
               height: 125,
               width: double.infinity,
               decoration: BoxDecoration(
-                color: const Color(0xFFFEF9EE),
+                color: const Color(0xFFFFFBE2),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Stack(
@@ -51,7 +51,7 @@ class ProductCard extends StatelessWidget {
                         errorBuilder: (_, _, _) => const Icon(
                           Icons.shopping_bag_outlined,
                           size: 48,
-                          color: Color(0xFFBDBDBD),
+                          color: Color(0xFFFFFBE2),
                         ),
                       ),
                     ),
@@ -106,11 +106,11 @@ class ProductCard extends StatelessWidget {
                           width: 28,
                           height: 28,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF5B014),
+                            color: const Color(0xFFF5B800),
                             borderRadius: BorderRadius.circular(8),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFF5B014).withValues(alpha: 0.35),
+                                color: const Color(0xFFF5B800).withValues(alpha: 0.35),
                                 blurRadius: 4,
                                 offset: const Offset(0, 2),
                               ),
@@ -222,7 +222,7 @@ class ProductCard extends StatelessWidget {
                 const Icon(
                   Icons.star,
                   size: 13,
-                  color: Color(0xFFF5B014),
+                  color: Color(0xFFF5B800),
                 ),
                 const SizedBox(width: 3),
                 Text(

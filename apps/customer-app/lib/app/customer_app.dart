@@ -18,7 +18,7 @@ class CustomerApp extends StatelessWidget {
         theme: FCTheme.lightTheme.copyWith(
           scaffoldBackgroundColor: const Color(0xFFFFFCF4),
           colorScheme: FCTheme.lightTheme.colorScheme.copyWith(
-            primary: const Color(0xFFF5B014),
+            primary: const Color(0xFFF5B800),
           ),
           appBarTheme: const AppBarTheme(
             backgroundColor: Color(0xFFFFFCF4),

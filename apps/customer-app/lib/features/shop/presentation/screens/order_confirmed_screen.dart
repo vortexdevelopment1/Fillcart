@@ -73,7 +73,7 @@ class _OrderConfirmedScreenState extends State<OrderConfirmedScreen> {
                         alignment: Alignment.center,
                         child: SvgPicture.asset(
                           'assets/svg/clock.svg',
-                          width: 22,
+                          width: 22, 
                           height: 22,
                           colorFilter: const ColorFilter.mode(
                             Color(0xFF1F1F1F),

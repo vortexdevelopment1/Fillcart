@@ -176,9 +176,9 @@ class _WalkthroughScreenState extends State<WalkthroughScreen> {
                           child: Text(
                             'Skip',
                             style: TextStyle(
-                              fontSize: 18,
+                              fontSize: 20,
                               fontWeight: FontWeight.w500,
-                              color: Color(0xFF212121),
+                              color: Color(0xFF2D2D2D),
                               letterSpacing: -0.2,
                             ),
                           ),

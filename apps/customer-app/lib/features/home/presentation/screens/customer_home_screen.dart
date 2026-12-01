@@ -1,3 +1,4 @@
+import 'package:fillcart_customer/features/home/presentation/screens/shop_by_brands_screen.dart';
 import 'package:fillcart_customer/features/location/presentation/screens/confirm_location_screen.dart';
 import 'package:fillcart_customer/features/profile/presentation/screens/account_screen.dart';
 import 'package:fillcart_customer/features/shop/data/models/product_model.dart';
@@ -115,12 +116,36 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     // Top Gradient Header: Location, Search, and Category Filter Bar
                     _buildTopHeader(),
 
-                    const SizedBox(height: 12),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 350),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.03),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: _selectedTopCategory == 'Fresh'
+                          ? _buildFreshTabContent()
+                          : _selectedTopCategory == 'Electronics'
+                              ? _buildElectronicsTabContent()
+                              : Column(
+                              key: const ValueKey<String>('all_tab'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SizedBox(height: 12),
 
-                    // ₹100 OFF Hero Promo Banner
-                    _buildHeroOfferBanner(),
+                                // ₹100 OFF Hero Promo Banner
+                                _buildHeroOfferBanner(),
 
-                    const SizedBox(height: 16),
+                                const SizedBox(height: 16),
 
                     // 1. Grocery Category
                     _buildCategorySection(
@@ -349,7 +374,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   ],
                 ),
               ),
+              ],
             ),
+          ),
+        ),
 
             // Bottom Navigation Bar
             const Positioned(
@@ -367,19 +395,39 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   // --- UI Components ---
 
   Widget _buildTopHeader() {
-    return Container(
-      decoration: const BoxDecoration(
+    final isFresh = _selectedTopCategory == 'Fresh';
+    final isElectronics = _selectedTopCategory == 'Electronics';
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFFF9BF15),
-            Color(0xFFFBD145),
-            Color(0xFFFDE88F),
-            Color(0xFFFEF7D8),
-            Color(0xFFFFFCF4),
-          ],
-          stops: [0.0, 0.45, 0.75, 0.90, 1.0],
+          colors: isFresh
+              ? const [
+                  Color(0xFF5BBDF2),
+                  Color(0xFF87CEFA),
+                  Color(0xFFBAE6FD),
+                  Color(0xFFE0F2FE),
+                  Color(0xFFFFFCF4),
+                ]
+              : isElectronics
+                  ? const [
+                      Color(0xFFA78BFA),
+                      Color(0xFFC4B5FD),
+                      Color(0xFFDDD6FE),
+                      Color(0xFFEDE9FE),
+                      Color(0xFFFFFCF4),
+                    ]
+                  : const [
+                      Color(0xFFF9BF15),
+                      Color(0xFFFBD145),
+                      Color(0xFFFDE88F),
+                      Color(0xFFFEF7D8),
+                      Color(0xFFFFFCF4),
+                    ],
+          stops: const [0.0, 0.45, 0.75, 0.90, 1.0],
         ),
       ),
       child: SafeArea(
@@ -457,13 +505,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         child: Container(
                           width: 36,
                           height: 36,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(12),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 6,
+                                blurRadius: 12,
                                 offset: const Offset(0, 2),
                               ),
                             ],
@@ -471,8 +520,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                           alignment: Alignment.center,
                           child: SvgPicture.asset(
                             'assets/svg/Heart.svg',
-                            width: 18,
-                            height: 16,
+                            width: 20,
+                            height: 20,
                           ),
                         ),
                       ),
@@ -539,16 +588,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     children: [
                       SvgPicture.asset(
                         'assets/svg/search.svg',
-                        width: 18,
-                        height: 18,
+                        width: 25,
+                        height: 25,
                       ),
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
                           'Search "Fortune oil, chocolate, milk..."',
                           style: TextStyle(
-                            color: Color(0xFF9E9E9E),
-                            fontSize: 12.5,
+                            color: Color(0xFF818380),
+                            fontSize: 14,
                             fontWeight: FontWeight.w400,
                           ),
                           maxLines: 1,
@@ -564,26 +613,26 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       GestureDetector(
                         onTap: () {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Voice Search opened'), duration: Duration(milliseconds: 600)),
+                            const SnackBar(content: Text('Visual Search opened'), duration: Duration(milliseconds: 600)),
                           );
                         },
                         child: SvgPicture.asset(
-                          'assets/svg/mic.svg',
-                          width: 18,
-                          height: 18,
+                          'assets/svg/camera.svg',
+                          width: 20,
+                          height: 20,
                         ),
                       ),
                       const SizedBox(width: 10),
                       GestureDetector(
                         onTap: () {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Visual Search opened'), duration: Duration(milliseconds: 600)),
+                            const SnackBar(content: Text('Voice Search opened'), duration: Duration(milliseconds: 600)),
                           );
                         },
                         child: SvgPicture.asset(
-                          'assets/svg/camera.svg',
-                          width: 19,
-                          height: 19,
+                          'assets/svg/mic.svg',
+                          width: 20,
+                          height: 20,
                         ),
                       ),
                     ],
@@ -607,11 +656,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Widget _buildFilterBar() {
     final tabs = [
       {'name': 'All', 'icon': 'assets/card_icons/All.png'},
-      {'name': 'GROCERY', 'icon': 'assets/card_icons/grocery.png'},
-      {'name': 'FRESH', 'icon': 'assets/card_icons/Fresh.png'},
-      {'name': 'ESSENTIAL', 'icon': 'assets/card_icons/Essential.png'},
-      {'name': 'BEAUTY', 'icon': 'assets/card_icons/Beauty.png'},
-      {'name': 'STATIONERY', 'icon': 'assets/card_icons/Stationery.png'},
+      {'name': 'Fresh', 'icon': 'assets/card_icons/Fresh.png'},
+      {'name': 'Essentials', 'icon': 'assets/card_icons/Essential.png'},
+      {'name': 'Stationery', 'icon': 'assets/card_icons/Stationery.png'},
+      {'name': 'Electronics', 'icon': 'assets/card_icons/headphones.png'},
+      {'name': 'Beauty', 'icon': 'assets/card_icons/Beauty.png'},
     ];
 
     return SingleChildScrollView(
@@ -637,15 +686,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Image.asset(
-                        tab['icon']!,
-                        width: 18,
-                        height: 18,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.category_outlined,
-                          size: 16,
-                          color: Color(0xFF1F1F1F),
+                      Transform.scale(
+                        scale: tab['name'] == 'All' ? 1.35 : 1.0,
+                        child: Image.asset(
+                          tab['icon']!,
+                          width: 20,
+                          height: 20,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.category_outlined,
+                            size: 16,
+                            color: Color(0xFF1F1F1F),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -675,6 +727,514 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildElectronicsTabContent() {
+    final topDeals = [
+      const ProductItem(
+        id: 'el_1',
+        title: 'Samsung Galaxy S25 | 256gb',
+        weight: '256 GB',
+        optionsCount: '3 options',
+        currentPrice: 55499,
+        originalPrice: 59999,
+        discountPercent: 8,
+        rating: 4.8,
+        reviewCount: '3.5K',
+        imagePath: "assets/products/electronics/Mobile's.png",
+      ),
+      const ProductItem(
+        id: 'el_2',
+        title: 'Oneplus Buds 5',
+        weight: 'ANC',
+        optionsCount: '2 options',
+        currentPrice: 2999,
+        originalPrice: 3599,
+        discountPercent: 20,
+        rating: 4.9,
+        reviewCount: '5.2K',
+        imagePath: 'assets/products/electronics/Earphones.png',
+      ),
+      const ProductItem(
+        id: 'el_3',
+        title: 'FireBolt SmartWatch',
+        weight: 'AMOLED',
+        optionsCount: '3 options',
+        currentPrice: 1899,
+        originalPrice: 4999,
+        discountPercent: 65,
+        rating: 4.7,
+        reviewCount: '4K',
+        imagePath: 'assets/products/electronics/Watch.png',
+      ),
+    ];
+
+    final brandLogos = [
+      'assets/products/electronics/Samaung.png',
+      'assets/products/electronics/Apple.png',
+      'assets/products/electronics/MI.png',
+      'assets/products/electronics/Boat.png',
+      'assets/products/electronics/Oneplus.png',
+    ];
+
+    return Column(
+      key: const ValueKey<String>('electronics_tab'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+
+        // Latest Electronics Hero Banner
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GestureDetector(
+            onTap: () => _onCategoryTap('Electronics'),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                'assets/images/electronics_banner.jpg',
+                fit: BoxFit.cover,
+                width: double.infinity,
+                errorBuilder: (_, _, _) => Container(
+                  height: 146,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF4C1D95), Color(0xFF7C3AED)],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 18),
+
+        // Nearby Stores
+        _buildSectionHeader('Nearby Stores'),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 140,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            physics: const BouncingScrollPhysics(),
+            children: [
+              _buildCompactStoreCard('TechZone', '1.8 km', 'assets/images/Nearby_store1.png'),
+              const SizedBox(width: 12),
+              _buildCompactStoreCard('ElectroMart', '1.5 km', 'assets/images/Nearby_store2.png'),
+              const SizedBox(width: 12),
+              _buildCompactStoreCard('Gadget Hub', '2.0 km', 'assets/images/Nearby_store3.png'),
+            ],
+          ),
+        ),
+        _buildSeeAllButton(() => _onCategoryTap('Nearby Stores')),
+
+        const SizedBox(height: 18),
+
+        // Shop by Category
+        _buildCategorySection(
+          title: 'Shop by Category',
+          items: [
+            _CategoryItem(
+              name: 'Home\nElectronics',
+              primaryImage: 'assets/products/Electronics_Appliances.png',
+              onTap: () => _onCategoryTap('Home Electronics'),
+            ),
+            _CategoryItem(
+              name: 'Mobile &\nAccessories',
+              primaryImage: 'assets/products/Mobile_Acceciories.png',
+              onTap: () => _onCategoryTap('Mobile & Accessories'),
+            ),
+            _CategoryItem(
+              name: 'Computer &\nTech',
+              primaryImage: 'assets/products/Computer_tech.png',
+              onTap: () => _onCategoryTap('Computer & Tech'),
+            ),
+            _CategoryItem(
+              name: 'Smartwatches',
+              primaryImage: 'assets/products/electronics/Watch.png',
+              onTap: () => _onCategoryTap('Smartwatches'),
+            ),
+            _CategoryItem(
+              name: 'TV &\nEntertainment',
+              primaryImage: 'assets/products/electronics/Earphones.png',
+              onTap: () => _onCategoryTap('TV & Entertainment'),
+            ),
+            _CategoryItem(
+              name: 'Personal\nCare',
+              primaryImage: 'assets/products/Computer_tech.png',
+              onTap: () => _onCategoryTap('Personal Care'),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 16),
+
+        // Home & Lifestyle Electronics Banner
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xFFFEF3C7), Color(0xFFE0F2FE)],
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Home & Lifestyle\nElectronics',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1E1E1E),
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Upgrade your home with smart &\nreliable tech',
+                        style: TextStyle(fontSize: 10.5, color: Color(0xFF4B5563)),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F2D52),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Text(
+                          'Explore Deals →',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFACC15),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'UP TO\n50%\nOFF',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF1E1E1E),
+                      height: 1.1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 20),
+
+        // Top Deals for You
+        _buildSectionHeader('Top Deals for You'),
+        const SizedBox(height: 12),
+        _buildProductHorizontalList(topDeals),
+
+        const SizedBox(height: 20),
+
+        // Shop by Brands
+        _buildSectionHeader('Shop by Brands'),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 52,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: brandLogos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              return GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ShopByBrandsScreen(),
+                    ),
+                  );
+                },
+                child: Container(
+                  width: 72,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFF0EFEA)),
+                  ),
+                  child: Image.asset(
+                    brandLogos[index],
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(Icons.devices, size: 20),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        _buildSeeAllButton(() {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ShopByBrandsScreen(),
+            ),
+          );
+        }),
+
+        const SizedBox(height: 30),
+      ],
+    );
+  }
+
+  Widget _buildFreshTabContent() {
+    final freshPicks = [
+      const ProductItem(
+        id: 'fp_1',
+        title: 'Fresh Tomatoes',
+        weight: '1 kg',
+        optionsCount: '2 options',
+        currentPrice: 59,
+        originalPrice: 160,
+        discountPercent: 17,
+        rating: 4.8,
+        reviewCount: '3.5K',
+        imagePath: 'assets/products/fresh_tomato.png',
+      ),
+      const ProductItem(
+        id: 'fp_2',
+        title: 'Fresh Bananas',
+        weight: '1 dozen',
+        optionsCount: '1 option',
+        currentPrice: 48,
+        originalPrice: 65,
+        discountPercent: 15,
+        rating: 4.9,
+        reviewCount: '5.2K',
+        imagePath: 'assets/products/fresh_banana.png',
+      ),
+      const ProductItem(
+        id: 'fp_3',
+        title: 'Aashirvaad Wheat Atta',
+        weight: '5 kg',
+        optionsCount: '3 options',
+        currentPrice: 230,
+        originalPrice: 255,
+        discountPercent: 10,
+        rating: 4.7,
+        reviewCount: '4K',
+        imagePath: 'assets/products/aashirvaad_atta.png',
+      ),
+    ];
+
+    final rupeeOneProducts = [
+      const ProductItem(
+        id: 'r1_1',
+        title: 'Fresh Tomatoes',
+        weight: '500 g',
+        optionsCount: '2 options',
+        currentPrice: 1,
+        originalPrice: 160,
+        discountPercent: 99,
+        rating: 4.8,
+        reviewCount: '3.5K',
+        imagePath: 'assets/products/fresh_tomato.png',
+      ),
+      const ProductItem(
+        id: 'r1_2',
+        title: 'Fresh Bananas',
+        weight: '6 pcs',
+        optionsCount: '1 option',
+        currentPrice: 1,
+        originalPrice: 65,
+        discountPercent: 98,
+        rating: 4.9,
+        reviewCount: '5.2K',
+        imagePath: 'assets/products/fresh_banana.png',
+      ),
+      const ProductItem(
+        id: 'r1_3',
+        title: 'Fortune Atta',
+        weight: '1 kg',
+        optionsCount: '2 options',
+        currentPrice: 1,
+        originalPrice: 160,
+        discountPercent: 99,
+        rating: 4.8,
+        reviewCount: '3.5K',
+        imagePath: 'assets/products/fortune_atta.png',
+      ),
+    ];
+
+    return Column(
+      key: const ValueKey<String>('fresh_tab'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+
+        // Fresh Essentials Hero Banner
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GestureDetector(
+            onTap: () => _onCategoryTap('Fruits & Veggies'),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                'assets/images/fresh_banner.jpg',
+                fit: BoxFit.cover,
+                width: double.infinity,
+                errorBuilder: (_, _, _) => Container(
+                  height: 146,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF60A5FA), Color(0xFF93C5FD)],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 18),
+
+        // Nearby Stores
+        _buildSectionHeader('Nearby Stores'),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 140,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            physics: const BouncingScrollPhysics(),
+            children: [
+              _buildCompactStoreCard(
+                'Green Valley Fresh Mart',
+                '1.8 km',
+                'assets/images/Nearby_store1.png',
+              ),
+              const SizedBox(width: 12),
+              _buildCompactStoreCard(
+                'City Meat House',
+                '1.5 km',
+                'assets/images/Nearby_store2.png',
+              ),
+              const SizedBox(width: 12),
+              _buildCompactStoreCard(
+                'Daily Fresh Super...',
+                '2.0 km',
+                'assets/images/Nearby_store3.png',
+              ),
+            ],
+          ),
+        ),
+        _buildSeeAllButton(() => _onCategoryTap('Nearby Stores')),
+
+        const SizedBox(height: 18),
+
+        // Fresh Category Grid
+        _buildCategorySection(
+          title: 'Fresh',
+          items: [
+            _CategoryItem(
+              name: 'Fruits &\nVeggies',
+              primaryImage: 'assets/products/Fruits_Veggies.png',
+              secondaryImage: 'assets/products/Fruits_Veggies1.png',
+              onTap: () => _onCategoryTap('Fruits & Veggies'),
+            ),
+            _CategoryItem(
+              name: 'Dairy',
+              primaryImage: 'assets/products/Dairy.png',
+              onTap: () => _onCategoryTap('Dairy'),
+            ),
+            _CategoryItem(
+              name: 'Egg, Meat &\nFish',
+              primaryImage: 'assets/products/Non_veg.png',
+              onTap: () => _onCategoryTap('Egg, Meat & Fish'),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 18),
+
+        // Fresh Picks for You
+        _buildSectionHeader('Fresh Picks for You'),
+        const SizedBox(height: 12),
+        _buildProductHorizontalList(freshPicks),
+
+        const SizedBox(height: 20),
+
+        // Product at ₹1
+        _buildSectionHeader('Product at ₹1'),
+        const SizedBox(height: 12),
+        _buildProductHorizontalList(rupeeOneProducts),
+
+        const SizedBox(height: 20),
+
+        // Recently Bought
+        _buildSectionHeader('Recently Bought'),
+        const SizedBox(height: 12),
+        _buildRecentlyBought(),
+
+        const SizedBox(height: 30),
+      ],
+    );
+  }
+
+  Widget _buildProductHorizontalList(List<ProductItem> products) {
+    return SizedBox(
+      height: 255,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        physics: const BouncingScrollPhysics(),
+        itemCount: products.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final product = products[index];
+          return SizedBox(
+            width: 145,
+            child: ProductCard(
+              product: product,
+              onTap: () => _onProductTap(product),
+              onAddToCart: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('${product.title} added to cart!'),
+                    duration: const Duration(milliseconds: 700),
+                    action: SnackBarAction(
+                      label: 'VIEW CART',
+                      textColor: const Color(0xFFF5B800),
+                      onPressed: _onOpenCart,
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -765,12 +1325,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(9, 8, 6, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 8, 8, 0),
+                child: Text(
                   item.name,
                   style: const TextStyle(
                     fontSize: 11.5,
@@ -781,43 +1341,43 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomRight,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        if (item.secondaryImage != null)
-                          Flexible(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 2),
-                              child: Image.asset(
-                                item.secondaryImage!,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                              ),
-                            ),
-                          ),
-                        if (item.primaryImage != null)
-                          Flexible(
+              ),
+              const SizedBox(height: 2),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (item.secondaryImage != null)
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 2),
                             child: Image.asset(
-                              item.primaryImage!,
+                              item.secondaryImage!,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => const Icon(
-                                Icons.category_outlined,
-                                size: 32,
-                                color: Color(0xFF9E9E9E),
-                              ),
+                              errorBuilder: (_, _, _) => const SizedBox.shrink(),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                      if (item.primaryImage != null)
+                        Flexible(
+                          child: Image.asset(
+                            item.primaryImage!,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.category_outlined,
+                              size: 32,
+                              color: Color(0xFF9E9E9E),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -875,21 +1435,37 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   }
 
   Widget _buildSeeAllButton(VoidCallback onTap) {
-    return Center(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 4),
+        child: Container(
+          height: 36,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F4F6),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            children: const [
-              Text(
-                'See all >',
+            children: [
+              const Text(
+                'See all',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: Color(0xFFF5B014),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SvgPicture.asset(
+                'assets/svg/right_arrow.svg',
+                width: 10,
+                height: 10,
+                colorFilter: const ColorFilter.mode(
+                  Color(0xFFF5B014),
+                  BlendMode.srcIn,
                 ),
               ),
             ],

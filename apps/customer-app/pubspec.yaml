@@ -31,4 +31,6 @@ flutter:
     - assets/images/
     - assets/card_icons/
     - assets/products/
+    - assets/products/electronics/
     - assets/svg/
+    - assets/bottomnavigation/

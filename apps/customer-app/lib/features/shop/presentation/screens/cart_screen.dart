@@ -562,9 +562,10 @@ class _CartScreenState extends State<CartScreen> {
               child: Container(
                 width: 38,
                 height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
                 alignment: Alignment.center,
@@ -610,9 +611,9 @@ class _CartScreenState extends State<CartScreen> {
                         const Text(
                           'Order Summary',
                           style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1E1E1E),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1C1B1B),
                           ),
                         ),
                         Container(
@@ -624,9 +625,9 @@ class _CartScreenState extends State<CartScreen> {
                           child: Text(
                             '2 Stores • $_totalItemsCount Items',
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF4B5563),
+                              color: Color(0xFF4D4732),
                             ),
                           ),
                         ),

@@ -279,10 +279,10 @@ class _SearchScreenState extends State<SearchScreen> {
                     padding: const EdgeInsets.all(4),
                     child: SvgPicture.asset(
                       'assets/svg/Back.svg',
-                      width: 17,
-                      height: 17,
+                      width: 20,
+                      height: 20,
                       colorFilter: const ColorFilter.mode(
-                        Color(0xFF4B5563),
+                        Color(0xFF666666),
                         BlendMode.srcIn,
                       ),
                     ),
@@ -293,16 +293,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   child: TextField(
                     controller: _searchController,
                     onChanged: (val) => setState(() => _searchQuery = val),
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      color: Color(0xFF1F1F1F),
-                      fontWeight: FontWeight.w500,
-                    ),
                     decoration: const InputDecoration(
                       hintText: "Search for 'Store'",
                       hintStyle: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF9CA3AF),
+                        color: Color(0xFF818380),
                         fontWeight: FontWeight.w400,
                       ),
                       border: InputBorder.none,
@@ -342,7 +337,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     width: 19,
                     height: 19,
                     colorFilter: const ColorFilter.mode(
-                      Color(0xFF4B5563),
+                      Color(0xFF1A1D18),
                       BlendMode.srcIn,
                     ),
                   ),
@@ -362,7 +357,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     width: 18,
                     height: 18,
                     colorFilter: const ColorFilter.mode(
-                      Color(0xFF4B5563),
+                      Color(0xFF1A1D18),
                       BlendMode.srcIn,
                     ),
                   ),
@@ -391,8 +386,8 @@ class _SearchScreenState extends State<SearchScreen> {
                     'Recent',
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E1E1E),
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1A1D18),
                     ),
                   ),
                   GestureDetector(
@@ -401,9 +396,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: const Text(
                       'Clear all',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFFEAB308),
+                        color: Color(0xFFF5B800),
                       ),
                     ),
                   ),
@@ -441,7 +436,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           const Icon(
                             Icons.access_time_rounded,
                             size: 15,
-                            color: Color(0xFF1F1F1F),
+                            color: Color(0xFF1A1D18),
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -449,7 +444,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF1F1F1F),
+                              color: Color(0xFF1A1D18),
                             ),
                           ),
                         ],
@@ -462,7 +457,7 @@ class _SearchScreenState extends State<SearchScreen> {
             const SizedBox(height: 18),
           ],
 
-          // Fresh & Fast Promo Banner
+          // Fresh & Fast Dynamic Promo Banner
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: GestureDetector(
@@ -475,42 +470,123 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 );
               },
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.asset(
-                  'assets/images/fresh_fast_banner.png',
-                  fit: BoxFit.cover,
-                  height: 118,
-                  width: double.infinity,
-                  errorBuilder: (_, _, _) => Container(
-                    height: 118,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF16A34A), Color(0xFF22C55E)],
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Text(
-                          'Fresh & fast 🌿',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Groceries at your door in 8 min',
-                          style: TextStyle(fontSize: 12, color: Colors.white),
-                        ),
-                      ],
-                    ),
+              child: Container(
+                height: 124,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xFF00B14F),
+                      Color(0xFF009A44),
+                    ],
                   ),
+                ),
+                child: Stack(
+                  children: [
+                    // Soft bright green glow at bottom-left
+                    Positioned(
+                      left: -20,
+                      bottom: -30,
+                      child: Container(
+                        width: 90,
+                        height: 90,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFF4ADE80).withValues(alpha: 0.45),
+                        ),
+                      ),
+                    ),
+                    // Subtle circle accent at top-center-right
+                    Positioned(
+                      right: 110,
+                      top: -18,
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                    ),
+                    // Right product/salad image
+                    Positioned(
+                      right: -4,
+                      top: 4,
+                      bottom: 4,
+                      child: Image.asset(
+                        'assets/products/Fruits_Veggies.png',
+                        width: 126,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                    // Left text & Shop now button
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 130, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: const [
+                              Text(
+                                'Fresh & fast 🥬',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              SizedBox(height: 3),
+                              Text(
+                                'Groceries at your door in 8 min',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w400,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                Text(
+                                  'Shop now',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF009A44),
+                                  ),
+                                ),
+                                SizedBox(width: 4),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 13,
+                                  color: Color(0xFF009A44),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

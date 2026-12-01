@@ -64,9 +64,10 @@ class _OrderDeliveredScreenState extends State<OrderDeliveredScreen> {
                       child: Container(
                         width: 38,
                         height: 38,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFFE5E7EB)),
                           boxShadow: [
                             BoxShadow(
