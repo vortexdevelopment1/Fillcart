@@ -20,7 +20,7 @@ describe("Milestone 2.1 — CryptoService Unit Tests", () => {
     expect(jwks.keys).toBeInstanceOf(Array);
     expect(jwks.keys.length).toBeGreaterThanOrEqual(1);
 
-    const activeKey = jwks.keys.find((k) => k.kid === "k-test-1");
+    const activeKey = jwks.keys.find((k: { kid?: string }) => k.kid === "k-test-1");
     expect(activeKey).toBeDefined();
     expect(activeKey?.kty).toBe("OKP");
     expect(activeKey?.crv).toBe("Ed25519");

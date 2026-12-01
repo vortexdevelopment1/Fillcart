@@ -3,6 +3,7 @@
   "ui": "tui",
   "tasks": {
     "db:generate": {
+      "dependsOn": ["@fillcart/validations#build"],
       "inputs": ["prisma/schema.prisma", "prisma7.config.ts"],
       "outputs": ["src/database/generated/client/**"],
       "cache": true
@@ -13,12 +14,20 @@
       "cache": true
     },
     "build": {
-      "dependsOn": ["^build", "@fillcart/backend#db:generate"],
+      "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/config/typescript/**"
       ],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "@fillcart/backend#build": {
+      "dependsOn": ["^build", "db:generate"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/config/typescript/**"
+      ],
+      "outputs": ["dist/**"]
     },
     "@fillcart/api-contracts#build": {
       "dependsOn": ["generate"],
