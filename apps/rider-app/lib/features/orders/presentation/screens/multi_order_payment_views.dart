@@ -275,14 +275,27 @@ class MultiOrderCollectCashView extends StatelessWidget {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: const Color(0x33FFE252),
+                          width: 1,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x0DA09948),
+                            blurRadius: 4,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
                         gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                          begin: Alignment(-0.85, -0.85),
+                          end: Alignment(1.0, 0.85),
                           colors: [
-                            Color(0xFFF5EA4C),
-                            Color(0xFFFAF18A),
-                            Color(0xFFFBE1A5),
+                            Color(0xFFF2DB00),
+                            Color(0xFFFCE500),
+                            Color(0xFFFFFFFF),
+                            Color(0xFFFFC042),
                           ],
+                          stops: [0.0, 0.56, 0.78, 1.0],
                         ),
                       ),
                       child: Column(
@@ -361,17 +374,17 @@ class MultiOrderCollectCashView extends StatelessWidget {
                       child: Row(
                         children: [
                           Container(
-                            width: 36,
-                            height: 36,
+                            width: 44,
+                            height: 44,
                             decoration: BoxDecoration(
                               color: const Color(0xFFFFF8EC),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             alignment: Alignment.center,
                             child: SvgPicture.asset(
                               'assets/images/multi_order/payment_clock.svg',
-                              width: 20,
-                              height: 20,
+                              width: 26,
+                              height: 26,
                             ),
                           ),
                           const SizedBox(width: 12),

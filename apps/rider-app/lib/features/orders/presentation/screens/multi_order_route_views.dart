@@ -136,18 +136,19 @@ class MultiOrderRouteView extends StatelessWidget {
             : 'multi_order_pickup_${batch.currentPickupSequence}_route_screen',
       ),
       backgroundColor: const Color(0xFFF3F4E5),
-      body: Column(
+      body: Stack(
         children: [
-          // Top Map Section with Header, Toast & Google Maps pill
-          SizedBox(
-            height: 330,
-            width: double.infinity,
+          // Top Zoomable Map Section with Header, Toast & Google Maps pill
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 350,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  'assets/images/multi_order/multi_order_route_map.png',
-                  fit: BoxFit.cover,
+                const _ZoomableRouteMap(
+                  assetPath: 'assets/images/multi_order/multi_order_route_map.png',
                 ),
                 Positioned(
                   top: 0,
@@ -173,7 +174,7 @@ class MultiOrderRouteView extends StatelessWidget {
                 ),
                 Positioned(
                   right: 16,
-                  bottom: 16,
+                  bottom: 30,
                   child: InkWell(
                     key: const Key('multi_order_open_maps_button'),
                     onTap: () => _showMessage(
@@ -223,56 +224,392 @@ class MultiOrderRouteView extends StatelessWidget {
             ),
           ),
 
-          // Scrollable Cream Details & Action Section
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-              child: Column(
+          // Rounded Cream Sheet beneath map with fixed non-scrollable top padding gap
+          Positioned(
+            top: 330,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFFF3F4E5),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 8,
+                    offset: Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+                child: Column(
+                  children: [
+                    // Fixed non-scrollable top padding gap above scrollable cards
+                    const SizedBox(height: 14),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Column(
+                          children: [
+                            if (isDelivery) ...[
+                              MultiOrderContactCard(
+                                label: 'Customer details',
+                                name: batch.customerName,
+                                address: batch.deliveryAddress,
+                                onCall: () => _showMessage(
+                                  context,
+                                  'Calling ${batch.customerName} (${batch.customerPhone})...',
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            MultiOrderStopTimelineCard(
+                              orderId: batch.id,
+                              statusBadge: 'New',
+                              expectedEarningText:
+                                  '₹${batch.totalRiderEarnings.toInt()}',
+                              stops: _buildStops(batch),
+                              etaText: '20 mins',
+                              paymentLabel: 'Cash On delivery',
+                            ),
+                            if (!isDelivery) ...[
+                              const SizedBox(height: 12),
+                              MultiOrderContactCard(
+                                label: 'Customer details',
+                                name: batch.customerName,
+                                address: batch.deliveryAddress,
+                                onCall: () => _showMessage(
+                                  context,
+                                  'Calling ${batch.customerName} (${batch.customerPhone})...',
+                                ),
+                              ),
+                              if (controller.currentSubOrder != null) ...[
+                                const SizedBox(height: 12),
+                                MultiOrderContactCard(
+                                  label: 'Pickup from',
+                                  name: controller.currentSubOrder!.merchantName,
+                                  address:
+                                      controller.currentSubOrder!.merchantAddress,
+                                  onCall: () => _showMessage(
+                                    context,
+                                    'Calling ${controller.currentSubOrder!.merchantName}...',
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              const _RouteTipBanner(
+                                icon: Icons.wb_sunny_outlined,
+                                boldPrefix: 'Tip: ',
+                                message:
+                                    'Reach on time to keep your rating high and get more orders.',
+                              ),
+                            ] else ...[
+                              const SizedBox(height: 12),
+                              _DeliveryPickupItemsCard(batch: batch),
+                              const SizedBox(height: 12),
+                              const _RouteTipBanner(
+                                icon: Icons.info_outline,
+                                message:
+                                    'Please collect the full amount from customer.',
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // Sticky Bottom Swipe Action
+                    Container(
+                      width: double.infinity,
+                      color: const Color(0xFFF3F4E5),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                      child: SafeArea(
+                        top: false,
+                        child: MultiOrderSwipeButton(
+                          buttonKey: Key(
+                            isDelivery
+                                ? 'multi_order_confirm_delivery_swipe'
+                                : 'multi_order_arrived_store_swipe',
+                          ),
+                          label: swipeLabel,
+                          onSwipeComplete: () => _handleSwipe(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ZoomableRouteMap extends StatefulWidget {
+  final String assetPath;
+
+  const _ZoomableRouteMap({required this.assetPath});
+
+  @override
+  State<_ZoomableRouteMap> createState() => _ZoomableRouteMapState();
+}
+
+class _ZoomableRouteMapState extends State<_ZoomableRouteMap> {
+  final TransformationController _transformationController =
+      TransformationController();
+
+  @override
+  void dispose() {
+    _transformationController.dispose();
+    super.dispose();
+  }
+
+  void _toggleDoubleTapZoom() {
+    final currentScale =
+        _transformationController.value.getMaxScaleOnAxis();
+    if (currentScale > 1.05) {
+      _transformationController.value = Matrix4.identity();
+    } else {
+      _transformationController.value = Matrix4.diagonal3Values(1.6, 1.6, 1.0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onDoubleTap: _toggleDoubleTapZoom,
+      child: InteractiveViewer(
+        key: const Key('multi_order_map_interactive_viewer'),
+        transformationController: _transformationController,
+        minScale: 1.0,
+        maxScale: 2.2,
+        panEnabled: true,
+        scaleEnabled: true,
+        clipBehavior: Clip.hardEdge,
+        child: Image.asset(
+          widget.assetPath,
+          fit: BoxFit.cover,
+          alignment: Alignment.bottomCenter,
+          width: double.infinity,
+          height: double.infinity,
+        ),
+      ),
+    );
+  }
+}
+
+class _DeliveryPickupItemsCard extends StatefulWidget {
+  final MultiOrderBatch batch;
+
+  const _DeliveryPickupItemsCard({required this.batch});
+
+  @override
+  State<_DeliveryPickupItemsCard> createState() =>
+      _DeliveryPickupItemsCardState();
+}
+
+class _DeliveryPickupItemsCardState extends State<_DeliveryPickupItemsCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final allItems = widget.batch.subOrders.expand((s) => s.items).toList();
+    final totalQuantity = allItems.fold<int>(0, (sum, item) => sum + item.quantity);
+    final visibleItems = _expanded ? allItems : allItems.take(3).toList();
+
+    return Container(
+      key: const Key('delivery_pickup_items_card'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pickup items',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                        color: const Color(0xFF666666),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$totalQuantity items',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF080808),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAF7E8),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.receipt_long_outlined,
+                  size: 20,
+                  color: Color(0xFF080808),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...visibleItems.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (isDelivery) ...[
-                    MultiOrderContactCard(
-                      label: 'Customer details',
-                      name: batch.customerName,
-                      address: batch.deliveryAddress,
-                      onCall: () => _showMessage(
-                        context,
-                        'Calling ${batch.customerName} (${batch.customerPhone})...',
+                  SizedBox(
+                    width: 28,
+                    child: Text(
+                      '${item.quantity}x',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF080808),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                  ],
-                  MultiOrderStopTimelineCard(
-                    orderId: batch.id,
-                    statusBadge: 'New',
-                    expectedEarningText:
-                        '₹${batch.totalRiderEarnings.toInt()}',
-                    stops: _buildStops(batch),
-                    etaText: '20 mins',
-                    paymentLabel: 'Cash On delivery',
                   ),
-                  const SizedBox(height: 14),
-                  MultiOrderSwipeButton(
-                    buttonKey: Key(
-                      isDelivery
-                          ? 'multi_order_confirm_delivery_swipe'
-                          : 'multi_order_arrived_store_swipe',
-                    ),
-                    label: swipeLabel,
-                    onSwipeComplete: () => _handleSwipe(context),
-                  ),
-                  if (!isDelivery) ...[
-                    const SizedBox(height: 12),
-                    MultiOrderContactCard(
-                      label: 'Customer details',
-                      name: batch.customerName,
-                      address: batch.deliveryAddress,
-                      onCall: () => _showMessage(
-                        context,
-                        'Calling ${batch.customerName} (${batch.customerPhone})...',
+                  Expanded(
+                    child: Text(
+                      item.name,
+                      style: GoogleFonts.poppins(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w400,
+                        color: const Color(0xFF080808),
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (allItems.length > 3)
+            Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                key: const Key('delivery_view_all_items_button'),
+                onTap: () => setState(() => _expanded = !_expanded),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _expanded ? 'Show less' : 'View all items',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFF4A70D6),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        _expanded
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                        size: 16,
+                        color: const Color(0xFF4A70D6),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RouteTipBanner extends StatelessWidget {
+  final IconData icon;
+  final String? boldPrefix;
+  final String message;
+
+  const _RouteTipBanner({
+    required this.icon,
+    this.boldPrefix,
+    required this.message,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAEBAC),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              size: 18,
+              color: const Color(0xFFB37A0C),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: GoogleFonts.poppins(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w400,
+                  height: 1.35,
+                  color: const Color(0xFF1B1C17),
+                ),
+                children: [
+                  if (boldPrefix != null)
+                    TextSpan(
+                      text: boldPrefix,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  TextSpan(text: message),
                 ],
               ),
             ),

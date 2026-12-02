@@ -322,31 +322,38 @@ class _MultiOrderPickupVerifyViewState
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-
-                    // Confirm Pickup Swipe Button
-                    MultiOrderSwipeButton(
-                      buttonKey: const Key('multi_order_confirm_pickup_swipe'),
-                      label: 'Confirm Pickup',
-                      onSwipeComplete: _handleConfirmPickup,
-                    ),
-                    const SizedBox(height: 10),
-
-                    TextButton(
-                      onPressed: () => _showMessage(
-                        'Pickup support notified for ${subOrder.id} (Demo OTP: ${subOrder.pickupOtp}).',
-                      ),
-                      child: Text(
-                        'Problem at pickup?',
-                        style: GoogleFonts.poppins(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: const Color(0xFF5C1D1D),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
+              ),
+            ),
+
+            // Sticky Bottom Confirm Pickup Swipe Action
+            Container(
+              width: double.infinity,
+              color: const Color(0xFFF3F4E5),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MultiOrderSwipeButton(
+                    buttonKey: const Key('multi_order_confirm_pickup_swipe'),
+                    label: 'Confirm Pickup',
+                    onSwipeComplete: _handleConfirmPickup,
+                  ),
+                  TextButton(
+                    onPressed: () => _showMessage(
+                      'Pickup support notified for ${subOrder.id} (Demo OTP: ${subOrder.pickupOtp}).',
+                    ),
+                    child: Text(
+                      'Problem at pickup?',
+                      style: GoogleFonts.poppins(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF5C1D1D),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -409,11 +416,11 @@ class _SafetyCheckboxRow extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: checked ? RiderColors.primaryYellow : Colors.white,
+                color: checked ? const Color(0xFF0A160B) : Colors.white,
                 borderRadius: BorderRadius.circular(5),
                 border: Border.all(
                   color: checked
-                      ? RiderColors.primaryYellow
+                      ? const Color(0xFF0A160B)
                       : const Color(0xFF666666),
                   width: 1.5,
                 ),
@@ -422,7 +429,7 @@ class _SafetyCheckboxRow extends StatelessWidget {
                   ? const Icon(
                       Icons.check,
                       size: 14,
-                      color: Color(0xFF080808),
+                      color: Colors.white,
                     )
                   : null,
             ),

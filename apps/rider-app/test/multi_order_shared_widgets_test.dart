@@ -122,10 +122,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(completedCount, equals(0));
 
-      // Full drag past threshold should complete once
+      // Full drag past threshold should complete once and show checkmark
       await tester.drag(buttonFinder, const Offset(280, 0));
       await tester.pumpAndSettle();
       expect(completedCount, equals(1));
+      expect(find.byKey(const Key('multi_order_swipe_checkmark')), findsOneWidget);
     });
 
     testWidgets('Disabled MultiOrderSwipeButton cannot activate on drag', (tester) async {
