@@ -35,4 +35,5 @@ flutter:
     - assets/kyc/
     - assets/icons/
     - assets/images/
+    - assets/images/multi_order/
     - assets/svg/

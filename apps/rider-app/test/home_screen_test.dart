@@ -7,6 +7,7 @@ import 'package:fillcart_rider/features/home/presentation/screens/home_screen.da
 import 'package:fillcart_rider/features/home/presentation/widgets/rider_online_toggle_bar.dart';
 import 'package:fillcart_rider/features/home/presentation/widgets/today_earnings_bar.dart';
 import 'package:fillcart_rider/features/navigation/presentation/widgets/rider_bottom_nav_bar.dart';
+import 'package:fillcart_rider/features/orders/data/multi_order_persistence_store.dart';
 
 void main() {
   Widget buildTestableWidget(Widget child) {
@@ -170,16 +171,29 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.binding.setSurfaceSize(const Size(360, 800));
+      await InMemoryMultiOrderPersistenceStore.sharedInstance.clear();
+      addTearDown(() async {
+        await InMemoryMultiOrderPersistenceStore.sharedInstance.clear();
+        await tester.binding.setSurfaceSize(null);
+      });
 
       await tester.pumpWidget(
         const RiderApp(initialLocation: '/home'),
       );
-      await tester.pumpAndSettle();
+      for (var i = 0;
+          i < 10 &&
+              find.byKey(const Key('multi_order_assignment_card')).evaluate().isEmpty;
+          i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
       expect(find.byType(HomeScreen), findsOneWidget);
-      expect(find.text('No Delivery Requests Yet'), findsOneWidget);
+      expect(find.byKey(const Key('multi_order_assignment_card')), findsOneWidget);
 
-      await tester.binding.setSurfaceSize(null);
+      await tester.tap(find.byKey(const Key('multi_order_reject_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No Delivery Requests Yet'), findsOneWidget);
     });
   });
 }

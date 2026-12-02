@@ -25,6 +25,7 @@ import '../../features/notifications/presentation/screens/notification_preferenc
 import '../../features/notifications/presentation/screens/notification_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/onboarding/presentation/splash_screen.dart';
+import '../../features/orders/presentation/screens/multi_order_flow_screen.dart';
 import '../../features/orders/presentation/screens/orders_screen.dart';
 import '../../features/profile/presentation/screens/bank_account_screen.dart';
 import '../../features/profile/presentation/screens/documents_details_screen.dart';
@@ -139,6 +140,10 @@ abstract final class AppRouter {
             path: '/notifications/preferences',
             builder: (context, state) =>
                 const NotificationPreferencesScreen(),
+          ),
+          GoRoute(
+            path: '/multi-order',
+            builder: (context, state) => const MultiOrderFlowScreen(),
           ),
           StatefulShellRoute.indexedStack(
             builder: (context, state, navigationShell) {

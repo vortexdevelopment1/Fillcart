@@ -8,7 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 /// - Left-aligned icon widget
 /// - Title (Poppins SemiBold 14 px, #1B1C17)
 /// - Subtitle/description (Poppins Regular 12 px, #777980, line-height 1.35)
-/// - Switch toggle aligned to the right (bright green #34C759 when ON, grey #E5E7EB when OFF)
+/// - Switch toggle aligned to the right (black track #000000 & lime thumb #A2D331 when ON, grey track #9A9A9A & white thumb #FFFFFF when OFF)
 class NotificationPreferenceTile extends StatelessWidget {
   final Key? tileKey;
   final Key? titleKey;
@@ -92,22 +92,51 @@ class NotificationPreferenceTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
 
-          // 3. Trailing Toggle Switch (Green #34C759 ON, Grey #E5E7EB OFF)
-          Switch(
-            key: switchKey,
-            value: isEnabled,
-            onChanged: onChanged,
-            activeColor: const Color(0xFFFFFFFF),
-            activeTrackColor: const Color(0xFF34C759),
-            inactiveThumbColor: const Color(0xFFFFFFFF),
-            inactiveTrackColor: const Color(0xFFE5E7EB),
-            trackOutlineColor: WidgetStateProperty.resolveWith<Color?>((states) {
-              if (states.contains(WidgetState.selected)) {
-                return const Color(0xFF34C759);
-              }
-              return const Color(0xFFE5E7EB);
-            }),
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          // 3. Trailing Toggle Switch (40 x 24 px pill, 20 x 20 px thumb in both ON/OFF states)
+          Semantics(
+            toggled: isEnabled,
+            child: GestureDetector(
+              key: switchKey,
+              onTap: () => onChanged(!isEnabled),
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeInOut,
+                width: 40,
+                height: 24,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(100),
+                  color: isEnabled
+                      ? const Color(0xFF000000)
+                      : const Color(0xFF9A9A9A),
+                ),
+                child: AnimatedAlign(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeInOut,
+                  alignment: isEnabled
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isEnabled
+                          ? const Color(0xFFA2D331)
+                          : const Color(0xFFFFFFFF),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x26000000),
+                          blurRadius: 2,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

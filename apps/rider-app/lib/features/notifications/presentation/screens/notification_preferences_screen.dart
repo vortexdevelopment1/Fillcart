@@ -7,7 +7,7 @@ import '../widgets/notification_preference_tile.dart';
 /// Notification Settings screen matching Figma node `2225:59694`.
 ///
 /// Features:
-/// - Light-grey screen background (#F0F0F0)
+/// - Cream screen background (#F3F4E5)
 /// - Top App Bar:
 ///   * Back button (32 x 28 px touch target) pops back to caller or falls back to /notifications
 ///   * Title: "Notification Setting" (Poppins SemiBold 18 px, #1B1C17)
@@ -42,7 +42,7 @@ class _NotificationPreferencesScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F0F0),
+      backgroundColor: const Color(0xFFF3F4E5),
       body: SafeArea(
         child: Column(
           children: [
