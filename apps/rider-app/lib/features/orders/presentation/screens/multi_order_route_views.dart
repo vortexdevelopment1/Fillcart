@@ -29,6 +29,24 @@ class MultiOrderRouteView extends StatelessWidget {
   List<MultiOrderStopNode> _buildStops(MultiOrderBatch batch) {
     final stops = batch.subOrders;
     final seq = batch.currentPickupSequence;
+    final isSingleOrder = batch.totalOrders == 1;
+
+    if (isSingleOrder) {
+      final pickup = stops.first;
+      return [
+        MultiOrderStopNode(
+          tag: 'Pickup From',
+          title: pickup.merchantName,
+          subtitle: 'Vijay Nagar, Indore · 0 Km',
+        ),
+        MultiOrderStopNode(
+          tag: 'Deliver to',
+          title: batch.deliveryAddress,
+          subtitle: '${batch.totalDistanceKm} km away',
+          isDropOff: true,
+        ),
+      ];
+    }
 
     if (isDelivery) {
       final lastPickup = stops.last;
@@ -123,11 +141,18 @@ class MultiOrderRouteView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final batch = controller.batch;
+    final isSingleOrder = batch.totalOrders == 1;
     final headerTitle = isDelivery ? 'Completed Delivery' : 'Order Details';
-    final toastMessage = !isDelivery && batch.currentPickupSequence == 1
-        ? 'Order accepted successfully'
-        : 'Order Pickup Successfully';
-    final swipeLabel = isDelivery ? 'Confirm delivery' : "I've Arrived at Store";
+    final toastMessage = isSingleOrder
+        ? (isDelivery
+            ? "You're almost done!"
+            : 'Order accepted successfully')
+        : (!isDelivery && batch.currentPickupSequence == 1
+            ? 'Order accepted successfully'
+            : 'Order Pickup Successfully');
+    final swipeLabel = isSingleOrder
+        ? (isDelivery ? 'Confirm Delivery' : "I've Arrived at Restaurant")
+        : (isDelivery ? 'Confirm delivery' : "I've Arrived at Store");
 
     return Scaffold(
       key: Key(
@@ -259,7 +284,10 @@ class MultiOrderRouteView extends StatelessWidget {
                               MultiOrderContactCard(
                                 label: 'Customer details',
                                 name: batch.customerName,
-                                address: batch.deliveryAddress,
+                                address: isSingleOrder &&
+                                        batch.subOrders.isNotEmpty
+                                    ? batch.subOrders.first.deliveryAddress
+                                    : batch.deliveryAddress,
                                 onCall: () => _showMessage(
                                   context,
                                   'Calling ${batch.customerName} (${batch.customerPhone})...',
@@ -281,7 +309,10 @@ class MultiOrderRouteView extends StatelessWidget {
                               MultiOrderContactCard(
                                 label: 'Customer details',
                                 name: batch.customerName,
-                                address: batch.deliveryAddress,
+                                address: isSingleOrder &&
+                                        batch.subOrders.isNotEmpty
+                                    ? batch.subOrders.first.deliveryAddress
+                                    : batch.deliveryAddress,
                                 onCall: () => _showMessage(
                                   context,
                                   'Calling ${batch.customerName} (${batch.customerPhone})...',
@@ -329,14 +360,34 @@ class MultiOrderRouteView extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                       child: SafeArea(
                         top: false,
-                        child: MultiOrderSwipeButton(
-                          buttonKey: Key(
-                            isDelivery
-                                ? 'multi_order_confirm_delivery_swipe'
-                                : 'multi_order_arrived_store_swipe',
-                          ),
-                          label: swipeLabel,
-                          onSwipeComplete: () => _handleSwipe(context),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            MultiOrderSwipeButton(
+                              buttonKey: Key(
+                                isDelivery
+                                    ? 'multi_order_confirm_delivery_swipe'
+                                    : 'multi_order_arrived_store_swipe',
+                              ),
+                              label: swipeLabel,
+                              onSwipeComplete: () => _handleSwipe(context),
+                            ),
+                            if (isSingleOrder && isDelivery)
+                              TextButton(
+                                onPressed: () => _showMessage(
+                                  context,
+                                  'Opening help for ${batch.id}...',
+                                ),
+                                child: Text(
+                                  'Help with the order',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: const Color(0xFF5C1D1D),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),

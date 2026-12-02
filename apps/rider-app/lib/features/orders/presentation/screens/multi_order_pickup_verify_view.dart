@@ -78,7 +78,7 @@ class _MultiOrderPickupVerifyViewState
     }
 
     setState(() => _errorText = null);
-    if (seq < 3) {
+    if (seq < widget.controller.batch.totalOrders) {
       widget.controller.startPickup(seq + 1);
     } else {
       widget.controller.startDelivery();

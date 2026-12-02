@@ -192,4 +192,93 @@ abstract final class MockMultiOrderData {
       ],
     );
   }
+
+  /// Generates a realistic Single Order [MultiOrderBatch] (`totalOrders: 1`)
+  /// matching the Single Order flow reference screens (`#ORD12345`).
+  static MultiOrderBatch createSampleSingleOrderBatch({int? assignedAtEpochMs}) {
+    const customerName = 'Rahul Sharma';
+    const customerPhone = '+91 98765 43210';
+    const deliveryAddress = 'Radisson Square, Indore';
+
+    return MultiOrderBatch(
+      id: '#ORD12345',
+      totalOrders: 1,
+      currentPickupSequence: 1,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      deliveryAddress: deliveryAddress,
+      totalDistanceKm: 1.2,
+      totalRiderEarnings: 45.0,
+      baseEarnings: 45.0,
+      multiOrderBonus: 5.0,
+      distanceEarnings: 0.0,
+      batchStatus: MultiOrderBatchStatus.assigned,
+      currentStep: MultiOrderStep.batchAssigned,
+      assignedAtEpochMs:
+          assignedAtEpochMs ?? DateTime.now().millisecondsSinceEpoch,
+      deliveryOtp: '551234',
+      isDeliveryOtpVerified: false,
+      paymentSummary: const PaymentSummary(
+        subtotal: 45.0,
+        deliveryFee: 45.0,
+        totalAmountDue: 45.0,
+        amountCollected: 0.0,
+        paymentMethod: PaymentMethod.unselected,
+        paymentStatus: PaymentStatus.pending,
+        transactionReference: 'UPI-TXN-4492881',
+        paymentMethodLabel: null,
+      ),
+      subOrders: [
+        const SubOrder(
+          id: '#ORD12345',
+          sequenceNumber: 1,
+          merchantName: 'Restaurant Hub',
+          merchantAddress: 'Mg Road Near Panki Ki Tan ki Vijay Nagar, Indore',
+          merchantPhone: '+91 98261 22334',
+          merchantInstructions:
+              'Please collect the order and confirm to start delivery.',
+          merchantLatitude: 22.7533,
+          merchantLongitude: 75.8937,
+          customerName: customerName,
+          customerPhone: customerPhone,
+          deliveryAddress: '2nd Main Road, Near Park Radisson Square, Indore',
+          pickupOtp: '4972',
+          isPickupVerified: false,
+          status: SubOrderStatus.pending,
+          items: [
+            OrderItem(
+              id: 'SO-ITEM-1',
+              name: 'Veg Burger',
+              quantity: 1,
+              price: 15.0,
+            ),
+            OrderItem(
+              id: 'SO-ITEM-2',
+              name: 'French Fries',
+              quantity: 2,
+              price: 10.0,
+            ),
+            OrderItem(
+              id: 'SO-ITEM-3',
+              name: 'Cold Coffee',
+              quantity: 1,
+              price: 10.0,
+            ),
+            OrderItem(
+              id: 'SO-ITEM-4',
+              name: 'Garlic Dip',
+              quantity: 4,
+              price: 0.0,
+            ),
+            OrderItem(
+              id: 'SO-ITEM-5',
+              name: 'Tissue & Cutlery Pack',
+              quantity: 4,
+              price: 0.0,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

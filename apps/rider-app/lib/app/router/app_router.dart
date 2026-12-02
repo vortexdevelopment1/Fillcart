@@ -26,6 +26,7 @@ import '../../features/notifications/presentation/screens/notification_screen.da
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/onboarding/presentation/splash_screen.dart';
 import '../../features/orders/presentation/screens/multi_order_flow_screen.dart';
+import '../../features/orders/presentation/screens/order_rejected_screen.dart';
 import '../../features/orders/presentation/screens/orders_screen.dart';
 import '../../features/profile/presentation/screens/bank_account_screen.dart';
 import '../../features/profile/presentation/screens/documents_details_screen.dart';
@@ -144,6 +145,15 @@ abstract final class AppRouter {
           GoRoute(
             path: '/multi-order',
             builder: (context, state) => const MultiOrderFlowScreen(),
+          ),
+          GoRoute(
+            path: '/single-order',
+            builder: (context, state) =>
+                const MultiOrderFlowScreen(singleOrderDemo: true),
+          ),
+          GoRoute(
+            path: '/order-rejected',
+            builder: (context, state) => const OrderRejectedScreen(),
           ),
           StatefulShellRoute.indexedStack(
             builder: (context, state, navigationShell) {

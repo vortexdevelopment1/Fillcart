@@ -57,74 +57,83 @@ class MultiOrderAssignmentCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Header row: MULTI ORDER pill + timestamp & stops/distance
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3366FF),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'MULTI ORDER',
-                        style: GoogleFonts.poppins(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                          letterSpacing: 0.3,
+                if (batch.totalOrders > 1) ...[
+                  // Header row: MULTI ORDER pill + timestamp & stops/distance
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF3366FF),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'MULTI ORDER',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                            letterSpacing: 0.3,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '10:05Am',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w400,
-                              color: const Color(0xFF555555),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '10:05Am',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: const Color(0xFF555555),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${batch.totalOrders} Stops . ${batch.totalDistanceKm} Km',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: GoogleFonts.poppins(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w400,
-                              color: const Color(0xFF555555),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${batch.totalOrders} Stops . ${batch.totalDistanceKm} Km',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: const Color(0xFF555555),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
-                // 3 Pickup Stops
+                // Pickup Stop(s)
                 ...List.generate(batch.subOrders.length, (index) {
                   final subOrder = batch.subOrders[index];
-                  final distanceText = index < _figmaPickupDistances.length
-                      ? _figmaPickupDistances[index]
-                      : '';
+                  final isSingle = batch.totalOrders == 1;
+                  final distanceText = isSingle
+                      ? '0 Km'
+                      : (index < _figmaPickupDistances.length
+                          ? _figmaPickupDistances[index]
+                          : '');
                   return _AssignmentTimelineRow(
-                    tag: 'PICKUP ${subOrder.sequenceNumber}',
+                    tag: isSingle
+                        ? 'Pickup'
+                        : 'PICKUP ${subOrder.sequenceNumber}',
                     title: subOrder.merchantName,
-                    subtitle: subOrder.merchantAddress,
+                    subtitle: isSingle
+                        ? 'Vijay Nagar, Indore'
+                        : subOrder.merchantAddress,
                     distanceText: distanceText,
                     isDropOff: false,
                     showConnector: true,
@@ -134,9 +143,17 @@ class MultiOrderAssignmentCard extends StatelessWidget {
                 // Final Drop Stop
                 _AssignmentTimelineRow(
                   tag: 'Drop',
-                  title: batch.customerName,
-                  subtitle: batch.deliveryAddress,
-                  distanceText: _figmaDropDistance,
+                  title: batch.totalOrders == 1
+                      ? batch.deliveryAddress
+                      : batch.customerName,
+                  subtitle: batch.totalOrders == 1
+                      ? (batch.subOrders.isNotEmpty
+                          ? 'Tilak Nagar, Indore'
+                          : batch.deliveryAddress)
+                      : batch.deliveryAddress,
+                  distanceText: batch.totalOrders == 1
+                      ? '${batch.totalDistanceKm} km'
+                      : _figmaDropDistance,
                   isDropOff: true,
                   showConnector: false,
                 ),

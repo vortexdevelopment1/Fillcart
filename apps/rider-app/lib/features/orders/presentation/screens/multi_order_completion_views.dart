@@ -386,7 +386,9 @@ class MultiOrderDeliveryCompletedView extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 _ReceiptRow(
-                                  label: 'Distance Bonus',
+                                  label: batch.totalOrders == 1
+                                      ? 'Tip'
+                                      : 'Distance Bonus',
                                   value: '₹$distancePay',
                                 ),
                               ],

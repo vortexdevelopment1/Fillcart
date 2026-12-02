@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/models/multi_order_batch.dart';
 import '../../domain/models/payment_summary.dart';
 import '../widgets/multi_order_controller_scope.dart';
+import '../widgets/order_cancelled_dialog.dart';
 import 'multi_order_completion_views.dart';
 import 'multi_order_payment_views.dart';
 import 'multi_order_pickup_verify_view.dart';
@@ -16,7 +17,12 @@ import 'multi_order_route_views.dart';
 /// (`currentStep == MultiOrderStep.batchAssigned`), redirects back to `/home`
 /// so the 7-second Multi-Order Accept screen always appears first.
 class MultiOrderFlowScreen extends StatefulWidget {
-  const MultiOrderFlowScreen({super.key});
+  final bool singleOrderDemo;
+
+  const MultiOrderFlowScreen({
+    super.key,
+    this.singleOrderDemo = false,
+  });
 
   @override
   State<MultiOrderFlowScreen> createState() => _MultiOrderFlowScreenState();
@@ -24,12 +30,29 @@ class MultiOrderFlowScreen extends StatefulWidget {
 
 class _MultiOrderFlowScreenState extends State<MultiOrderFlowScreen> {
   bool _redirectedToHome = false;
+  bool _initializedSingleOrder = false;
+  bool _shownCancelledDialog = false;
 
   @override
   Widget build(BuildContext context) {
     final controller = MultiOrderControllerScope.of(context);
 
     if (!controller.isRestored) {
+      return const Scaffold(
+        backgroundColor: Color(0xFFF3F4E5),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (widget.singleOrderDemo &&
+        !_initializedSingleOrder &&
+        controller.batch.currentStep == MultiOrderStep.batchAssigned) {
+      _initializedSingleOrder = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        controller.startSingleOrderDemo();
+        context.go('/home');
+      });
       return const Scaffold(
         backgroundColor: Color(0xFFF3F4E5),
         body: Center(child: CircularProgressIndicator()),
@@ -54,6 +77,24 @@ class _MultiOrderFlowScreenState extends State<MultiOrderFlowScreen> {
     }
 
     _redirectedToHome = false;
+
+    if (batch.batchStatus == MultiOrderBatchStatus.cancelled &&
+        !_shownCancelledDialog) {
+      _shownCancelledDialog = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showOrderCancelledDialog(
+          context,
+          onConfirm: () {
+            if (mounted) {
+              context.go('/home');
+            }
+          },
+        );
+      });
+    } else if (batch.batchStatus != MultiOrderBatchStatus.cancelled) {
+      _shownCancelledDialog = false;
+    }
 
     switch (batch.currentStep) {
       case MultiOrderStep.pickup1Route:

@@ -753,7 +753,7 @@ class MultiOrderFlowController extends ChangeNotifier {
 
     _batch = _batch.copyWith(subOrders: updatedSubOrders);
 
-    if (sequenceNumber < 3) {
+    if (sequenceNumber < _batch.totalOrders) {
       _batch = _batch.copyWith(
         currentPickupSequence: sequenceNumber + 1,
       );
@@ -769,14 +769,20 @@ class MultiOrderFlowController extends ChangeNotifier {
     _lastErrorMessage = null;
 
     if (!_batch.allPickupsVerified) {
-      final pendingCount = 3 - _batch.verifiedPickupsCount;
+      final pendingCount = _batch.totalOrders - _batch.verifiedPickupsCount;
       _lastErrorMessage =
           'Cannot start delivery. $pendingCount pickup stop(s) still pending verification.';
       notifyListeners();
       return false;
     }
 
-    if (_batch.currentStep != MultiOrderStep.pickup3Verify &&
+    final expectedVerifyStep = _batch.totalOrders == 1
+        ? MultiOrderStep.pickup1Verify
+        : _batch.totalOrders == 2
+            ? MultiOrderStep.pickup2Verify
+            : MultiOrderStep.pickup3Verify;
+
+    if (_batch.currentStep != expectedVerifyStep &&
         _batch.currentStep != MultiOrderStep.deliveryRoute) {
       _lastErrorMessage =
           'Cannot start delivery from current step ${_batch.currentStep.name}.';
@@ -1161,6 +1167,49 @@ class MultiOrderFlowController extends ChangeNotifier {
       assignedAtEpochMs: _nowProvider().millisecondsSinceEpoch,
     );
     _batch = newBatchId != null ? sample.copyWith(id: newBatchId) : sample;
+    _persistCurrentState();
+    notifyListeners();
+    return true;
+  }
+
+  /// Cancels an active order when triggered by customer or vendor while en route.
+  bool cancelActiveOrderByParty() {
+    _lastErrorMessage = null;
+    if (_batch.batchStatus == MultiOrderBatchStatus.completed ||
+        _batch.batchStatus == MultiOrderBatchStatus.cancelled ||
+        _batch.batchStatus == MultiOrderBatchStatus.expired) {
+      _lastErrorMessage =
+          'Cannot cancel order while batch status is ${_batch.batchStatus.name}.';
+      notifyListeners();
+      return false;
+    }
+
+    _batch = _batch.copyWith(batchStatus: MultiOrderBatchStatus.cancelled);
+    _persistCurrentState();
+    notifyListeners();
+    return true;
+  }
+
+  /// Starts a fresh Single-Order (`totalOrders == 1`) assignment demo on Home
+  /// (or redirects immediately to pickup route when [autoAccept] is true).
+  bool startSingleOrderDemo({bool autoAccept = false}) {
+    _lastErrorMessage = null;
+
+    if (!canGoOffline) {
+      _lastErrorMessage =
+          'Cannot start a single order demo while an active delivery is in progress.';
+      notifyListeners();
+      return false;
+    }
+
+    _isOnline = true;
+    _hasPersistedState = true;
+    _batch = MockMultiOrderData.createSampleSingleOrderBatch(
+      assignedAtEpochMs: _nowProvider().millisecondsSinceEpoch,
+    );
+    if (autoAccept) {
+      return acceptAssignment();
+    }
     _persistCurrentState();
     notifyListeners();
     return true;

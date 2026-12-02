@@ -185,7 +185,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _handleReject(MultiOrderFlowController controller) {
     _stopCountdownTimer();
-    controller.rejectAssignment();
+    final rejected = controller.rejectAssignment();
+    if (rejected && mounted) {
+      context.go('/order-rejected');
+    }
   }
 
   @override
@@ -215,17 +218,24 @@ class _HomeScreenState extends State<HomeScreen> {
           // 1. Header Section with Gradient (360 x 217 px)
           Container(
             width: double.infinity,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFFFE700),
-                  Color(0xFFFFF48C),
-                  Color(0xFFFFF8B0),
-                  Color(0xFFFFFFFF),
-                ],
-                stops: [0.0198, 0.325, 0.864, 0.996],
+                colors: onlineValue
+                    ? const [
+                        Color(0xFFFFE700),
+                        Color(0xFFFFF48C),
+                        Color(0xFFFFF8B0),
+                        Color(0xFFFFFFFF),
+                      ]
+                    : const [
+                        Color(0xFFD9DAD7),
+                        Color(0xFFE7E8E5),
+                        Color(0xFFF3F4F1),
+                        Color(0xFFFFFFFF),
+                      ],
+                stops: const [0.0198, 0.325, 0.864, 0.996],
               ),
             ),
             child: SafeArea(
@@ -375,22 +385,24 @@ class _HomeScreenState extends State<HomeScreen> {
                     physics: const ClampingScrollPhysics(),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                      child: showPendingAssignment
-                          ? Column(
-                              children: [
-                                const SizedBox(height: 16),
-                                MultiOrderAssignmentCard(
-                                  batch: controller.batch,
-                                  remainingSeconds:
-                                      controller.remainingAssignmentSeconds,
-                                  onAcceptSwipe: () =>
-                                      _handleAcceptSwipe(controller),
-                                  onReject: () => _handleReject(controller),
-                                ),
-                                const SizedBox(height: 24),
-                              ],
-                            )
-                          : Column(
+                      child: !onlineValue
+                          ? const _HomeOfflineEmptyView()
+                          : showPendingAssignment
+                              ? Column(
+                                  children: [
+                                    const SizedBox(height: 16),
+                                    MultiOrderAssignmentCard(
+                                      batch: controller.batch,
+                                      remainingSeconds:
+                                          controller.remainingAssignmentSeconds,
+                                      onAcceptSwipe: () =>
+                                          _handleAcceptSwipe(controller),
+                                      onReject: () => _handleReject(controller),
+                                    ),
+                                    const SizedBox(height: 24),
+                                  ],
+                                )
+                              : Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const SizedBox(height: 16),
@@ -448,4 +460,157 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+class _HomeOfflineEmptyView extends StatelessWidget {
+  const _HomeOfflineEmptyView();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      key: const Key('home_offline_empty_view'),
+      padding: const EdgeInsets.symmetric(vertical: 56),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 140,
+            height: 74,
+            child: CustomPaint(
+              painter: _OfflineWifiPainter(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            height: 54,
+            padding: const EdgeInsets.fromLTRB(10, 8, 18, 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE5E3DD),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: const Color(0xFFC8C5BE),
+                width: 2,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF838383),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x29000000),
+                        blurRadius: 4,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'OFFLINE',
+                  style: GoogleFonts.poppins(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                    color: const Color(0xFF7D7D7D),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            width: 270,
+            child: Text(
+              'Go online to start receiving delivery requests and earning.',
+              key: const Key('home_offline_message'),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+                height: 1.45,
+                color: const Color(0xFF3A3A36),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OfflineWifiPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * 0.85);
+    final arcPaint = Paint()
+      ..color = const Color(0xFF939393)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: 56),
+      -2.32,
+      1.50,
+      false,
+      arcPaint,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: 36),
+      -2.28,
+      1.42,
+      false,
+      arcPaint,
+    );
+
+    final xCenter = Offset(size.width / 2, size.height * 0.72);
+    final xShadowPaint = Paint()
+      ..color = const Color(0xFFD08D13)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8.5
+      ..strokeCap = StrokeCap.round;
+    final xPaint = Paint()
+      ..color = const Color(0xFFF6B728)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7.5
+      ..strokeCap = StrokeCap.round;
+
+    const r = 10.0;
+    canvas.drawLine(
+      xCenter + const Offset(-r, -r + 2),
+      xCenter + const Offset(r, r + 2),
+      xShadowPaint,
+    );
+    canvas.drawLine(
+      xCenter + const Offset(r, -r + 2),
+      xCenter + const Offset(-r, r + 2),
+      xShadowPaint,
+    );
+    canvas.drawLine(
+      xCenter + const Offset(-r, -r),
+      xCenter + const Offset(r, r),
+      xPaint,
+    );
+    canvas.drawLine(
+      xCenter + const Offset(r, -r),
+      xCenter + const Offset(-r, r),
+      xPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
