@@ -299,11 +299,11 @@ export default function WishlistPage() {
                       className="bg-white border border-[#ECEEF2] hover:border-[#FEC201] rounded-2xl overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col justify-between group relative"
                     >
                       {/* Top Badges & Remove Button */}
-                      <div className="relative aspect-square bg-[#F4F5F8] overflow-hidden flex items-center justify-center p-3">
+                      <div className="relative aspect-square bg-[#F3F4F6] overflow-hidden flex items-center justify-center px-3 pt-9 pb-7">
                         <img
                           src={prodImage}
                           alt={item.name}
-                          className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-contain object-center group-hover:scale-105 transition-transform duration-300"
                           loading="lazy"
                         />
 

@@ -7,7 +7,38 @@ import { Lock, X } from "lucide-react";
 const CartContext = createContext(null);
 
 const GUEST_CART_KEY = "fillcarts_guest_cart";
+const USER_LOCATION_KEY = "fillcarts_user_location";
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const DEFAULT_GUEST_LOCATION = {
+  city: "Indore",
+  area: "Vijay Nagar",
+  pincode: "452010",
+  state: "M.P.",
+  formatted: "Vijay Nagar, Indore (452010)",
+  isGps: false,
+};
+
+export function buildLocationFromAddress(addr, { isManualSelection = false } = {}) {
+  if (!addr) return DEFAULT_GUEST_LOCATION;
+  const area = addr.addressLine1 || addr.line1 || addr.street || addr.locality || addr.city || "";
+  const city = addr.city || "Delivery Location";
+  const pincode = addr.pincode || addr.postal_code || "";
+  return {
+    city,
+    area,
+    pincode,
+    state: addr.state || "M.P.",
+    lat: addr.lat || addr.latitude,
+    lng: addr.lng || addr.longitude,
+    formatted: addr.address_line || `${area}${area && city ? ", " : ""}${city}`,
+    isGps: false,
+    addressId: addr.id,
+    isDefaultAddress: Boolean(addr.isDefault),
+    isManualSelection,
+    isUserSelected: true,
+  };
+}
 
 function toSafeSlug(str) {
   return String(str || "")
@@ -52,26 +83,29 @@ export function CartProvider({ children }) {
 
   // Global Location State (Non-secret UI preference, preserved in localStorage)
   const [userLocation, setUserLocation] = useState(() => {
-    const saved = localStorage.getItem("fillcarts_user_location");
+    const saved = localStorage.getItem(USER_LOCATION_KEY);
     if (saved) {
       try {
         return JSON.parse(saved);
       } catch (e) {}
     }
-    return {
-      city: "Indore",
-      area: "Vijay Nagar",
-      pincode: "452010",
-      state: "M.P.",
-      formatted: "Vijay Nagar, Indore (452010)",
-      isGps: false,
-    };
+    return DEFAULT_GUEST_LOCATION;
   });
 
-  const changeLocation = (newLoc) => {
+  const changeLocation = useCallback((newLoc) => {
     setUserLocation(newLoc);
-    localStorage.setItem("fillcarts_user_location", JSON.stringify(newLoc));
-  };
+    localStorage.setItem(USER_LOCATION_KEY, JSON.stringify(newLoc));
+  }, []);
+
+  const resetUserAddressLocation = useCallback(() => {
+    setUserLocation((prev) => {
+      if (prev?.addressId) {
+        localStorage.removeItem(USER_LOCATION_KEY);
+        return DEFAULT_GUEST_LOCATION;
+      }
+      return prev;
+    });
+  }, []);
 
   const checkUserProfile = async () => {
     return authUser;
@@ -207,6 +241,7 @@ export function CartProvider({ children }) {
         // Guest or logged out: hydrate from guest localStorage
         if (prevUserRef.current) {
           resetCartState();
+          resetUserAddressLocation();
         }
         const guestRaw = localStorage.getItem(GUEST_CART_KEY);
         if (guestRaw) {
@@ -228,7 +263,7 @@ export function CartProvider({ children }) {
     return () => {
       isMounted = false;
     };
-  }, [user, authLoading, applyServerCart, resetCartState]);
+  }, [user, authLoading, applyServerCart, resetCartState, resetUserAddressLocation]);
 
   // Persist guest cart changes to localStorage when not authenticated
   useEffect(() => {
@@ -444,6 +479,7 @@ export function CartProvider({ children }) {
       console.warn("Logout failed", e);
     }
     resetCartState();
+    resetUserAddressLocation();
   };
 
   // Local calculations for guest cart or fallback

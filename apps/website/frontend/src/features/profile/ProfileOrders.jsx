@@ -14,13 +14,14 @@ import {
 import ProfileLayout from "./ProfileLayout.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import customerService, { mapOrderStatus } from "../../services/customerService.js";
+import { normalizeProductImageUrl } from "../../services/catalogService.js";
 
 export default function ProfileOrders() {
   const navigate = useNavigate();
-  const { user, refreshCart } = useCart();
+  const { user, loadingUser, refreshCart } = useCart();
   const [orders, setOrders] = useState([]);
   const [orderFilter, setOrderFilter] = useState("All");
-  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [loadingOrders, setLoadingOrders] = useState(true);
   const [orderError, setOrderError] = useState("");
   const [selectedOrderDetails, setSelectedOrderDetails] = useState(null);
   const [trackingData, setTrackingData] = useState(null);
@@ -36,6 +37,7 @@ export default function ProfileOrders() {
   };
 
   const fetchOrders = async () => {
+    if (loadingUser) return;
     if (!user) {
       setOrders([]);
       setLoadingOrders(false);
@@ -57,8 +59,10 @@ export default function ProfileOrders() {
   };
 
   useEffect(() => {
-    fetchOrders();
-  }, [user]);
+    if (!loadingUser) {
+      fetchOrders();
+    }
+  }, [user, loadingUser]);
 
   const handleOpenDetails = async (order) => {
     setSelectedOrderDetails(order);
@@ -204,7 +208,7 @@ export default function ProfileOrders() {
       </div>
 
       {/* Loading Skeleton */}
-      {loadingOrders && (
+      {(loadingUser || loadingOrders) && (
         <div
           style={{
             backgroundColor: "#FFFFFF",
@@ -221,8 +225,32 @@ export default function ProfileOrders() {
         </div>
       )}
 
+      {/* Error State Card */}
+      {!loadingUser && !loadingOrders && orderError && (
+        <div
+          style={{
+            backgroundColor: "#FFFFFF",
+            border: "1px solid #FECDCA",
+            borderRadius: "20px",
+            padding: "32px 24px",
+          }}
+          className="text-center flex flex-col items-center justify-center gap-3"
+        >
+          <AlertCircle size={28} className="text-[#B42318]" />
+          <p className="m-0 text-sm font-semibold text-[#B42318]">{orderError}</p>
+          <button
+            type="button"
+            onClick={fetchOrders}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F5B800] text-[#101828] text-xs font-bold cursor-pointer hover:brightness-105"
+          >
+            <RefreshCw size={13} />
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Empty State Card */}
-      {!loadingOrders && filteredOrders.length === 0 && (
+      {!loadingUser && !loadingOrders && !orderError && filteredOrders.length === 0 && (
         <div
           style={{
             backgroundColor: "#FFFFFF",
@@ -288,7 +316,7 @@ export default function ProfileOrders() {
       )}
 
       {/* Orders List */}
-      {!loadingOrders && filteredOrders.length > 0 && (
+      {!loadingUser && !loadingOrders && !orderError && filteredOrders.length > 0 && (
         <div className="flex flex-col gap-4">
           {filteredOrders.map((order) => {
             const statusUpper = String(order.status || "").toUpperCase();
@@ -434,7 +462,9 @@ export default function ProfileOrders() {
                     <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 shrink-0">
                       {order.items.slice(0, 4).map((item, idx) => {
                         const itemName = item.name || item.nameSnapshot || "Item";
-                        const itemImage = item.image || item.imageSnapshot || item.primaryImageUrl || "";
+                        const itemImage = normalizeProductImageUrl(
+                          item.image || item.imageSnapshot || item.primaryImageUrl || ""
+                        );
                         const imgKey = `${order.id || order.orderId}-${item.id || idx}`;
                         const hasValidImage = Boolean(itemImage) && !brokenImages[imgKey];
 
@@ -535,7 +565,7 @@ export default function ProfileOrders() {
                           return `${firstName} + ${itemsList.length - 1} more`;
                         }
                         if (firstName) return firstName;
-                        return order.itemSummary || "Grocery & Household Essentials";
+                        return order.itemSummary || "Order items unavailable";
                       })()}
                     </p>
                     <p
@@ -699,14 +729,17 @@ export default function ProfileOrders() {
             </button>
 
             <div className="pb-4 border-b border-[#ECECE6] mb-4">
-              <span className="text-[12px] font-bold uppercase tracking-wider text-[#936D00]">
-                {selectedOrderDetails.vendorName || "FillCarts Fresh Market"}
-              </span>
+              {selectedOrderDetails.vendorName && (
+                <span className="text-[12px] font-bold uppercase tracking-wider text-[#936D00]">
+                  {selectedOrderDetails.vendorName}
+                </span>
+              )}
               <h2 className="text-xl font-extrabold text-[#101828] mt-0.5">
                 Order #{selectedOrderDetails.orderNumber || selectedOrderDetails.orderId || selectedOrderDetails.id}
               </h2>
               <p className="text-xs text-[#667085] font-medium">
                 Placed on {new Date(selectedOrderDetails.createdAt).toLocaleString("en-IN")}
+                {selectedOrderDetails.paymentMethod ? ` · ${selectedOrderDetails.paymentMethod} (${selectedOrderDetails.paymentStatus || "PENDING"})` : ""}
               </p>
               <div className="mt-2">
                 <span
@@ -763,32 +796,103 @@ export default function ProfileOrders() {
                 Order Items ({selectedOrderDetails.items?.length || 0})
               </h4>
               <div className="divide-y divide-[#ECECE6] border border-[#ECECE6] rounded-[14px] overflow-hidden bg-white">
-                {selectedOrderDetails.items?.map((item, idx) => (
-                  <div key={idx} className="p-3.5 flex items-center justify-between text-xs font-bold">
-                    <div className="min-w-0 pr-2">
-                      <div className="text-[#101828] truncate text-sm">{item.name}</div>
-                      <div className="text-[11px] text-[#667085] font-medium mt-0.5">
-                        Qty: {item.quantity || 1} {item.unit ? `· ${item.unit}` : ""}
+                {selectedOrderDetails.items && selectedOrderDetails.items.length > 0 ? (
+                  selectedOrderDetails.items.map((item, idx) => {
+                    const modalItemName = item.name || item.nameSnapshot || "Item";
+                    const modalItemImage = normalizeProductImageUrl(
+                      item.image || item.imageSnapshot || item.primaryImageUrl || ""
+                    );
+                    const modalImgKey = `modal-${selectedOrderDetails.id || selectedOrderDetails.orderId}-${item.id || idx}`;
+                    return (
+                      <div key={item.id || idx} className="p-3.5 flex items-center justify-between gap-3 text-xs font-bold">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="w-10 h-10 rounded-lg border border-[#ECECE6] bg-[#F4F5F8] overflow-hidden flex items-center justify-center shrink-0">
+                            {modalItemImage && !brokenImages[modalImgKey] ? (
+                              <img
+                                src={modalItemImage}
+                                alt={modalItemName}
+                                className="w-full h-full object-cover"
+                                onError={() =>
+                                  setBrokenImages((prev) => ({ ...prev, [modalImgKey]: true }))
+                                }
+                              />
+                            ) : (
+                              <span className="text-[10px] font-bold text-[#667085]">
+                                {modalItemName.slice(0, 2).toUpperCase() || "FC"}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[#101828] truncate text-sm">{modalItemName}</div>
+                            <div className="text-[11px] text-[#667085] font-medium mt-0.5">
+                              Qty: {item.quantity || 1} {item.unit ? `· ${item.unit}` : ""} · ₹{item.price || 0} each
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-[#101828] font-extrabold shrink-0 text-sm">
+                          ₹{item.lineTotal ?? (Number(item.price || 0) * Number(item.quantity || 1))}
+                        </div>
                       </div>
-                    </div>
-                    <div className="text-[#101828] font-extrabold shrink-0 text-sm">
-                      ₹{(item.price || 0) * (item.quantity || 1)}
-                    </div>
+                    );
+                  })
+                ) : (
+                  <div className="p-4 text-xs text-[#667085]">
+                    No line items recorded for this order.
                   </div>
-                ))}
+                )}
               </div>
             </div>
+
+            {/* Delivery Address Snapshot */}
+            {selectedOrderDetails.addressSnapshot && (
+              <div className="mb-5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#667085] mb-2">
+                  Delivery Address
+                </h4>
+                <div className="bg-[#F8FAFC] rounded-[14px] p-3.5 border border-[#ECECE6] text-xs text-[#475467] leading-relaxed">
+                  <div className="font-bold text-[#101828]">
+                    {selectedOrderDetails.addressSnapshot.fullName}
+                    {selectedOrderDetails.addressSnapshot.phone ? ` · ${selectedOrderDetails.addressSnapshot.phone}` : ""}
+                  </div>
+                  <div>
+                    {[
+                      selectedOrderDetails.addressSnapshot.line1,
+                      selectedOrderDetails.addressSnapshot.line2,
+                      selectedOrderDetails.addressSnapshot.city,
+                      selectedOrderDetails.addressSnapshot.state,
+                      selectedOrderDetails.addressSnapshot.pincode,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Price Breakdown */}
             <div className="bg-[#F6F6F2] rounded-[14px] p-4 space-y-2 text-xs font-semibold mb-5 border border-[#ECECE6]">
               <div className="flex justify-between text-[#667085]">
                 <span>Items Subtotal</span>
-                <span>₹{selectedOrderDetails.subtotal || selectedOrderDetails.total}</span>
+                <span>₹{selectedOrderDetails.subtotal ?? selectedOrderDetails.total}</span>
               </div>
+              {Number(selectedOrderDetails.discount || 0) > 0 && (
+                <div className="flex justify-between text-[#16603A]">
+                  <span>
+                    Coupon Discount{selectedOrderDetails.couponCode ? ` (${selectedOrderDetails.couponCode})` : ""}
+                  </span>
+                  <span>-₹{selectedOrderDetails.discount}</span>
+                </div>
+              )}
               <div className="flex justify-between text-[#667085]">
                 <span>Delivery Fee</span>
-                <span>{selectedOrderDetails.deliveryFee === 0 ? "FREE" : `₹${selectedOrderDetails.deliveryFee || 0}`}</span>
+                <span>{Number(selectedOrderDetails.deliveryFee || 0) === 0 ? "FREE" : `₹${selectedOrderDetails.deliveryFee}`}</span>
               </div>
+              {Number(selectedOrderDetails.tax || 0) > 0 && (
+                <div className="flex justify-between text-[#667085]">
+                  <span>Taxes & Packaging</span>
+                  <span>₹{selectedOrderDetails.tax}</span>
+                </div>
+              )}
               <div className="border-t border-[#ECECE6] pt-2 flex justify-between text-sm font-extrabold text-[#101828]">
                 <span>Total Amount</span>
                 <span>₹{selectedOrderDetails.total}</span>

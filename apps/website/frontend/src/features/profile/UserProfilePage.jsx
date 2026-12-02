@@ -404,7 +404,7 @@ export default function UserProfilePage() {
             })
           : "Recent",
         medicinesCount: rx.notes ? 1 : 1,
-        status: "Verified",
+        status: rx.status || "Pending review",
         fileUrl: rx.fileUrl,
         fileName: rx.fileName,
       }));
@@ -429,6 +429,13 @@ export default function UserProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!["jpg", "jpeg", "png", "pdf"].includes(ext)) {
+      showToast("Unsupported file format. Please upload a JPG, PNG, or PDF file.", "error");
+      if (prescriptionFileInputRef.current) prescriptionFileInputRef.current.value = "";
+      return;
+    }
+
     const maxSizeBytes = 10 * 1024 * 1024;
     if (file.size > maxSizeBytes) {
       showToast("Prescription file must be under 10 MB in size.", "error");
@@ -436,9 +443,15 @@ export default function UserProfilePage() {
       return;
     }
 
-    // Backend accepts secure HTTPS URL (file storage upload endpoint not yet implemented)
-    showToast("Upload feature jald aa raha hai (Storage integration in progress).", "info");
-    if (prescriptionFileInputRef.current) prescriptionFileInputRef.current.value = "";
+    try {
+      await customerService.uploadPrescriptionFile({ file });
+      showToast("Prescription uploaded successfully and sent for verification.", "success");
+      await fetchPrescriptions();
+    } catch (err) {
+      showToast(err?.message || "Failed to upload prescription. Please try again.", "error");
+    } finally {
+      if (prescriptionFileInputRef.current) prescriptionFileInputRef.current.value = "";
+    }
   };
 
   const handleDeletePrescription = async (id) => {
@@ -1030,8 +1043,8 @@ export default function UserProfilePage() {
                           className="m-0 line-clamp-2"
                         >
                           {order.itemSummary ||
-                            (order.items && order.items.map((it) => it.name).join(", ")) ||
-                            "Grocery & Household Essentials"}
+                            (order.items && order.items.map((it) => it.name || it.nameSnapshot).filter(Boolean).join(", ")) ||
+                            "Order items unavailable"}
                         </p>
                         <p
                           style={{
@@ -1041,7 +1054,7 @@ export default function UserProfilePage() {
                           }}
                           className="m-0"
                         >
-                          {order.items?.length || 1} {order.items?.length === 1 ? "item" : "items"}
+                          {order.items?.length || 0} {(order.items?.length || 0) === 1 ? "item" : "items"}
                         </p>
                       </div>
                     </div>

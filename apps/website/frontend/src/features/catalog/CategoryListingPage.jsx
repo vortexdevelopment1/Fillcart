@@ -637,7 +637,7 @@ export default function CategoryListingPage() {
               columnGap: "12px",
               alignItems: "start",
             }}
-            className="mx-auto flex flex-col lg:grid lg:grid-cols-[286px_918px] lg:items-start"
+            className="mx-auto flex flex-col lg:grid lg:grid-cols-[286px_minmax(0,1fr)] xl:grid-cols-[286px_918px] lg:items-start"
           >
             {/* Mobile Filter Trigger Button (< 1024px) */}
             <div className="w-full lg:hidden flex items-center justify-between pb-3 mb-2 border-b border-[#E7E8E5]">
@@ -1020,7 +1020,7 @@ export default function CategoryListingPage() {
 
             {/* RIGHT PRODUCT AREA (Desktop 918px, Full Width below lg) */}
             <section
-              className="w-full min-w-0 max-w-full lg:w-[918px] lg:max-w-[918px] lg:flex-none flex flex-col"
+              className="w-full min-w-0 max-w-full xl:w-[918px] xl:max-w-[918px] xl:flex-none flex flex-col"
             >
               {/* BLOCK A: Shop by Category (Grocery Category Page) */}
               {currentCategory.slug === "grocery" && (
@@ -1158,7 +1158,7 @@ export default function CategoryListingPage() {
 
               {/* Product Grid: 4 columns of 211.5px with 24px gap on desktop, 2 cols on phones, 3 on tablets */}
               {loadingProducts ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 justify-between lg:[grid-template-columns:repeat(4,211.5px)] w-full">
+                <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5 xl:gap-6 justify-between xl:[grid-template-columns:repeat(4,211.5px)] w-full">
                   {Array.from({ length: 8 }).map((_, i) => (
                     <div key={i} className="w-full h-[393px] bg-[#F4F5F8] rounded-[24px] animate-pulse" />
                   ))}
@@ -1173,7 +1173,7 @@ export default function CategoryListingPage() {
                 </div>
               ) : filteredProducts.length > 0 ? (
                 <div
-                  className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6 justify-between lg:[grid-template-columns:repeat(4,211.5px)] w-full"
+                  className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5 xl:gap-6 justify-between xl:[grid-template-columns:repeat(4,211.5px)] w-full"
                 >
                   {filteredProducts.map((product) => (
                     <ListingProductCard key={product.id} product={product} />

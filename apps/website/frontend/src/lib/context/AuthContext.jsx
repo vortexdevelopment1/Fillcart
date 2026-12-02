@@ -77,18 +77,33 @@ export function AuthProvider({ children }) {
     [buildUserFromToken]
   );
 
-  // Hydrate fullName/phone/avatarUrl from website backend /api/v1/me/profile
+  // Hydrate fullName/email/phone/avatarUrl from Central Auth (/auth/me) and website backend (/me/profile)
   const hydrateProfile = useCallback(
     async (token, overrides = {}) => {
       if (!token) return;
       try {
-        const profile = await customerService.getProfile();
-        const built = buildUserFromToken(token, profile, overrides);
+        const [meResult, profileResult] = await Promise.allSettled([
+          authClient.getMe(token),
+          customerService.getProfile(),
+        ]);
+
+        const me = meResult.status === "fulfilled" ? meResult.value : null;
+        const profile = profileResult.status === "fulfilled" ? profileResult.value : null;
+
+        const mergedOverrides = {
+          ...overrides,
+          ...(me?.email ? { email: overrides.email || me.email } : {}),
+          ...(me?.fullName ? { fullName: overrides.fullName || me.fullName } : {}),
+          ...(me?.phone ? { phone: overrides.phone || me.phone } : {}),
+        };
+
+        const built = buildUserFromToken(token, profile, mergedOverrides);
         if (built) {
-          if (built.id && (profile?.fullName || profile?.phone)) {
+          if (built.id && (built.fullName || built.email || built.phone)) {
             cacheUserIdentity(built.id, {
-              fullName: profile?.fullName || undefined,
-              phone: profile?.phone || undefined,
+              email: built.email || undefined,
+              fullName: built.fullName || undefined,
+              phone: built.phone || undefined,
             });
           }
           setUser(built);

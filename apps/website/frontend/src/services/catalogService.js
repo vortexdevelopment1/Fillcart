@@ -3,6 +3,22 @@ import apiClient from "./apiClient.js";
 const DEFAULT_PRODUCT_PLACEHOLDER =
   "https://res.cloudinary.com/l44x18ko/image/upload/v1795688066/fillcart/products/placeholder.png";
 
+const BROKEN_CLOUDINARY_SVG_MAP = {
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688052/fillcart/products/citrus-surface-cleaner.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688053/fillcart/products/citrus-surface-cleaner.png",
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688058/fillcart/products/garden-green-peas.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688059/fillcart/products/garden-green-peas.png",
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688064/fillcart/products/mixed-vegetables.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688065/fillcart/products/mixed-vegetables.png",
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688066/fillcart/products/personal-care-kit.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688067/fillcart/products/personal-care-kit.png",
+};
+
+export function normalizeProductImageUrl(url) {
+  if (!url || typeof url !== "string") return url;
+  return BROKEN_CLOUDINARY_SVG_MAP[url] || url;
+}
+
 /**
  * Maps raw backend product to component-ready product shape.
  */
@@ -17,16 +33,17 @@ export function mapProduct(raw) {
   const discountPercent =
     mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
-  const image =
+  const rawImage =
     raw.image ||
     raw.primaryImageUrl ||
     (Array.isArray(raw.galleryImageUrls) && raw.galleryImageUrls.length > 0
       ? raw.galleryImageUrls[0]
       : DEFAULT_PRODUCT_PLACEHOLDER);
+  const image = normalizeProductImageUrl(rawImage);
 
   const galleryImageUrls =
     Array.isArray(raw.galleryImageUrls) && raw.galleryImageUrls.length > 0
-      ? raw.galleryImageUrls
+      ? raw.galleryImageUrls.map(normalizeProductImageUrl)
       : [image];
 
   return {

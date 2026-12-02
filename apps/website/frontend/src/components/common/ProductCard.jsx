@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Plus, Minus, Heart } from "lucide-react";
+import { Plus, Minus, Heart, Star } from "lucide-react";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import { useWishlist } from "../../lib/context/WishlistContext.jsx";
 
@@ -92,16 +92,16 @@ export default function ProductCard({ product, className = "" }) {
         borderColor: "var(--product-card-border, #E7E8E5)",
         fontFamily: "var(--font-sans, 'Manrope', sans-serif)",
       }}
-      className={`group w-full h-auto min-h-0 lg:h-[310.1px] rounded-[16px] lg:rounded-[18px] border-[0.8px] p-2.5 lg:p-2 flex flex-col justify-between overflow-hidden text-left relative transition-all duration-200 hover:-translate-y-[2px] hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)] motion-reduce:transition-none motion-reduce:hover:transform-none select-none cursor-pointer ${className}`}
+      className={`group w-full h-full min-h-[260px] lg:min-h-[310.1px] rounded-[16px] lg:rounded-[18px] border-[0.8px] shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-2.5 lg:p-2 flex flex-col justify-between overflow-hidden text-left relative transition-all duration-200 hover:-translate-y-[2px] hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)] motion-reduce:transition-none motion-reduce:hover:transform-none select-none cursor-pointer ${className}`}
     >
       {/* 1. Upper Area: Image + Product Info */}
-      <div className="flex-1 flex flex-col">
-        {/* Product Image Container (Square, Radius 12px, Overlays) */}
-        <div className="relative w-full aspect-square rounded-[12px] overflow-hidden bg-[#F6F6F2] flex items-center justify-center">
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Product Image Container (Square, Radius 12px, #F3F4F6 letterbox) */}
+        <div className="relative w-full aspect-square rounded-[12px] overflow-hidden bg-[#F3F4F6] flex items-center justify-center shrink-0">
           <Link
             to={`/product/${targetSlug}`}
             aria-label={`View ${name}`}
-            className="block w-full h-full rounded-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-2"
+            className="w-full h-full flex items-center justify-center p-2.5 pt-9 pb-7 lg:p-3 lg:pt-9 lg:pb-7 rounded-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-2"
           >
             <img
               src={imgSrc}
@@ -111,7 +111,7 @@ export default function ProductCard({ product, className = "" }) {
               loading="lazy"
               decoding="async"
               onError={() => setImgSrc(fallbackAsset)}
-              className="block w-full h-full object-cover rounded-[12px] select-none transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
+              className="block w-full h-full object-contain object-center select-none transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
             />
           </Link>
 
@@ -119,7 +119,7 @@ export default function ProductCard({ product, className = "" }) {
           {hasDiscount && Boolean(discountLabel) && (
             <div
               style={{
-                backgroundColor: "var(--product-badge-discount-bg, #16803C)",
+                backgroundColor: "var(--product-badge-discount-bg, #166534)",
                 fontFamily: "var(--font-sans, 'Manrope', sans-serif)",
                 zIndex: 2,
               }}
@@ -138,7 +138,7 @@ export default function ProductCard({ product, className = "" }) {
             aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
             aria-pressed={isWishlisted}
             style={{ position: "absolute", zIndex: 2 }}
-            className="absolute top-2 right-2 lg:top-[9px] lg:right-[9px] w-8 h-8 rounded-full lg:rounded-[10px] bg-white shadow-xs flex items-center justify-center transition-all hover:bg-white active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-1 touch-manipulation after:absolute after:-inset-1.5 after:content-['']"
+            className="absolute top-2 right-2 lg:top-[9px] lg:right-[9px] w-8 h-8 rounded-full bg-white shadow-xs flex items-center justify-center transition-all hover:bg-white active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-1 touch-manipulation after:absolute after:-inset-1.5 after:content-['']"
           >
             <Heart
               size={15}
@@ -149,6 +149,21 @@ export default function ProductCard({ product, className = "" }) {
               }`}
             />
           </button>
+
+          {/* Rating Pill (Bottom Left inside grey image box) */}
+          {product.rating && (
+            <div className="absolute bottom-2 left-2 z-2 bg-white/95 rounded-full px-1.5 py-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] flex items-center gap-0.5 select-none pointer-events-none">
+              <Star size={10} className="fill-[#F59E0B] text-[#F59E0B] shrink-0" />
+              <span className="text-[10px] font-bold leading-[14px] text-[#111827]">
+                {product.rating}
+              </span>
+              {product.ratingCount && (
+                <span className="text-[9px] font-medium leading-[14px] text-[#6B7280]">
+                  ({product.ratingCount})
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Product Name (~14px under image on desktop, 13-14px font on mobile) */}

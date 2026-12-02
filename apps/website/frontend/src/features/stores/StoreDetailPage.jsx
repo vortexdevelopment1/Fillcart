@@ -1143,7 +1143,7 @@ export default function StoreDetailPage() {
               columnGap: "24px",
               alignItems: "start",
             }}
-            className="flex flex-col lg:grid lg:grid-cols-[286px_1fr] w-full"
+            className="flex flex-col lg:grid lg:grid-cols-[286px_minmax(0,1fr)] xl:grid-cols-[286px_1fr] w-full"
           >
             {/* Mobile Filter Button (< 1024px) */}
             <div className="w-full lg:hidden flex items-center justify-between pb-3 mb-4 border-b border-[#E7E8E5]">
@@ -1519,7 +1519,7 @@ export default function StoreDetailPage() {
 
                 {/* Product Grid: 4 columns of 211.5px with 20px gap at 906px */}
                 {productsToRender.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5 justify-start w-full lg:[grid-template-columns:repeat(4,211.5px)]">
+                  <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 xl:gap-5 justify-start w-full xl:[grid-template-columns:repeat(4,211.5px)]">
                     {productsToRender.map((product) => (
                       <ListingProductCard key={product.id || product.slug} product={product} />
                     ))}

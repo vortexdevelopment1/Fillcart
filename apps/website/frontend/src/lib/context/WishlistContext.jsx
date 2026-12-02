@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import customerService from "../../services/customerService.js";
+import { normalizeProductImageUrl } from "../../services/catalogService.js";
 import { useCart } from "./CartContext.jsx";
 
 const WishlistContext = createContext(null);
@@ -48,7 +49,7 @@ function formatWishlistItem(item) {
     name: product.name || item.name || "Product",
     price: Number(product.price ?? item.price ?? 0),
     mrp: Number(product.mrp ?? product.oldPrice ?? item.mrp ?? 0),
-    image: product.image || product.primaryImageUrl || item.image || "",
+    image: normalizeProductImageUrl(product.image || product.primaryImageUrl || item.image || ""),
     store: storeName,
     brand: brandName,
     categoryKey,

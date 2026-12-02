@@ -1,4 +1,11 @@
 import apiClient from "./apiClient.js";
+import { normalizeProductImageUrl } from "./catalogService.js";
+
+function emitAddressesUpdated(detail = {}) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("fillcarts:addresses-updated", { detail }));
+  }
+}
 
 /**
  * Normalizes backend order statuses (UPPERCASE) to UI display values and flags
@@ -132,8 +139,8 @@ export function mapCartItemFromBackend(serverItem) {
     price: Number(product.price ?? 0),
     mrp: Number(product.mrp ?? product.oldPrice ?? product.price ?? 0),
     unit: product.unit || "1 unit",
-    image: product.image || product.primaryImageUrl || "",
-    img: product.image || product.primaryImageUrl || "",
+    image: normalizeProductImageUrl(product.image || product.primaryImageUrl || ""),
+    img: normalizeProductImageUrl(product.image || product.primaryImageUrl || ""),
     store: storeName,
     categoryName,
     quantity: serverItem.quantity || 1,
@@ -210,22 +217,30 @@ export const customerService = {
   async createAddress(addressData) {
     const payload = mapAddressToBackend(addressData);
     const created = await apiClient.post("/addresses", payload);
-    return mapAddressFromBackend(created);
+    const mapped = mapAddressFromBackend(created);
+    emitAddressesUpdated({ action: "create", address: mapped });
+    return mapped;
   },
 
   async updateAddress(id, addressData) {
     const payload = mapAddressToBackend(addressData);
     const updated = await apiClient.patch(`/addresses/${id}`, payload);
-    return mapAddressFromBackend(updated);
+    const mapped = mapAddressFromBackend(updated);
+    emitAddressesUpdated({ action: "update", address: mapped });
+    return mapped;
   },
 
   async deleteAddress(id) {
-    return apiClient.delete(`/addresses/${id}`);
+    const result = await apiClient.delete(`/addresses/${id}`);
+    emitAddressesUpdated({ action: "delete", id });
+    return result;
   },
 
   async setDefaultAddress(id) {
     const updated = await apiClient.patch(`/addresses/${id}/default`);
-    return mapAddressFromBackend(updated);
+    const mapped = mapAddressFromBackend(updated);
+    emitAddressesUpdated({ action: "setDefault", address: mapped });
+    return mapped;
   },
 
   // --- PROFILE ---
@@ -311,6 +326,32 @@ export const customerService = {
 
   async createPrescription(data) {
     return apiClient.post("/prescriptions", data);
+  },
+
+  async uploadPrescriptionFile({ file, patientName, doctorName, notes }) {
+    const fileDataBase64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+      reader.onerror = () => reject(new Error("Failed to read the selected file."));
+      reader.readAsDataURL(file);
+    });
+
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    return apiClient.post("/prescriptions/upload", {
+      fileName: file.name,
+      fileType: ext,
+      fileDataBase64,
+      patientName: patientName || undefined,
+      doctorName: doctorName || undefined,
+      notes: notes || undefined,
+    });
+  },
+
+  async getPrescriptionFileBlobUrl(id) {
+    const blob = await apiClient.get(`/prescriptions/${id}/file`, {
+      responseType: "blob",
+    });
+    return URL.createObjectURL(blob);
   },
 };
 

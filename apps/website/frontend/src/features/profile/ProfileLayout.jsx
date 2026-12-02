@@ -15,16 +15,18 @@ export default function ProfileLayout({
   const location = useLocation();
 
   const rawName = (user?.fullName || user?.name || "").trim();
-  const displayName = rawName || user?.email || "Account";
-  const displayContact = user?.email || user?.phone || "Not added";
+  const emailStr = (user?.email || "").trim();
+  const emailHandle = emailStr.includes("@") ? emailStr.split("@")[0].trim() : "";
+  const displayName = rawName || emailHandle || "Account";
+  const displayContact = emailStr || (user?.phone || "").trim();
+  const showContactLine = Boolean(displayContact) && displayContact !== displayName;
   const userInitial = (() => {
     if (rawName) {
       const parts = rawName.split(/\s+/).filter(Boolean);
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
       return parts[0][0].toUpperCase();
     }
-    const em = (user?.email || "").trim();
-    return em ? em[0].toUpperCase() : "U";
+    return emailStr ? emailStr[0].toUpperCase() : "U";
   })();
 
   // Logout modal state
@@ -194,8 +196,8 @@ export default function ProfileLayout({
                 {displayName}
               </h2>
 
-              {/* Phone: 14px, #667085 */}
-              {displayContact && (
+              {/* Email / Contact: 14px, #667085 */}
+              {showContactLine && (
                 <p
                   style={{
                     fontSize: "14px",

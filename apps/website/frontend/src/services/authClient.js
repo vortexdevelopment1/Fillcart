@@ -253,6 +253,27 @@ const authClient = {
   },
 
   /**
+   * Fetch authenticated user details from Central Auth
+   * GET /auth/me
+   */
+  async getMe(tokenOverride) {
+    const token = tokenOverride || getAccessToken();
+    if (!token) return null;
+    const response = await authHttp.get("/auth/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = response.data;
+    if (data?.id) {
+      cacheUserIdentity(data.id, {
+        email: data.email || undefined,
+        fullName: data.fullName || undefined,
+        phone: data.phone || undefined,
+      });
+    }
+    return data;
+  },
+
+  /**
    * Terminate authenticated session family
    * POST /auth/logout
    */

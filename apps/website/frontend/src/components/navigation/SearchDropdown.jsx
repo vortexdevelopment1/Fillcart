@@ -70,7 +70,7 @@ export default function SearchDropdown({
     let isMounted = true;
     const handler = setTimeout(async () => {
       const q = query.trim();
-      if (q.length >= 1) {
+      if (q.length >= 2) {
         setLoading(true);
         try {
           const res = await catalogService.search({ q, limit: 12 });
@@ -290,7 +290,15 @@ export default function SearchDropdown({
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-11 h-11 rounded-lg overflow-hidden bg-slate-100 flex-shrink-0 border border-slate-200/60">
-                              <img src={imgSrc} alt={prod.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                              <img
+                                src={imgSrc}
+                                alt={prod.name}
+                                onError={(e) => {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.src = "https://res.cloudinary.com/l44x18ko/image/upload/v1795688066/fillcart/products/placeholder.png";
+                                }}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                              />
                             </div>
                             <div className="min-w-0">
                               <h4 className="text-xs font-extrabold text-[#111925] group-hover:text-[#F5B800] truncate">

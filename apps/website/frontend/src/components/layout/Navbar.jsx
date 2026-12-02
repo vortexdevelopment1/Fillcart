@@ -5,7 +5,7 @@ import {
   Loader2, Check, Store, Bike, Menu, ExternalLink, ArrowRight,
   LayoutGrid, Sparkles, Plus, AlertCircle, Heart
 } from "lucide-react";
-import { useCart } from "../../lib/context/CartContext.jsx";
+import { useCart, buildLocationFromAddress, DEFAULT_GUEST_LOCATION } from "../../lib/context/CartContext.jsx";
 import { useWishlist } from "../../lib/context/WishlistContext.jsx";
 import customerService from "../../services/customerService.js";
 import SearchDropdown from "../navigation/SearchDropdown.jsx";
@@ -58,6 +58,8 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
   const navigate = useNavigate();
   const currentSearchQuery = location.pathname === "/search" ? searchParams.get("q") || "" : "";
   const addressDropdownRef = useRef(null);
+  const userLocationRef = useRef(userLocation);
+  userLocationRef.current = userLocation;
 
   const isNoCategoryNavRoute = [
     "/about",
@@ -155,33 +157,84 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [moreMenuOpen]);
 
-  // Saved addresses (authenticated user)
-  useEffect(() => {
-    let isMounted = true;
-    if (user) {
-      setLoadingAddresses(true);
-      customerService
-        .getAddresses()
-        .then((addrs) => {
-          if (isMounted) {
-            setSavedAddresses(addrs || []);
+  // Saved addresses (authenticated user) + live sync with default address
+  const fetchAndSyncAddresses = useCallback(
+    async ({ forceApplyDefault = false, showSpinner = false } = {}) => {
+      if (!user) {
+        setSavedAddresses([]);
+        setLoadingAddresses(false);
+        return;
+      }
+
+      if (showSpinner) setLoadingAddresses(true);
+      try {
+        const list = (await customerService.getAddresses()) || [];
+        setSavedAddresses(list);
+
+        const defaultAddr = list.find((a) => a.isDefault) || list[0] || null;
+        const currentLoc = userLocationRef.current;
+
+        if (!defaultAddr) {
+          if (currentLoc?.addressId) {
+            changeLocation(DEFAULT_GUEST_LOCATION);
           }
-        })
-        .catch((err) => {
-          console.warn("Could not load navbar addresses:", err);
-          if (isMounted) setSavedAddresses([]);
-        })
-        .finally(() => {
-          if (isMounted) setLoadingAddresses(false);
-        });
-    } else {
-      setSavedAddresses([]);
-      setLoadingAddresses(false);
-    }
-    return () => {
-      isMounted = false;
+          return;
+        }
+
+        const selectedExists = Boolean(
+          currentLoc?.addressId && list.some((a) => a.id === currentLoc.addressId)
+        );
+        const shouldSyncToDefault = forceApplyDefault
+          ? !currentLoc?.isGps
+          : !currentLoc?.isGps &&
+            !currentLoc?.isManualCity &&
+            (!currentLoc?.addressId ||
+              !selectedExists ||
+              !currentLoc?.isManualSelection ||
+              currentLoc.addressId === defaultAddr.id);
+
+        if (shouldSyncToDefault) {
+          const nextLoc = buildLocationFromAddress(defaultAddr, { isManualSelection: false });
+          const isSame =
+            currentLoc?.addressId === nextLoc.addressId &&
+            currentLoc?.city === nextLoc.city &&
+            currentLoc?.pincode === nextLoc.pincode &&
+            currentLoc?.area === nextLoc.area &&
+            currentLoc?.isDefaultAddress === nextLoc.isDefaultAddress &&
+            currentLoc?.isManualSelection === nextLoc.isManualSelection;
+          if (!isSame) {
+            changeLocation(nextLoc);
+          }
+        }
+      } catch (err) {
+        console.warn("Could not load navbar addresses:", err);
+      } finally {
+        setLoadingAddresses(false);
+      }
+    },
+    [user, changeLocation]
+  );
+
+  useEffect(() => {
+    fetchAndSyncAddresses({ forceApplyDefault: false, showSpinner: true });
+  }, [fetchAndSyncAddresses]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleAddressesUpdated = () => {
+      fetchAndSyncAddresses({ forceApplyDefault: true, showSpinner: false });
     };
-  }, [user]);
+    window.addEventListener("fillcarts:addresses-updated", handleAddressesUpdated);
+    return () => {
+      window.removeEventListener("fillcarts:addresses-updated", handleAddressesUpdated);
+    };
+  }, [fetchAndSyncAddresses]);
+
+  useEffect(() => {
+    if (addressDropdownOpen && user) {
+      fetchAndSyncAddresses({ forceApplyDefault: false, showSpinner: false });
+    }
+  }, [addressDropdownOpen, user, fetchAndSyncAddresses]);
 
   // Handle GPS detection
   const handleDetectGps = () => {
@@ -222,18 +275,7 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
   };
 
   const handleSelectAddress = (addr) => {
-    changeLocation({
-      city: addr.city || "Delivery Location",
-      area: addr.addressLine1 || addr.street || addr.locality || addr.city,
-      pincode: addr.pincode || addr.postal_code || "452010",
-      state: addr.state || "M.P.",
-      lat: addr.lat || addr.latitude,
-      lng: addr.lng || addr.longitude,
-      formatted: addr.address_line || `${addr.addressLine1}, ${addr.city}`,
-      isGps: false,
-      addressId: addr.id,
-      isUserSelected: true,
-    });
+    changeLocation(buildLocationFromAddress(addr, { isManualSelection: !addr.isDefault }));
     setAddressDropdownOpen(false);
   };
 
@@ -248,6 +290,7 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
       state: "India",
       formatted: `${customArea.trim() ? customArea.trim() + ", " : ""}${customCity.trim()} (${customPincode.trim()})`,
       isGps: false,
+      isManualCity: true,
       isUserSelected: true,
     });
 
@@ -479,10 +522,11 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
                       </div>
                     ) : savedAddresses.length > 0 ? (
                       savedAddresses.map((addr) => {
-                        const isCurrent =
-                          userLocation?.addressId === addr.id ||
-                          (!userLocation?.isGps &&
-                            userLocation?.area === (addr.addressLine1 || addr.street));
+                        const isCurrent = userLocation?.addressId
+                          ? userLocation.addressId === addr.id
+                          : !userLocation?.isGps &&
+                            !userLocation?.isManualCity &&
+                            Boolean(addr.isDefault);
                         return (
                           <button
                             key={addr.id}

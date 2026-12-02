@@ -96,17 +96,20 @@ export default function ListingProductCard({ product, className = "" }) {
 
   return (
     <article
+      data-testid="listing-product-card"
       style={{
         borderRadius: "24px",
         border: "1px solid #E5E7EB",
         backgroundColor: "#FFFFFF",
+        boxShadow: "0 1px 3px rgba(16, 24, 40, 0.05)",
         fontFamily: "var(--font-inter, 'Inter', sans-serif)",
       }}
-      className={`group w-full max-w-full lg:max-w-[211.5px] min-h-0 lg:min-h-[393.25px] p-2.5 sm:p-3 flex flex-col justify-between overflow-hidden text-left relative transition-all duration-200 hover:-translate-y-[2px] hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)] select-none ${className}`}
+      className={`group w-full max-w-full xl:max-w-[211.5px] h-full min-h-0 lg:min-h-[385px] p-2.5 sm:p-3 flex flex-col justify-between overflow-hidden text-left relative transition-all duration-200 hover:-translate-y-[2px] hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)] select-none ${className}`}
     >
-      <div className="flex flex-col flex-1">
-        {/* 1. IMAGE AREA: width 185.5px, height 224px, radius 16px, letterbox #F3F4F6 */}
+      <div className="flex flex-col flex-1 min-w-0">
+        {/* 1. IMAGE AREA: uniform fixed height, radius 16px, letterbox #F3F4F6 */}
         <div
+          data-testid="card-image-box"
           style={{
             borderRadius: "16px",
             backgroundColor: "#F3F4F6",
@@ -115,7 +118,7 @@ export default function ListingProductCard({ product, className = "" }) {
         >
           <Link
             to={`/product/${slug}`}
-            className="w-full h-full flex items-center justify-center cursor-pointer"
+            className="w-full h-full flex items-center justify-center cursor-pointer px-2.5 pt-10 pb-8 sm:px-3 sm:pt-11 sm:pb-9"
             aria-label={`View details for ${name}`}
           >
             <img
@@ -124,42 +127,41 @@ export default function ListingProductCard({ product, className = "" }) {
               loading="lazy"
               decoding="async"
               onError={() => setImgSrc(fallbackAsset)}
-              className="w-full h-full object-cover object-center select-none transition-transform duration-300 group-hover:scale-105"
+              className="w-full h-full object-contain object-center select-none transition-transform duration-300 group-hover:scale-105"
             />
           </Link>
 
-          {/* Green Discount Badge (top 12px, left 12px) */}
+          {/* Green Discount Badge (top-left inside grey box) */}
           {discountPercent > 0 && (
             <div
               style={{
                 position: "absolute",
-                top: "12px",
-                left: "12px",
+                top: "10px",
+                left: "10px",
                 backgroundColor: "#166534",
                 borderRadius: "9999px",
-                padding: "6px 12px",
                 zIndex: 2,
               }}
-              className="select-none pointer-events-none"
+              className="px-2.5 py-1 sm:px-3 sm:py-1.5 select-none pointer-events-none"
             >
               <span
                 style={{
                   fontFamily: "var(--font-inter, 'Inter', sans-serif)",
                   fontWeight: 700,
-                  fontSize: "12px",
                   lineHeight: "1",
                   letterSpacing: "0.5px",
                   color: "#FFFFFF",
                   textTransform: "uppercase",
                   display: "block",
                 }}
+                className="text-[10px] sm:text-[12px]"
               >
                 {discountPercent}% OFF
               </span>
             </div>
           )}
 
-          {/* Heart Button (top 12px, right 12px): 36x36 circle, white background, 48px touch area */}
+          {/* Heart Button (top-right inside grey box) */}
           <button
             type="button"
             onClick={handleToggleWishlist}
@@ -171,19 +173,17 @@ export default function ListingProductCard({ product, className = "" }) {
             aria-pressed={isWishlisted}
             style={{
               position: "absolute",
-              top: "12px",
-              right: "12px",
-              width: "36px",
-              height: "36px",
+              top: "10px",
+              right: "10px",
               borderRadius: "50%",
               backgroundColor: "#FFFFFF",
               boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
               zIndex: 2,
             }}
-            className="flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101828] after:absolute after:-inset-1.5 after:content-['']"
+            className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101828] after:absolute after:-inset-1.5 after:content-['']"
           >
             <Heart
-              size={18}
+              size={17}
               strokeWidth={2}
               className={`transition-colors ${
                 isWishlisted
@@ -192,46 +192,59 @@ export default function ListingProductCard({ product, className = "" }) {
               }`}
             />
           </button>
-        </div>
 
-        {/* 2. RATING ROW (below image, above title): amber star, 4.8 (3.5K) */}
-        {product.rating && (
-          <div className="mt-3 flex items-center gap-1.5 select-none">
-            <Star
-              size={14}
-              className="fill-[#F59E0B] text-[#F59E0B] shrink-0"
-            />
-            <span
+          {/* Rating Pill (bottom-left INSIDE grey box) */}
+          {product.rating && (
+            <div
+              data-testid="card-rating-chip"
               style={{
-                fontFamily: "var(--font-inter, 'Inter', sans-serif)",
-                fontWeight: 600,
-                fontSize: "13px",
-                lineHeight: "16px",
-                color: "#111827",
+                position: "absolute",
+                bottom: "8px",
+                left: "8px",
+                backgroundColor: "rgba(255, 255, 255, 0.96)",
+                borderRadius: "9999px",
+                padding: "3px 8px",
+                boxShadow: "0 1px 2px rgba(0, 0, 0, 0.06)",
+                zIndex: 2,
               }}
+              className="flex items-center gap-1 select-none pointer-events-none max-w-[calc(100%-16px)]"
             >
-              {product.rating}
-            </span>
-            {product.ratingCount && (
+              <Star
+                size={12}
+                className="fill-[#F59E0B] text-[#F59E0B] shrink-0"
+              />
               <span
                 style={{
                   fontFamily: "var(--font-inter, 'Inter', sans-serif)",
-                  fontWeight: 500,
-                  fontSize: "13px",
+                  fontWeight: 600,
+                  fontSize: "12px",
                   lineHeight: "16px",
-                  color: "#6B7280",
+                  color: "#111827",
                 }}
               >
-                ({product.ratingCount})
+                {product.rating}
               </span>
-            )}
-          </div>
-        )}
+              {product.ratingCount && (
+                <span
+                  style={{
+                    fontFamily: "var(--font-inter, 'Inter', sans-serif)",
+                    fontWeight: 500,
+                    fontSize: "11px",
+                    lineHeight: "16px",
+                    color: "#6B7280",
+                  }}
+                >
+                  ({product.ratingCount})
+                </span>
+              )}
+            </div>
+          )}
+        </div>
 
-        {/* 3. NAME: Inter 700, 16px, line-height 24.75px, letter-spacing -0.45px, color #111827 */}
+        {/* 2. NAME: Inter 700, 16px, line-height 22px, letter-spacing -0.45px, color #111827 */}
         <Link
           to={`/product/${slug}`}
-          className="block mt-2 group-hover:text-[#B45309] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#111827]"
+          className="block mt-3 group-hover:text-[#B45309] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#111827]"
         >
           <h3
             title={name}
@@ -249,12 +262,13 @@ export default function ListingProductCard({ product, className = "" }) {
           </h3>
         </Link>
 
-        {/* 4. UNIT + OPTIONS ROW (gap 8px, height 20px, mt 1.5) */}
+        {/* 3. UNIT + OPTIONS ROW (gap 6px, height 20px, mt 1.5) */}
         <div
           style={{ height: "20px" }}
-          className="mt-1.5 flex items-center gap-2"
+          className="mt-1.5 flex items-center gap-1.5 min-w-0 overflow-hidden"
         >
           <span
+            title={unit}
             style={{
               fontFamily: "var(--font-inter, 'Inter', sans-serif)",
               fontWeight: 500,
@@ -263,47 +277,48 @@ export default function ListingProductCard({ product, className = "" }) {
               letterSpacing: "0px",
               color: "#4B5563",
             }}
+            className="truncate min-w-0"
           >
             {unit}
           </span>
 
-          {/* Small grey dot (4px, #9CA3AF) */}
-          <span
-            style={{
-              width: "4px",
-              height: "4px",
-              borderRadius: "50%",
-              backgroundColor: "#9CA3AF",
-            }}
-            className="shrink-0"
-          />
-
-          {/* "N options" link in blue #2563EB */}
-          {product.optionsCount && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-              style={{
-                fontFamily: "var(--font-inter, 'Inter', sans-serif)",
-                fontWeight: 600,
-                fontSize: "14px",
-                lineHeight: "20px",
-                color: "#2563EB",
-              }}
-              className="hover:underline cursor-pointer p-0 bg-transparent border-0 shrink-0"
-            >
-              {product.optionsCount}{" "}
-              {product.optionsCount === 1 ? "option" : "options"}
-            </button>
+          {/* Small grey dot + "N options" link in blue #2563EB */}
+          {Boolean(product.optionsCount) && (
+            <>
+              <span
+                style={{
+                  width: "4px",
+                  height: "4px",
+                  borderRadius: "50%",
+                  backgroundColor: "#9CA3AF",
+                }}
+                className="shrink-0"
+              />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                style={{
+                  fontFamily: "var(--font-inter, 'Inter', sans-serif)",
+                  fontWeight: 600,
+                  fontSize: "14px",
+                  lineHeight: "20px",
+                  color: "#2563EB",
+                }}
+                className="hover:underline cursor-pointer p-0 bg-transparent border-0 shrink-0 whitespace-nowrap"
+              >
+                {product.optionsCount}{" "}
+                {product.optionsCount === 1 ? "option" : "options"}
+              </button>
+            </>
           )}
         </div>
 
-        {/* 5. DISCOUNT TEXT: "15% off" in green #16803C (Inter 600, 14px, lh 20px) */}
-        {discountPercent > 0 && (
-          <div className="mt-1" style={{ height: "20px" }}>
+        {/* 4. DISCOUNT TEXT: reserved 20px slot for uniform card alignment */}
+        <div className="mt-1" style={{ height: "20px" }}>
+          {discountPercent > 0 && (
             <span
               style={{
                 fontFamily: "var(--font-inter, 'Inter', sans-serif)",
@@ -316,8 +331,8 @@ export default function ListingProductCard({ product, className = "" }) {
             >
               {discountPercent}% off
             </span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* 5. PRICING ROW */}
