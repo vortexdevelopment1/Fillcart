@@ -1,5 +1,5 @@
 import axios from "axios";
-import authClient, { getAccessToken, clearAccessToken } from "./authClient.js";
+import authClient, { getAccessToken, clearAccessToken, canAttemptSilentRefresh } from "./authClient.js";
 import { API_URL } from "./config.js";
 
 // Canonical Customer Website Backend API URL (Default: http://127.0.0.1:4100/api/v1)
@@ -88,7 +88,8 @@ http.interceptors.response.use(
       error.response &&
       error.response.status === 401 &&
       originalRequest &&
-      !originalRequest._retry
+      !originalRequest._retry &&
+      (getAccessToken() || canAttemptSilentRefresh())
     ) {
       originalRequest._retry = true;
       try {

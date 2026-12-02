@@ -27,8 +27,18 @@ function formatWishlistItem(item) {
 }
 
 export function WishlistProvider({ children }) {
-  const { user, setShowLoginModal } = useCart() || {};
-  const [wishlist, setWishlist] = useState([]);
+  const { user, loadingUser, setShowLoginModal } = useCart() || {};
+  const [wishlist, setWishlist] = useState(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const stored = localStorage.getItem(GUEST_WISHLIST_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -72,6 +82,7 @@ export function WishlistProvider({ children }) {
   const prevUserRef = useRef(null);
 
   useEffect(() => {
+    if (loadingUser) return;
     let isMounted = true;
 
     async function syncOnLogin() {
@@ -108,14 +119,14 @@ export function WishlistProvider({ children }) {
     return () => {
       isMounted = false;
     };
-  }, [user, fetchWishlist]);
+  }, [user, loadingUser, fetchWishlist]);
 
   // Persist guest wishlist to localStorage when not authenticated
   useEffect(() => {
-    if (!user) {
+    if (!loadingUser && !user) {
       localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(wishlist));
     }
-  }, [wishlist, user]);
+  }, [wishlist, user, loadingUser]);
 
   /**
    * Check if a product ID or slug is in wishlist

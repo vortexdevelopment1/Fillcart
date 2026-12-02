@@ -23,7 +23,17 @@ export function CartProvider({ children }) {
   const setUser = setAuthUser;
   const loadingUser = authLoading;
 
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem(GUEST_CART_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
   const [serverCartRaw, setServerCartRaw] = useState(null);
   const [cartLoading, setCartLoading] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -108,6 +118,7 @@ export function CartProvider({ children }) {
   const prevUserRef = useRef(null);
 
   useEffect(() => {
+    if (authLoading) return;
     let isMounted = true;
 
     async function syncOnAuthChange() {
@@ -163,7 +174,10 @@ export function CartProvider({ children }) {
           if (isMounted) setCartLoading(false);
         }
       } else {
-        // User logged out: clear state and read guest localStorage
+        // Guest or logged out: hydrate from guest localStorage
+        if (prevUserRef.current) {
+          applyServerCart(null);
+        }
         const guestRaw = localStorage.getItem(GUEST_CART_KEY);
         if (guestRaw) {
           try {
@@ -175,24 +189,23 @@ export function CartProvider({ children }) {
           } catch (e) {}
         }
         setCart([]);
-        applyServerCart(null);
       }
     }
 
-    prevUserRef.current = user;
     syncOnAuthChange();
+    prevUserRef.current = user;
 
     return () => {
       isMounted = false;
     };
-  }, [user, applyServerCart]);
+  }, [user, authLoading, applyServerCart]);
 
   // Persist guest cart changes to localStorage when not authenticated
   useEffect(() => {
-    if (!user) {
+    if (!authLoading && !user) {
       localStorage.setItem(GUEST_CART_KEY, JSON.stringify(cart));
     }
-  }, [cart, user]);
+  }, [cart, user, authLoading]);
 
   /**
    * Add Item to Cart

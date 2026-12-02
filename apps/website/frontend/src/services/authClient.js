@@ -42,6 +42,8 @@ export const clearAccessToken = () => {
 
 // Fallback storage key for refresh token (used across page reloads on HTTP 127.0.0.1 where __Host- cookies are rejected without TLS)
 const REFRESH_TOKEN_STORAGE_KEY = "fillcart_rt_fallback";
+// Non-secret hint flag indicating an active HTTPS session so pure guests skip /auth/refresh on boot
+const SESSION_HINT_STORAGE_KEY = "fillcart_session_hint";
 
 export const getFallbackRefreshToken = () => {
   if (typeof window === "undefined" || !window.sessionStorage) return null;
@@ -65,6 +67,36 @@ export const setFallbackRefreshToken = (token) => {
 
 export const clearFallbackRefreshToken = () => {
   setFallbackRefreshToken(null);
+};
+
+export const setSessionHint = (active) => {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    if (active) {
+      localStorage.setItem(SESSION_HINT_STORAGE_KEY, "1");
+    } else {
+      localStorage.removeItem(SESSION_HINT_STORAGE_KEY);
+    }
+  } catch {}
+};
+
+export const hasSessionHint = () => {
+  if (typeof window === "undefined" || !window.localStorage) return false;
+  try {
+    return localStorage.getItem(SESSION_HINT_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+export const canAttemptSilentRefresh = () => {
+  if (isTokenFresh()) return true;
+  if (getFallbackRefreshToken()) return true;
+  // On HTTPS, HttpOnly __Host-fillcart-rt cookie can restore a session across tabs when hint is set
+  if (typeof window !== "undefined" && window.location?.protocol === "https:" && hasSessionHint()) {
+    return true;
+  }
+  return false;
 };
 
 export const isTokenFresh = () => {
@@ -131,6 +163,7 @@ const authClient = {
     });
     if (response.data?.accessToken) {
       setAccessToken(response.data.accessToken);
+      setSessionHint(true);
     }
     if (response.data?.refreshToken) {
       setFallbackRefreshToken(response.data.refreshToken);
@@ -149,6 +182,7 @@ const authClient = {
     });
     if (response.data?.accessToken) {
       setAccessToken(response.data.accessToken);
+      setSessionHint(true);
     }
     if (response.data?.refreshToken) {
       setFallbackRefreshToken(response.data.refreshToken);
@@ -166,6 +200,7 @@ const authClient = {
     const response = await authHttp.post("/auth/refresh", payload);
     if (response.data?.accessToken) {
       setAccessToken(response.data.accessToken);
+      setSessionHint(true);
     }
     if (response.data?.refreshToken) {
       setFallbackRefreshToken(response.data.refreshToken);
@@ -187,6 +222,7 @@ const authClient = {
     } finally {
       clearAccessToken();
       clearFallbackRefreshToken();
+      setSessionHint(false);
     }
   },
 
@@ -230,6 +266,7 @@ const authClient = {
           const res = await authHttp.post("/auth/refresh", payload);
           if (res.data?.accessToken) {
             setAccessToken(res.data.accessToken);
+            setSessionHint(true);
             if (res.data?.refreshToken) {
               setFallbackRefreshToken(res.data.refreshToken);
             }
@@ -239,6 +276,7 @@ const authClient = {
         } catch (err) {
           clearAccessToken();
           clearFallbackRefreshToken();
+          setSessionHint(false);
           notifySessionExpired(err);
           throw err;
         }

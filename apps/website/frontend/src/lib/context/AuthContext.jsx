@@ -5,6 +5,7 @@ import authClient, {
   clearAccessToken,
   parseJwtPayload,
   onSessionExpired,
+  canAttemptSilentRefresh,
 } from "../../services/authClient.js";
 import { setOnUnauthorized } from "../../services/apiClient.js";
 
@@ -59,6 +60,11 @@ export function AuthProvider({ children }) {
     silentRefreshTriggered.current = true;
 
     const restoreSession = async () => {
+      if (!canAttemptSilentRefresh()) {
+        updateSession(null);
+        setLoading(false);
+        return;
+      }
       try {
         const refreshedToken = await authClient.refreshAccessToken();
         if (refreshedToken) {
