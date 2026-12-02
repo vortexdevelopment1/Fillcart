@@ -276,6 +276,7 @@ export default function ProfilePrescriptions() {
           const isVerified = statusStr.includes("verif");
           const isPending = statusStr.includes("pend");
           const isExpired = statusStr.includes("expir");
+          const isRejected = statusStr.includes("reject") || statusStr.includes("declined");
 
           return (
             <div

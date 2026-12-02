@@ -36,6 +36,9 @@ export default function AppKartHome() {
   const [loadingHome, setLoadingHome] = useState(true);
   const [homeError, setHomeError] = useState(null);
 
+  const loadingChill = loadingHome;
+  const chillError = homeError;
+
   const fetchStores = useCallback(async () => {
     setLoadingStores(true);
     setStoreError(null);
