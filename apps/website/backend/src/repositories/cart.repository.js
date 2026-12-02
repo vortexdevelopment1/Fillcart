@@ -38,20 +38,42 @@ export class CartRepository {
       });
 
       if (!cart) {
-        cart = await prisma.cart.create({
-          data: { userId },
-          include: {
-            items: {
-              include: {
-                product: {
-                  include: {
-                    store: { select: { id: true, name: true, slug: true } },
+        try {
+          cart = await prisma.cart.create({
+            data: { userId },
+            include: {
+              items: {
+                include: {
+                  product: {
+                    include: {
+                      store: { select: { id: true, name: true, slug: true } },
+                    },
                   },
                 },
               },
             },
-          },
-        });
+          });
+        } catch (err) {
+          if (err?.code === "P2002") {
+            cart = await prisma.cart.findUnique({
+              where: { userId },
+              include: {
+                items: {
+                  include: {
+                    product: {
+                      include: {
+                        store: { select: { id: true, name: true, slug: true } },
+                      },
+                    },
+                  },
+                  orderBy: { createdAt: "asc" },
+                },
+              },
+            });
+          } else {
+            throw err;
+          }
+        }
       }
 
       return cart;
@@ -74,24 +96,33 @@ export class CartRepository {
 
   async addItem(cartId, productId, quantity) {
     if (prisma.cartItem) {
-      return prisma.cartItem.upsert({
-        where: { cartId_productId: { cartId, productId } },
-        update: {
-          quantity: { increment: quantity },
-        },
-        create: {
-          cartId,
-          productId,
-          quantity,
-        },
-        include: {
-          product: {
-            include: {
-              store: { select: { id: true, name: true, slug: true } },
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          return await prisma.cartItem.upsert({
+            where: { cartId_productId: { cartId, productId } },
+            update: {
+              quantity: { increment: quantity },
             },
-          },
-        },
-      });
+            create: {
+              cartId,
+              productId,
+              quantity,
+            },
+            include: {
+              product: {
+                include: {
+                  store: { select: { id: true, name: true, slug: true } },
+                },
+              },
+            },
+          });
+        } catch (err) {
+          if (err?.code === "P2002" && attempt < 2) {
+            continue;
+          }
+          throw err;
+        }
+      }
     }
 
     // In-memory fallback
@@ -105,6 +136,66 @@ export class CartRepository {
         cartId,
         productId,
         quantity: Math.min(20, quantity),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      fallbackCartItems.set(key, item);
+    }
+    return item;
+  }
+
+  /**
+   * Race-safe, idempotent merge upsert: avoids P2002 under concurrent calls and
+   * preserves max(existing, incoming) quantity instead of doubling on retries.
+   */
+  async mergeItem(cartId, productId, quantity) {
+    const safeQty = Math.min(20, Math.max(1, quantity));
+
+    if (prisma.cartItem) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          return await prisma.$transaction(async (tx) => {
+            const existing = await tx.cartItem.findUnique({
+              where: { cartId_productId: { cartId, productId } },
+            });
+            if (existing) {
+              const targetQty = Math.min(20, Math.max(existing.quantity, safeQty));
+              if (targetQty === existing.quantity) {
+                return existing;
+              }
+              return tx.cartItem.update({
+                where: { id: existing.id },
+                data: { quantity: targetQty },
+              });
+            }
+            return tx.cartItem.create({
+              data: {
+                cartId,
+                productId,
+                quantity: safeQty,
+              },
+            });
+          });
+        } catch (err) {
+          if (err?.code === "P2002" && attempt < 2) {
+            continue;
+          }
+          throw err;
+        }
+      }
+    }
+
+    // In-memory fallback
+    const key = `${cartId}_${productId}`;
+    let item = fallbackCartItems.get(key);
+    if (item) {
+      item.quantity = Math.min(20, Math.max(item.quantity, safeQty));
+    } else {
+      item = {
+        id: randomUUID(),
+        cartId,
+        productId,
+        quantity: safeQty,
         createdAt: new Date(),
         updatedAt: new Date(),
       };

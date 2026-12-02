@@ -350,9 +350,10 @@ All cart routes require customer authentication (`Authorization: Bearer <jwt>`).
 
 #### `PATCH /api/v1/cart/items/:id`
 * **Body:** `{ quantity: number (0-20) }` (quantity 0 removes item).
+* **Success Response (200):** Returns updated cart state (`items`, `subtotal`, `totalItems`, `deliveryFee`, `tax`, `discount`, `total`, `appliedCouponCode`, `appliedCoupon`).
 
 #### `DELETE /api/v1/cart/items/:id`
-* **Success Response (200):** Removes item from cart.
+* **Success Response (200):** Removes item from cart and returns the full updated cart state (`items`, `subtotal`, `totalItems`, `deliveryFee`, `tax`, `discount`, `total`, `appliedCouponCode`, `appliedCoupon`) matching `GET /api/v1/cart`.
 
 #### `POST /api/v1/cart/merge`
 * **Body (`mergeCartSchema`):**
@@ -364,10 +365,10 @@ All cart routes require customer authentication (`Authorization: Bearer <jwt>`).
     ]
   }
   ```
-* **Success Response (200):** Returns merged server cart.
+* **Success Response (200):** Idempotently merges items into server cart (race-safe on concurrent requests without duplicating quantities) and returns the merged server cart.
 
 #### `DELETE /api/v1/cart`
-* **Success Response (200):** Clears all items in customer's cart.
+* **Success Response (200):** Clears all items in customer's cart and returns empty cart state (`items: []`, totals `0`, and `message`).
 
 ---
 

@@ -139,18 +139,21 @@ export class CartService {
     }
 
     await this.cartRepo.removeItem(itemId, cart.id);
-    return { message: "Item removed from cart" };
+    return this.getCart(userId);
   }
 
   async clearCart(userId) {
     const cart = await this.cartRepo.getOrCreateCart(userId);
     await this.cartRepo.clearCart(cart.id);
-    return { message: "Cart cleared successfully" };
+    const emptyCart = await this.getCart(userId);
+    return { ...emptyCart, message: "Cart cleared successfully" };
   }
 
   async mergeCart(userId, items) {
     const cart = await this.cartRepo.getOrCreateCart(userId);
 
+    // Deduplicate incoming items by resolved product.id (keep max quantity, clamped 1..20)
+    const desiredByProduct = new Map();
     for (const it of items) {
       let product = null;
       if (it.productId) {
@@ -162,7 +165,12 @@ export class CartService {
       if (!product) continue;
 
       const qty = Math.min(20, Math.max(1, it.quantity || 1));
-      await this.cartRepo.addItem(cart.id, product.id, qty);
+      const prev = desiredByProduct.get(product.id) || 0;
+      desiredByProduct.set(product.id, Math.max(prev, qty));
+    }
+
+    for (const [productId, qty] of desiredByProduct.entries()) {
+      await this.cartRepo.mergeItem(cart.id, productId, qty);
     }
 
     return this.getCart(userId);

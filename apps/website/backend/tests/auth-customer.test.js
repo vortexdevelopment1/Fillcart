@@ -283,6 +283,100 @@ describe("Customer Authentication & Protected State APIs", () => {
       expect(found).toBe(false);
     });
 
+    it("should return remaining full cart when deleting one of two items", async () => {
+      const products = await prisma.product.findMany({
+        where: { isActive: true, inStock: true, countInStock: { gte: 5 } },
+        take: 2,
+      });
+      expect(products.length).toBe(2);
+      const [prod1, prod2] = products;
+
+      await request(app)
+        .delete("/api/v1/cart")
+        .set("Authorization", `Bearer ${userAToken}`);
+
+      const add1 = await request(app)
+        .post("/api/v1/cart/items")
+        .set("Authorization", `Bearer ${userAToken}`)
+        .send({ slug: prod1.slug, quantity: 1 });
+      expect(add1.status).toBe(200);
+
+      const add2 = await request(app)
+        .post("/api/v1/cart/items")
+        .set("Authorization", `Bearer ${userAToken}`)
+        .send({ slug: prod2.slug, quantity: 2 });
+      expect(add2.status).toBe(200);
+      expect(add2.body.data.items.length).toBe(2);
+
+      const itemToRemove = add2.body.data.items.find(
+        (i) => i.productId === prod1.id || i.slug === prod1.slug
+      ) || add2.body.data.items[0];
+
+      const delRes = await request(app)
+        .delete(`/api/v1/cart/items/${itemToRemove.id}`)
+        .set("Authorization", `Bearer ${userAToken}`);
+
+      expect(delRes.status).toBe(200);
+      expect(delRes.body.success).toBe(true);
+      expect(Array.isArray(delRes.body.data.items)).toBe(true);
+      expect(delRes.body.data.items.length).toBe(1);
+      expect(delRes.body.data.items[0].id).not.toBe(itemToRemove.id);
+      expect(typeof delRes.body.data.subtotal).toBe("number");
+      expect(delRes.body.data.subtotal).toBeGreaterThan(0);
+      expect(delRes.body.data.totalItems).toBe(delRes.body.data.items[0].quantity);
+    });
+
+    it("should handle concurrent cart/merge calls idempotently without P2002 500", async () => {
+      const products = await prisma.product.findMany({
+        where: { isActive: true, inStock: true, countInStock: { gte: 5 } },
+        take: 2,
+      });
+      expect(products.length).toBe(2);
+      const [prod1, prod2] = products;
+
+      await request(app)
+        .delete("/api/v1/cart")
+        .set("Authorization", `Bearer ${userAToken}`);
+
+      const payload = {
+        items: [
+          { slug: prod1.slug, quantity: 2 },
+          { slug: prod2.slug, quantity: 3 },
+        ],
+      };
+
+      const [res1, res2] = await Promise.all([
+        request(app)
+          .post("/api/v1/cart/merge")
+          .set("Authorization", `Bearer ${userAToken}`)
+          .send(payload),
+        request(app)
+          .post("/api/v1/cart/merge")
+          .set("Authorization", `Bearer ${userAToken}`)
+          .send(payload),
+      ]);
+
+      expect(res1.status).toBe(200);
+      expect(res2.status).toBe(200);
+
+      const finalCart = await request(app)
+        .get("/api/v1/cart")
+        .set("Authorization", `Bearer ${userAToken}`);
+
+      expect(finalCart.status).toBe(200);
+      expect(finalCart.body.data.items.length).toBe(2);
+      const item1 = finalCart.body.data.items.find(
+        (i) => i.productId === prod1.id || i.slug === prod1.slug
+      );
+      const item2 = finalCart.body.data.items.find(
+        (i) => i.productId === prod2.id || i.slug === prod2.slug
+      );
+      expect(item1).toBeDefined();
+      expect(item2).toBeDefined();
+      expect(item1.quantity).toBe(2);
+      expect(item2.quantity).toBe(3);
+    });
+
     it("should clear User A's entire cart", async () => {
       const res = await request(app)
         .delete("/api/v1/cart")
