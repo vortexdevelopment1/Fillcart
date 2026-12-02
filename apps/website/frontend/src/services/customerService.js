@@ -113,6 +113,16 @@ export function mapAddressToBackend(form) {
  */
 export function mapCartItemFromBackend(serverItem) {
   const product = serverItem.product || {};
+  const storeName =
+    typeof product.store === "string"
+      ? product.store
+      : product.store?.name || product.storeName || "";
+  const categoryName =
+    typeof product.categoryName === "string"
+      ? product.categoryName
+      : typeof product.category === "string"
+      ? product.category
+      : product.category?.name || "";
   return {
     id: product.id || serverItem.productId || serverItem.id,
     itemId: serverItem.id,
@@ -124,6 +134,8 @@ export function mapCartItemFromBackend(serverItem) {
     unit: product.unit || "1 unit",
     image: product.image || product.primaryImageUrl || "",
     img: product.image || product.primaryImageUrl || "",
+    store: storeName,
+    categoryName,
     quantity: serverItem.quantity || 1,
     product,
   };

@@ -6,9 +6,39 @@ const WishlistContext = createContext(null);
 
 const GUEST_WISHLIST_KEY = "fillcarts_guest_wishlist";
 
+function extractDisplayString(val) {
+  if (!val) return "";
+  if (typeof val === "string") return val;
+  if (typeof val === "object") {
+    return val.name || val.title || val.slug || "";
+  }
+  return String(val);
+}
+
 function formatWishlistItem(item) {
   if (!item) return null;
   const product = item.product || {};
+  const storeName =
+    extractDisplayString(product.store) ||
+    extractDisplayString(item.store) ||
+    product.storeName ||
+    "";
+  const brandName =
+    extractDisplayString(product.brand) ||
+    extractDisplayString(item.brand) ||
+    "";
+  const categoryName =
+    product.categoryName ||
+    extractDisplayString(product.category) ||
+    extractDisplayString(item.categoryName) ||
+    extractDisplayString(item.category) ||
+    "";
+  const categoryKey =
+    product.categoryKey ||
+    (typeof product.category === "object" ? product.category?.slug || "" : "") ||
+    item.categoryKey ||
+    "";
+
   return {
     ...product,
     id: product.id || item.productId || item.id,
@@ -19,9 +49,10 @@ function formatWishlistItem(item) {
     price: Number(product.price ?? item.price ?? 0),
     mrp: Number(product.mrp ?? product.oldPrice ?? item.mrp ?? 0),
     image: product.image || product.primaryImageUrl || item.image || "",
-    store: product.store || item.store || "",
-    categoryKey: product.categoryKey || item.categoryKey || "",
-    categoryName: product.categoryName || item.categoryName || "",
+    store: storeName,
+    brand: brandName,
+    categoryKey,
+    categoryName,
     wishlistedAt: item.createdAt || new Date().toISOString(),
   };
 }
@@ -172,6 +203,9 @@ export function WishlistProvider({ children }) {
             id: prodId || slug,
             productId: prodId,
             slug,
+            store: extractDisplayString(product.store) || product.storeName || "",
+            brand: extractDisplayString(product.brand) || "",
+            categoryName: product.categoryName || extractDisplayString(product.category) || "",
             wishlistedAt: new Date().toISOString(),
           },
           ...prev,

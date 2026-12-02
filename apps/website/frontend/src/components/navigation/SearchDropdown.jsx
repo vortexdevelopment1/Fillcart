@@ -297,8 +297,10 @@ export default function SearchDropdown({
                                 {prod.name}
                               </h4>
                               <div className="flex items-center gap-2 text-[10px] text-slate-400 font-semibold mt-0.5">
-                                <span className="text-[#111925] font-bold bg-[#F4F5F8] px-1.5 py-0.2 rounded">{prod.categoryName}</span>
-                                <span>• {prod.store}</span>
+                                <span className="text-[#111925] font-bold bg-[#F4F5F8] px-1.5 py-0.2 rounded">
+                                  {typeof prod.categoryName === "string" ? prod.categoryName : prod.categoryName?.name || ""}
+                                </span>
+                                <span>• {typeof prod.store === "string" ? prod.store : prod.store?.name || ""}</span>
                                 <span className="flex items-center gap-0.5 text-amber-600 font-bold">
                                   <Star size={9} className="fill-amber-400 text-amber-400" />
                                   {prod.rating}

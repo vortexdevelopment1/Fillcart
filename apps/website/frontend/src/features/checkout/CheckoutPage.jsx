@@ -147,16 +147,18 @@ export default function CheckoutPage() {
     }
   }, [user, loadingUser, navigate]);
 
-  // 2. Initialize and sync local cart with server on load
+  // 2. Initialize and sync local cart with server on load (StrictMode-safe shared promise guard)
+  const syncPromiseRef = useRef(null);
+
   useEffect(() => {
+    if (loadingUser || !user) return;
+
     let isMounted = true;
+    setSyncingCart(true);
+    setCartSyncError("");
 
-    async function syncCartToServer() {
-      if (!user) return;
-      setSyncingCart(true);
-      setCartSyncError("");
-
-      try {
+    if (!syncPromiseRef.current || syncPromiseRef.current.userId !== user.id) {
+      const promise = (async () => {
         // If local cart is completely empty, user shouldn't checkout
         if (!cart || cart.length === 0) {
           // Check if there's an ongoing active payment session in sessionStorage
@@ -170,13 +172,7 @@ export default function CheckoutPage() {
               const payment = await apiClient.get(`/payments/${savedPaymentId}`);
               const order = await apiClient.get(`/orders/${savedOrderNumber || savedOrderId}`);
               if (order?.status === "PAYMENT_PENDING" && payment?.status === "OTP_PENDING") {
-                if (isMounted) {
-                  setActiveOrder(order);
-                  setActivePayment(payment);
-                  setCurrentStep(4);
-                  setSyncingCart(false);
-                  return;
-                }
+                return { kind: "restore", order, payment };
               }
             } catch (err) {
               sessionStorage.removeItem("checkout_active_order_id");
@@ -185,13 +181,10 @@ export default function CheckoutPage() {
             }
           }
 
-          if (isMounted) {
-            setSyncingCart(false);
-          }
-          return;
+          return { kind: "empty" };
         }
 
-        // 1. Replace server cart: First DELETE /cart
+        // 1. Replace server cart sequentially: First DELETE /cart, then POST /cart/merge
         try {
           await apiClient.delete("/cart");
         } catch (e) {
@@ -217,30 +210,41 @@ export default function CheckoutPage() {
 
         // 4. Fetch authoritative server cart totals
         const authoritativeCart = await apiClient.get("/cart");
-        if (isMounted) {
-          setServerCart(authoritativeCart);
+        return { kind: "synced", authoritativeCart, expectedLength: cart.length };
+      })();
 
-          // Check if items count or availability differs
-          if (authoritativeCart?.items?.length !== cart.length) {
+      syncPromiseRef.current = { userId: user.id, promise };
+    }
+
+    syncPromiseRef.current.promise
+      .then((result) => {
+        if (!isMounted || !result) return;
+        if (result.kind === "restore") {
+          setActiveOrder(result.order);
+          setActivePayment(result.payment);
+          setCurrentStep(4);
+        } else if (result.kind === "synced") {
+          setServerCart(result.authoritativeCart);
+          if (result.authoritativeCart?.items?.length !== result.expectedLength) {
             setItemsChangedWarning(true);
           }
         }
-      } catch (err) {
+      })
+      .catch((err) => {
         if (isMounted) {
           setCartSyncError(err?.message || "Failed to sync cart with server. Please refresh.");
         }
-      } finally {
+      })
+      .finally(() => {
         if (isMounted) {
           setSyncingCart(false);
         }
-      }
-    }
+      });
 
-    syncCartToServer();
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user, loadingUser]);
 
   // 3. Load user addresses & payment methods
   useEffect(() => {

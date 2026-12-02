@@ -1122,7 +1122,7 @@ export default function StoreDetailPage() {
               </li>
               <li aria-current="page">
                 <span className="font-semibold text-[#111827]">
-                  {store.category || "Grocery"}
+                  {(typeof store.category === "string" ? store.category : store.category?.name) || "Grocery"}
                 </span>
               </li>
             </ol>

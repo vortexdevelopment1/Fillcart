@@ -72,11 +72,16 @@ export default function WishlistPage() {
   // Filter items by category & search term
   const filteredWishlist = wishlist.filter((item) => {
     if (!item) return false;
+    const itemStore = typeof item.store === "string" ? item.store : item.store?.name || "";
+    const itemCategoryName =
+      typeof item.categoryName === "string"
+        ? item.categoryName
+        : item.categoryName?.name || item.category?.name || "";
     const matchesSearch =
       !searchFilter.trim() ||
       item.name?.toLowerCase().includes(searchFilter.toLowerCase()) ||
-      item.store?.toLowerCase().includes(searchFilter.toLowerCase()) ||
-      item.categoryName?.toLowerCase().includes(searchFilter.toLowerCase());
+      itemStore.toLowerCase().includes(searchFilter.toLowerCase()) ||
+      itemCategoryName.toLowerCase().includes(searchFilter.toLowerCase());
 
     const matchesCategory =
       selectedCategory === "all" ||
@@ -337,7 +342,7 @@ export default function WishlistPage() {
                           <div className="flex items-center justify-between text-[10px] font-semibold text-[#6B7280] mb-0.5">
                             <span className="truncate flex items-center gap-1">
                               <Store size={10} className="text-[#111925]" />
-                              {item.store || "Fresh Mart"}
+                              {(typeof item.store === "string" ? item.store : item.store?.name) || "Fresh Mart"}
                             </span>
                             <span>{item.unit || "1 Pack"}</span>
                           </div>

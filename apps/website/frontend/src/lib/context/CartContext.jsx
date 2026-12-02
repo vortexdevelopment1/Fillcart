@@ -78,44 +78,71 @@ export function CartProvider({ children }) {
   };
 
   /**
-   * Helper to unpack server cart payload into context state
+   * Helper to unpack server cart payload into context state.
+   * Defensive: if a non-null response omits `items`, refetch GET /cart instead
+   * of wiping UI state to empty.
    */
-  const applyServerCart = useCallback((serverCart) => {
-    if (!serverCart) {
-      setCart([]);
-      setServerCartRaw(null);
-      setServerTotals({
-        subtotal: 0,
-        totalItems: 0,
-        deliveryFee: 0,
-        tax: 0,
-        discount: 0,
-        total: 0,
-        appliedCoupon: null,
-        appliedCouponCode: null,
-      });
-      return;
-    }
-
-    setServerCartRaw(serverCart);
-    const formattedItems = (serverCart.items || []).map(mapCartItemFromBackend);
-    setCart(formattedItems);
+  const resetCartState = useCallback(() => {
+    setCart([]);
+    setServerCartRaw(null);
     setServerTotals({
-      subtotal: Number(serverCart.subtotal || 0),
-      totalItems: Number(serverCart.totalItems || formattedItems.reduce((acc, it) => acc + (it.quantity || 1), 0)),
-      deliveryFee: Number(serverCart.deliveryFee || 0),
-      tax: Number(serverCart.tax || 0),
-      discount: Number(serverCart.discount || 0),
-      total: Number(serverCart.total || 0),
-      appliedCoupon: serverCart.appliedCoupon || null,
-      appliedCouponCode: serverCart.appliedCouponCode || null,
+      subtotal: 0,
+      totalItems: 0,
+      deliveryFee: 0,
+      tax: 0,
+      discount: 0,
+      total: 0,
+      appliedCoupon: null,
+      appliedCouponCode: null,
     });
   }, []);
 
+  const applyServerCart = useCallback(
+    async (serverCart) => {
+      if (!serverCart) {
+        resetCartState();
+        return;
+      }
+
+      let resolved = serverCart;
+      if (!Array.isArray(resolved.items)) {
+        try {
+          const refetched = await customerService.getCart();
+          if (refetched && Array.isArray(refetched.items)) {
+            resolved = refetched;
+          } else {
+            return;
+          }
+        } catch {
+          return;
+        }
+      }
+
+      setServerCartRaw(resolved);
+      const formattedItems = resolved.items.map(mapCartItemFromBackend);
+      setCart(formattedItems);
+      setServerTotals({
+        subtotal: Number(resolved.subtotal || 0),
+        totalItems: Number(
+          resolved.totalItems ??
+            formattedItems.reduce((acc, it) => acc + (it.quantity || 1), 0)
+        ),
+        deliveryFee: Number(resolved.deliveryFee || 0),
+        tax: Number(resolved.tax || 0),
+        discount: Number(resolved.discount || 0),
+        total: Number(resolved.total || 0),
+        appliedCoupon: resolved.appliedCoupon || null,
+        appliedCouponCode: resolved.appliedCouponCode || null,
+      });
+    },
+    [resetCartState]
+  );
+
   /**
-   * Sync server cart on login / initial load
+   * Sync server cart on login / initial load (guarded against StrictMode parallel merge)
    */
   const prevUserRef = useRef(null);
+  const syncInFlightRef = useRef(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -123,6 +150,8 @@ export function CartProvider({ children }) {
 
     async function syncOnAuthChange() {
       if (user) {
+        if (syncInFlightRef.current) return;
+        syncInFlightRef.current = true;
         setCartLoading(true);
         try {
           // Check for guest cart to merge
@@ -163,7 +192,7 @@ export function CartProvider({ children }) {
           // Fetch authoritative server cart
           const serverCart = await customerService.getCart();
           if (isMounted) {
-            applyServerCart(serverCart);
+            await applyServerCart(serverCart);
           }
         } catch (err) {
           console.warn("Could not fetch server cart:", err);
@@ -171,12 +200,13 @@ export function CartProvider({ children }) {
             setCart([]);
           }
         } finally {
+          syncInFlightRef.current = false;
           if (isMounted) setCartLoading(false);
         }
       } else {
         // Guest or logged out: hydrate from guest localStorage
         if (prevUserRef.current) {
-          applyServerCart(null);
+          resetCartState();
         }
         const guestRaw = localStorage.getItem(GUEST_CART_KEY);
         if (guestRaw) {
@@ -198,7 +228,7 @@ export function CartProvider({ children }) {
     return () => {
       isMounted = false;
     };
-  }, [user, authLoading, applyServerCart]);
+  }, [user, authLoading, applyServerCart, resetCartState]);
 
   // Persist guest cart changes to localStorage when not authenticated
   useEffect(() => {
@@ -258,7 +288,7 @@ export function CartProvider({ children }) {
         slug: validSlug,
         quantity,
       });
-      applyServerCart(serverCart);
+      await applyServerCart(serverCart);
     } catch (err) {
       console.error("Failed to add item to server cart:", err);
       throw err;
@@ -301,10 +331,10 @@ export function CartProvider({ children }) {
     try {
       if ((item.quantity || 1) <= 1) {
         const serverCart = await customerService.removeCartItem(item.itemId);
-        applyServerCart(serverCart);
+        await applyServerCart(serverCart);
       } else {
         const serverCart = await customerService.updateCartItem(item.itemId, item.quantity - 1);
-        applyServerCart(serverCart);
+        await applyServerCart(serverCart);
       }
     } catch (err) {
       console.error("Failed to remove item from server cart:", err);
@@ -344,7 +374,7 @@ export function CartProvider({ children }) {
 
     try {
       const serverCart = await customerService.updateCartItem(item.itemId, qty);
-      applyServerCart(serverCart);
+      await applyServerCart(serverCart);
     } catch (err) {
       console.error("Failed to update item quantity on server cart:", err);
       throw err;
@@ -363,10 +393,10 @@ export function CartProvider({ children }) {
 
     try {
       await customerService.clearCart();
-      applyServerCart(null);
+      resetCartState();
     } catch (err) {
       console.error("Failed to clear server cart:", err);
-      setCart([]);
+      resetCartState();
     }
   };
 
@@ -378,7 +408,7 @@ export function CartProvider({ children }) {
       throw new Error("Please log in to apply coupons.");
     }
     const serverCart = await customerService.applyCoupon(code);
-    applyServerCart(serverCart);
+    await applyServerCart(serverCart);
     return serverCart;
   };
 
@@ -388,7 +418,7 @@ export function CartProvider({ children }) {
   const removeCoupon = async () => {
     if (!user) return;
     const serverCart = await customerService.removeCoupon();
-    applyServerCart(serverCart);
+    await applyServerCart(serverCart);
     return serverCart;
   };
 
@@ -399,7 +429,7 @@ export function CartProvider({ children }) {
     if (!user) return null;
     try {
       const serverCart = await customerService.getCart();
-      applyServerCart(serverCart);
+      await applyServerCart(serverCart);
       return serverCart;
     } catch (err) {
       console.warn("Error refreshing server cart:", err);
@@ -413,8 +443,7 @@ export function CartProvider({ children }) {
     } catch (e) {
       console.warn("Logout failed", e);
     }
-    setCart([]);
-    applyServerCart(null);
+    resetCartState();
   };
 
   // Local calculations for guest cart or fallback
