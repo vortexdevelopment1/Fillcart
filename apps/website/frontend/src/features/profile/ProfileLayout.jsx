@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ShoppingBag, MapPin, FileText, User, LogOut, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
+import { ShoppingBag, MapPin, FileText, User, LogOut, Lock, ArrowRight, Loader2 } from "lucide-react";
 import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
@@ -10,17 +10,13 @@ export default function ProfileLayout({
   pageName = "My Orders",
   children,
 }) {
-  const { user, logoutUser } = useCart();
+  const { user, loadingUser, logoutUser } = useCart();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  // Fallback demo user if not logged in
-  const displayUser = user || {
-    name: "Customer",
-    phone: "+91 98765 43210",
-    email: "customer@fillcarts.com",
-  };
-
-  const userInitial = displayUser.name ? displayUser.name.trim().charAt(0).toUpperCase() : "C";
+  const displayName = user?.fullName || user?.name || user?.email || "Account";
+  const displayContact = user?.phone || user?.email || "";
+  const userInitial = displayName ? displayName.trim().charAt(0).toUpperCase() : "U";
 
   // Logout modal state
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -45,6 +41,61 @@ export default function ProfileLayout({
     { id: "prescriptions", label: "My Prescriptions", path: "/profile/prescriptions", icon: FileText },
     { id: "account", label: "Account", path: "/profile/account", icon: User },
   ];
+
+  if (loadingUser) {
+    return (
+      <div
+        className="bg-[#F6F6F2] min-h-screen text-[#101828] flex flex-col"
+        style={{ fontFamily: "var(--font-sans, 'Manrope', sans-serif)" }}
+      >
+        <Navbar />
+        <main className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <Loader2 size={32} className="animate-spin text-[#F5B800] mb-3" />
+          <p className="text-sm font-semibold text-[#667085]">Checking your session...</p>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!user) {
+    const redirectTarget = `/login?redirect=${encodeURIComponent(location.pathname)}`;
+    return (
+      <div
+        className="bg-[#F6F6F2] min-h-screen text-[#101828] flex flex-col selection:bg-[#FFE9A8] selection:text-[#101828]"
+        style={{ fontFamily: "var(--font-sans, 'Manrope', sans-serif)" }}
+      >
+        <Navbar />
+        <main className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 flex-1 flex items-center justify-center">
+          <div className="bg-white border border-[#ECECE6] rounded-[20px] p-8 sm:p-12 text-center max-w-md w-full shadow-xs space-y-4">
+            <div className="w-14 h-14 bg-[#FFF4CC] text-[#101828] rounded-full flex items-center justify-center mx-auto border border-[#F5B800]/30">
+              <Lock size={24} />
+            </div>
+            <h1 className="text-xl font-extrabold text-[#101828]">Login Required</h1>
+            <p className="text-sm text-[#667085] font-medium">
+              Please log in to view your orders, saved addresses, prescriptions, and account details.
+            </p>
+            <div className="pt-2 flex flex-col sm:flex-row justify-center gap-3">
+              <Link
+                to={redirectTarget}
+                className="bg-[#F5B800] hover:bg-[#E0A800] text-[#101828] font-extrabold px-6 py-3 rounded-full text-sm transition-colors inline-flex items-center justify-center gap-2"
+              >
+                <span>Login to Your Account</span>
+                <ArrowRight size={15} />
+              </Link>
+              <Link
+                to="/"
+                className="border border-[#ECECE6] bg-[#F6F6F2] hover:bg-[#ECECE6] text-[#101828] font-bold px-6 py-3 rounded-full text-sm transition-colors inline-flex items-center justify-center"
+              >
+                Back to Home
+              </Link>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -98,10 +149,10 @@ export default function ProfileLayout({
               className="flex flex-col items-center text-center"
             >
               {/* Centered 72px yellow circle avatar */}
-              {displayUser.profile_picture ? (
+              {user?.profile_picture ? (
                 <img
-                  src={displayUser.profile_picture}
-                  alt={displayUser.name || "Customer"}
+                  src={user.profile_picture}
+                  alt={displayName}
                   className="w-[72px] h-[72px] rounded-full object-cover border border-[#ECECE6]"
                 />
               ) : (
@@ -131,21 +182,23 @@ export default function ProfileLayout({
                 }}
                 className="truncate w-full m-0"
               >
-                {displayUser.name || "Customer"}
+                {displayName}
               </h2>
 
               {/* Phone: 14px, #667085 */}
-              <p
-                style={{
-                  fontSize: "14px",
-                  color: "#667085",
-                  fontWeight: 500,
-                  marginTop: "4px",
-                }}
-                className="truncate w-full m-0"
-              >
-                {displayUser.phone || displayUser.email || "No contact info"}
-              </p>
+              {displayContact && (
+                <p
+                  style={{
+                    fontSize: "14px",
+                    color: "#667085",
+                    fontWeight: 500,
+                    marginTop: "4px",
+                  }}
+                  className="truncate w-full m-0"
+                >
+                  {displayContact}
+                </p>
+              )}
             </div>
 
             {/* 2. Menu card */}

@@ -396,7 +396,7 @@ export default function ProfileAddresses() {
                 }}
                 className="m-0"
               >
-                {addr.name || user?.name || "Customer"}
+                {addr.name || user?.fullName || user?.name || "Recipient"}
               </h3>
 
               {/* Address lines */}
@@ -416,16 +416,18 @@ export default function ProfileAddresses() {
               </p>
 
               {/* Phone */}
-              <p
-                style={{
-                  fontSize: "13px",
-                  color: "#667085",
-                  marginTop: "8px",
-                }}
-                className="m-0"
-              >
-                Phone: {addr.phone || user?.phone || "+91 98765 43210"}
-              </p>
+              {(addr.phone || user?.phone) && (
+                <p
+                  style={{
+                    fontSize: "13px",
+                    color: "#667085",
+                    marginTop: "8px",
+                  }}
+                  className="m-0"
+                >
+                  Phone: {addr.phone || user?.phone}
+                </p>
+              )}
             </div>
 
             {/* Footer with Edit (ghost) and Delete (danger) */}

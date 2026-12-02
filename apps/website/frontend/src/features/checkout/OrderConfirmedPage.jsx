@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import {
   Check, ArrowRight, ShoppingBag, MapPin, CreditCard,
   Clock, ShieldCheck, AlertCircle, Loader2
@@ -8,14 +8,24 @@ import Navbar from "../../components/layout/Navbar.jsx";
 import Footer from "../../components/layout/Footer.jsx";
 import Logo from "../../components/common/Logo.jsx";
 import apiClient from "../../services/apiClient.js";
+import { useCart } from "../../lib/context/CartContext.jsx";
 
 export default function OrderConfirmedPage() {
   const { orderNumber } = useParams();
+  const navigate = useNavigate();
+  const { user, loadingUser } = useCart();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (!loadingUser && !user) {
+      navigate(`/login?redirect=${encodeURIComponent(`/order-confirmed/${orderNumber || ""}`)}`, { replace: true });
+    }
+  }, [loadingUser, user, orderNumber, navigate]);
+
+  useEffect(() => {
+    if (loadingUser || !user) return;
     let isMounted = true;
 
     async function fetchOrder() {
@@ -43,7 +53,7 @@ export default function OrderConfirmedPage() {
     return () => {
       isMounted = false;
     };
-  }, [orderNumber]);
+  }, [orderNumber, user, loadingUser]);
 
   if (loading) {
     return (
