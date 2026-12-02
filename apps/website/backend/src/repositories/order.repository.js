@@ -6,6 +6,24 @@ const fallbackOrders = new Map();
 const fallbackOrderItems = new Map();
 const fallbackStatusEvents = new Map();
 
+const ORDER_INCLUDE = {
+  items: {
+    include: {
+      product: {
+        select: {
+          slug: true,
+          primaryImageUrl: true,
+          store: { select: { id: true, name: true, slug: true } },
+        },
+      },
+    },
+  },
+  statusEvents: {
+    orderBy: { createdAt: "asc" },
+  },
+  store: { select: { id: true, name: true, slug: true } },
+};
+
 export class OrderRepository {
   async executeTransaction(fn) {
     if (prisma.$transaction) {
@@ -53,11 +71,7 @@ export class OrderRepository {
             create: [eventData],
           },
         },
-        include: {
-          items: true,
-          statusEvents: true,
-          store: { select: { id: true, name: true, slug: true } },
-        },
+        include: ORDER_INCLUDE,
       });
 
       if (redemptionData && client.couponRedemption) {
@@ -155,13 +169,7 @@ export class OrderRepository {
       const [orders, total] = await Promise.all([
         prisma.order.findMany({
           where,
-          include: {
-            items: true,
-            statusEvents: {
-              orderBy: { createdAt: "asc" },
-            },
-            store: { select: { id: true, name: true, slug: true } },
-          },
+          include: ORDER_INCLUDE,
           orderBy: { createdAt: "desc" },
           skip,
           take,
@@ -197,13 +205,7 @@ export class OrderRepository {
           userId,
           OR: [{ id: orderIdOrNumber }, { orderNumber: orderIdOrNumber }],
         },
-        include: {
-          items: true,
-          statusEvents: {
-            orderBy: { createdAt: "asc" },
-          },
-          store: { select: { id: true, name: true, slug: true } },
-        },
+        include: ORDER_INCLUDE,
       });
     }
 
@@ -241,13 +243,7 @@ export class OrderRepository {
             },
           },
         },
-        include: {
-          items: true,
-          statusEvents: {
-            orderBy: { createdAt: "asc" },
-          },
-          store: { select: { id: true, name: true, slug: true } },
-        },
+        include: ORDER_INCLUDE,
       });
       return updated;
     }

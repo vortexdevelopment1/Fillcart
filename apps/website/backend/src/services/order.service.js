@@ -4,7 +4,7 @@ import { CouponRepository } from "../repositories/coupon.repository.js";
 import { AddressRepository } from "../repositories/address.repository.js";
 import { ORDER_CONFIG } from "../config/orderConfig.js";
 import { ApiError } from "../utils/ApiError.js";
-import { serialize } from "../utils/serialize.js";
+import { serialize, normalizeProductImageUrl } from "../utils/serialize.js";
 
 export class OrderService {
   constructor() {
@@ -17,18 +17,47 @@ export class OrderService {
   formatOrderResponse(order) {
     if (!order) return null;
     const s = serialize(order);
-    const items = (s.items || []).map((it) => ({
-      ...it,
-      name: it.nameSnapshot || it.name || "",
-      image: it.imageSnapshot || it.image || "",
-      price: it.unitPriceSnapshot ?? it.price ?? 0,
-      quantity: it.quantity ?? 1,
-      lineTotal: it.lineTotal ?? ((it.unitPriceSnapshot ?? it.price ?? 0) * (it.quantity ?? 1)),
-    }));
+    const items = (s.items || []).map((it) => {
+      const unitPrice = Number(it.unitPriceSnapshot ?? it.price ?? 0);
+      const quantity = Number(it.quantity ?? 1);
+      return {
+        ...it,
+        slug: it.slug || it.product?.slug || null,
+        name: it.nameSnapshot || it.name || it.product?.name || "",
+        image: normalizeProductImageUrl(
+          it.imageSnapshot || it.image || it.product?.primaryImageUrl || ""
+        ),
+        price: unitPrice,
+        quantity,
+        lineTotal: Number(it.lineTotal ?? Math.round(unitPrice * quantity * 100) / 100),
+      };
+    });
+
+    const itemStoreNames = Array.from(
+      new Set(
+        (s.items || [])
+          .map((it) => it.product?.store?.name)
+          .filter(Boolean)
+      )
+    );
+    const derivedVendorName =
+      s.store?.name ||
+      s.vendorName ||
+      (itemStoreNames.length === 1
+        ? itemStoreNames[0]
+        : itemStoreNames.length > 1
+        ? `${itemStoreNames[0]} + ${itemStoreNames.length - 1} more`
+        : null);
+
     return {
       ...s,
-      orderId: s.orderNumber || s.id, // Compatibility helper for frontend ProfileOrders.jsx
-      vendorName: s.store?.name || s.vendorName || null,
+      subtotal: Number(s.subtotal ?? 0),
+      discount: Number(s.discount ?? 0),
+      deliveryFee: Number(s.deliveryFee ?? 0),
+      tax: Number(s.tax ?? 0),
+      total: Number(s.total ?? 0),
+      orderId: s.orderNumber || s.id,
+      vendorName: derivedVendorName,
       items,
     };
   }

@@ -108,7 +108,19 @@ export async function requireAuth(req, res, next) {
   try {
     const signingInput = Buffer.from(`${headerB64}.${payloadB64}`);
     const signature = Buffer.from(signatureB64, "base64url");
-    const isValid = crypto.verify(null, signingInput, publicKey, signature);
+    let isValid = crypto.verify(null, signingInput, publicKey, signature);
+
+    // Self-heal stale JWKS cache if Central Auth restarted or rotated key under the same kid
+    if (!isValid) {
+      try {
+        const refreshedKey = await getPublicKeyByKid(header.kid, true);
+        if (refreshedKey) {
+          isValid = crypto.verify(null, signingInput, refreshedKey, signature);
+        }
+      } catch {
+        // Keep isValid false and fall through to 401 Invalid token signature
+      }
+    }
 
     if (!isValid) {
       return res.status(401).json({

@@ -3,6 +3,9 @@ import { env } from "../config/env.js";
 
 let jwksCache = null;
 let jwksCacheExpiresAt = 0;
+let lastForceRefreshAt = 0;
+let usingMockJwks = false;
+const MIN_FORCE_REFRESH_INTERVAL_MS = 10000;
 
 /**
  * Resets the in-memory JWKS cache (useful in automated tests).
@@ -10,6 +13,8 @@ let jwksCacheExpiresAt = 0;
 export function clearJwksCache() {
   jwksCache = null;
   jwksCacheExpiresAt = 0;
+  lastForceRefreshAt = 0;
+  usingMockJwks = false;
 }
 
 /**
@@ -26,6 +31,8 @@ export function setMockJwks(keys) {
     }
   }
   jwksCacheExpiresAt = Date.now() + 24 * 60 * 60 * 1000;
+  lastForceRefreshAt = 0;
+  usingMockJwks = true;
 }
 
 /**
@@ -33,7 +40,13 @@ export function setMockJwks(keys) {
  */
 export async function fetchJwks(forceRefresh = false) {
   const now = Date.now();
+  if (usingMockJwks && jwksCache) {
+    return jwksCache;
+  }
   if (!forceRefresh && jwksCache && now < jwksCacheExpiresAt) {
+    return jwksCache;
+  }
+  if (forceRefresh && jwksCache && now - lastForceRefreshAt < MIN_FORCE_REFRESH_INTERVAL_MS) {
     return jwksCache;
   }
 
@@ -64,16 +77,23 @@ export async function fetchJwks(forceRefresh = false) {
 
   jwksCache = map;
   jwksCacheExpiresAt = now + env.JWKS_CACHE_TTL_MS;
+  if (forceRefresh) {
+    lastForceRefreshAt = now;
+  }
   return jwksCache;
 }
 
 /**
- * Resolves an active public key by kid. Refetches once if kid is missing in cache.
+ * Resolves an active public key by kid. Refetches once on key miss or when forceRefresh is requested.
  */
-export async function getPublicKeyByKid(kid) {
-  let cache = await fetchJwks(false);
+export async function getPublicKeyByKid(kid, forceRefresh = false) {
+  let cache = await fetchJwks(forceRefresh);
   if (cache.has(kid)) {
     return cache.get(kid);
+  }
+
+  if (forceRefresh) {
+    return null;
   }
 
   // Key miss: could be newly rotated key. Refetch once.

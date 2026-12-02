@@ -100,6 +100,22 @@ export function checkIsOpen(openHours) {
   }
 }
 
+const BROKEN_CLOUDINARY_SVG_MAP = {
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688052/fillcart/products/citrus-surface-cleaner.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688053/fillcart/products/citrus-surface-cleaner.png",
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688058/fillcart/products/garden-green-peas.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688059/fillcart/products/garden-green-peas.png",
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688064/fillcart/products/mixed-vegetables.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688065/fillcart/products/mixed-vegetables.png",
+  "https://res.cloudinary.com/l44x18ko/image/upload/v1795688066/fillcart/products/personal-care-kit.svg":
+    "https://res.cloudinary.com/l44x18ko/image/upload/v1795688067/fillcart/products/personal-care-kit.png",
+};
+
+export function normalizeProductImageUrl(url) {
+  if (!url || typeof url !== "string") return url;
+  return BROKEN_CLOUDINARY_SVG_MAP[url] || url;
+}
+
 /**
  * Standardizes product objects so both database fields and frontend conventions
  * (e.g. image, oldPrice, packSizes, highlights, info) are cleanly populated.
@@ -107,9 +123,15 @@ export function checkIsOpen(openHours) {
 export function formatProduct(p) {
   if (!p) return null;
   const s = serialize(p);
+  const primaryImageUrl = normalizeProductImageUrl(s.primaryImageUrl);
+  const galleryImageUrls = Array.isArray(s.galleryImageUrls)
+    ? s.galleryImageUrls.map(normalizeProductImageUrl)
+    : s.galleryImageUrls;
   return {
     ...s,
-    image: s.primaryImageUrl || s.image || "",
+    primaryImageUrl,
+    galleryImageUrls,
+    image: primaryImageUrl || normalizeProductImageUrl(s.image) || "",
     oldPrice: s.mrp ?? s.oldPrice ?? s.price,
     tagline: s.tagline || null,
     boughtThisWeekText: s.boughtThisWeekText || null,

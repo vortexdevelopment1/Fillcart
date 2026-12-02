@@ -182,10 +182,14 @@ describe("Customer Orders, Tracking & Coupons APIs", () => {
       }).catch(() => {});
     }
     if (prisma.orderStatusEvent?.deleteMany) {
-      await prisma.orderStatusEvent.deleteMany({}).catch(() => {});
+      await prisma.orderStatusEvent.deleteMany({
+        where: { order: { userId: { in: [userAId, userBId] } } },
+      }).catch(() => {});
     }
     if (prisma.orderItem?.deleteMany) {
-      await prisma.orderItem.deleteMany({}).catch(() => {});
+      await prisma.orderItem.deleteMany({
+        where: { order: { userId: { in: [userAId, userBId] } } },
+      }).catch(() => {});
     }
     if (prisma.order?.deleteMany) {
       await prisma.order.deleteMany({
@@ -193,7 +197,9 @@ describe("Customer Orders, Tracking & Coupons APIs", () => {
       }).catch(() => {});
     }
     if (prisma.cartItem?.deleteMany) {
-      await prisma.cartItem.deleteMany({}).catch(() => {});
+      await prisma.cartItem.deleteMany({
+        where: { cart: { userId: { in: [userAId, userBId] } } },
+      }).catch(() => {});
     }
     if (prisma.cart?.deleteMany) {
       await prisma.cart.deleteMany({

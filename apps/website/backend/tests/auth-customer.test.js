@@ -83,7 +83,7 @@ describe("Customer Authentication & Protected State APIs", () => {
 
     // Clean up DB rows if models were generated
     if (prisma.cartItem?.deleteMany) {
-      await prisma.cartItem.deleteMany({}).catch(() => {});
+      await prisma.cartItem.deleteMany({ where: { cart: { userId: { in: [userAId, userBId] } } } }).catch(() => {});
     }
     if (prisma.cart?.deleteMany) {
       await prisma.cart.deleteMany({ where: { userId: { in: [userAId, userBId] } } }).catch(() => {});
@@ -186,6 +186,66 @@ describe("Customer Authentication & Protected State APIs", () => {
         .set("Authorization", `Bearer ${suspendedToken}`);
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe("FORBIDDEN");
+    });
+
+    it("should self-heal stale JWKS cache when Central Auth rotates key under same kid", async () => {
+      const origJwk = testPublicKey.export({ format: "jwk" });
+      const { privateKey: rotatedPriv, publicKey: rotatedPub } = crypto.generateKeyPairSync("ed25519");
+      const rotatedJwk = rotatedPub.export({ format: "jwk" });
+      const rotatedToken = mintToken({ privateKey: rotatedPriv });
+
+      let servedJwk = origJwk;
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async (url, opts) => {
+        if (String(url).includes("/.well-known/jwks.json")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              keys: [
+                {
+                  ...servedJwk,
+                  kid: "test-ed25519-key-1",
+                  kty: "OKP",
+                  crv: "Ed25519",
+                  use: "sig",
+                  alg: "EdDSA",
+                },
+              ],
+            }),
+          };
+        }
+        return originalFetch(url, opts);
+      };
+
+      try {
+        clearJwksCache();
+        // Warm cache with initial key
+        const firstRes = await request(app)
+          .get("/api/v1/cart")
+          .set("Authorization", `Bearer ${userAToken}`);
+        expect(firstRes.status).toBe(200);
+
+        // Rotate key under the same kid on Central Auth
+        servedJwk = rotatedJwk;
+        const healedRes = await request(app)
+          .get("/api/v1/cart")
+          .set("Authorization", `Bearer ${rotatedToken}`);
+        expect(healedRes.status).toBe(200);
+        expect(healedRes.body.success).toBe(true);
+      } finally {
+        globalThis.fetch = originalFetch;
+        setMockJwks([
+          {
+            ...origJwk,
+            kid: "test-ed25519-key-1",
+            kty: "OKP",
+            crv: "Ed25519",
+            use: "sig",
+            alg: "EdDSA",
+          },
+        ]);
+      }
     });
   });
 
