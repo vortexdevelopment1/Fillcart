@@ -51,6 +51,7 @@ prisma/*.db-journal
 
 # Generated Prisma client
 apps/backend/src/database/generated/
+apps/website/backend/uploads/
 
 # IDEs & Operating Systems
 .DS_Store

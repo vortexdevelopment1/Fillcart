@@ -31,9 +31,9 @@ if (env.NODE_ENV !== "test") {
   app.use(morgan("dev"));
 }
 
-// Body Parsers
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Body Parsers (allow up to 15mb for base64 prescription document uploads up to 10 MB)
+app.use(express.json({ limit: "15mb" }));
+app.use(express.urlencoded({ extended: true, limit: "15mb" }));
 
 // API Versioned Routes
 app.use("/api/v1", v1Router);
