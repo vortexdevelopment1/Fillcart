@@ -28,6 +28,7 @@ export default function ProfileOrders() {
   const [isReorderingId, setIsReorderingId] = useState(null);
   const [isCancellingId, setIsCancellingId] = useState(null);
   const [actionMessage, setActionMessage] = useState("");
+  const [brokenImages, setBrokenImages] = useState({});
 
   const showActionMessage = (msg) => {
     setActionMessage(msg);
@@ -431,50 +432,57 @@ export default function ProfileOrders() {
                 <div className="flex items-center gap-3.5 flex-wrap sm:flex-nowrap">
                   {order.items && order.items.length > 0 ? (
                     <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 shrink-0">
-                      {order.items.slice(0, 4).map((item, idx) => (
-                        <div
-                          key={idx}
-                          style={{
-                            width: "56px",
-                            height: "56px",
-                            borderRadius: "12px",
-                            border: "1px solid #ECECE6",
-                            backgroundColor: "#F4F5F8",
-                          }}
-                          className="relative overflow-hidden flex items-center justify-center shrink-0"
-                          title={`${item.name} (x${item.quantity || 1})`}
-                        >
-                          {item.image ? (
-                            <img
-                              src={item.image}
-                              alt={item.name}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                e.target.style.display = "none";
-                              }}
-                            />
-                          ) : (
-                            <span className="text-xs font-bold text-[#667085]">
-                              {(item.name || "Item").slice(0, 2).toUpperCase()}
-                            </span>
-                          )}
-                          {(item.quantity || 1) > 1 && (
-                            <span
-                              style={{
-                                backgroundColor: "#101828",
-                                color: "#FFFFFF",
-                                fontSize: "10px",
-                                fontWeight: 700,
-                                borderRadius: "999px",
-                                padding: "1px 5px",
-                              }}
-                              className="absolute bottom-1 right-1 leading-tight"
-                            >
-                              x{item.quantity}
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                      {order.items.slice(0, 4).map((item, idx) => {
+                        const itemName = item.name || item.nameSnapshot || "Item";
+                        const itemImage = item.image || item.imageSnapshot || item.primaryImageUrl || "";
+                        const imgKey = `${order.id || order.orderId}-${item.id || idx}`;
+                        const hasValidImage = Boolean(itemImage) && !brokenImages[imgKey];
+
+                        return (
+                          <div
+                            key={item.id || idx}
+                            style={{
+                              width: "56px",
+                              height: "56px",
+                              borderRadius: "12px",
+                              border: "1px solid #ECECE6",
+                              backgroundColor: "#F4F5F8",
+                            }}
+                            className="relative overflow-hidden flex items-center justify-center shrink-0"
+                            title={`${itemName} (x${item.quantity || 1})`}
+                          >
+                            {hasValidImage ? (
+                              <img
+                                src={itemImage}
+                                alt={itemName}
+                                className="w-full h-full object-cover"
+                                onError={() =>
+                                  setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
+                                }
+                              />
+                            ) : (
+                              <span className="text-xs font-bold text-[#667085]">
+                                {itemName.slice(0, 2).toUpperCase() || "FC"}
+                              </span>
+                            )}
+                            {(item.quantity || 1) > 1 && (
+                              <span
+                                style={{
+                                  backgroundColor: "#101828",
+                                  color: "#FFFFFF",
+                                  fontSize: "10px",
+                                  fontWeight: 700,
+                                  borderRadius: "999px",
+                                  padding: "1px 5px",
+                                }}
+                                className="absolute bottom-1 right-1 leading-tight"
+                              >
+                                x{item.quantity}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
                       {order.items.length > 4 && (
                         <div
                           style={{
@@ -519,9 +527,16 @@ export default function ProfileOrders() {
                       }}
                       className="m-0 line-clamp-2"
                     >
-                      {order.itemSummary ||
-                        (order.items && order.items.map((it) => it.name).join(", ")) ||
-                        "Grocery & Household Essentials"}
+                      {(() => {
+                        const itemsList = Array.isArray(order.items) ? order.items : [];
+                        const firstName =
+                          itemsList[0]?.name || itemsList[0]?.nameSnapshot || "";
+                        if (itemsList.length > 1 && firstName) {
+                          return `${firstName} + ${itemsList.length - 1} more`;
+                        }
+                        if (firstName) return firstName;
+                        return order.itemSummary || "Grocery & Household Essentials";
+                      })()}
                     </p>
                     <p
                       style={{
@@ -531,7 +546,8 @@ export default function ProfileOrders() {
                       }}
                       className="m-0"
                     >
-                      {order.items?.length || 1} {order.items?.length === 1 ? "item" : "items"}
+                      {order.items?.length || 0}{" "}
+                      {(order.items?.length || 0) === 1 ? "item" : "items"}
                     </p>
                   </div>
                 </div>

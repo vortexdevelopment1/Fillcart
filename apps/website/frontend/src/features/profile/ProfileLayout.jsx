@@ -14,9 +14,18 @@ export default function ProfileLayout({
   const navigate = useNavigate();
   const location = useLocation();
 
-  const displayName = user?.fullName || user?.name || user?.email || "Account";
-  const displayContact = user?.phone || user?.email || "";
-  const userInitial = displayName ? displayName.trim().charAt(0).toUpperCase() : "U";
+  const rawName = (user?.fullName || user?.name || "").trim();
+  const displayName = rawName || user?.email || "Account";
+  const displayContact = user?.email || user?.phone || "Not added";
+  const userInitial = (() => {
+    if (rawName) {
+      const parts = rawName.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return parts[0][0].toUpperCase();
+    }
+    const em = (user?.email || "").trim();
+    return em ? em[0].toUpperCase() : "U";
+  })();
 
   // Logout modal state
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);

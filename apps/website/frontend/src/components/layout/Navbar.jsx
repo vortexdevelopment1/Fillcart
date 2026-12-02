@@ -336,13 +336,22 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
     return location.pathname.startsWith(to);
   };
 
-  const userInitial = user?.name ? user.name.trim().charAt(0).toUpperCase() : "U";
+  const rawDisplayName = (user?.fullName || user?.name || "").trim();
+  const userInitial = (() => {
+    if (rawDisplayName) {
+      const parts = rawDisplayName.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return parts[0][0].toUpperCase();
+    }
+    const em = (user?.email || "").trim();
+    return em ? em[0].toUpperCase() : "U";
+  })();
 
   return (
-    <header className="w-full sticky top-0 z-50 bg-white shadow-xs border-b border-[#ECEEF2]">
+    <header className="w-full sticky top-0 z-50 bg-white shadow-xs border-b border-[#ECEEF2] overflow-x-clip">
       {/* ROW 1: Logo, Deliver To, Wide Search, Login/Profile, Yellow Cart */}
-      <div className="max-w-[1216px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-3">
-        <div className="flex items-center justify-between gap-1.5 min-[360px]:gap-2 sm:gap-6">
+      <div className="max-w-[1216px] mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-3">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-4 lg:gap-6 min-w-0">
           
           {/* Logo Mark + Wordmark */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
@@ -350,10 +359,10 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden w-10 h-10 flex items-center justify-center shrink-0 rounded-xl text-[#111925] hover:bg-[#F4F5F8] transition-colors cursor-pointer"
+              className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 rounded-xl text-[#111925] hover:bg-[#F4F5F8] transition-colors cursor-pointer"
               aria-label="Open Navigation Menu"
             >
-              <Menu size={22} />
+              <Menu size={20} />
             </button>
 
             {/* Desktop & Tablet Logo (>= 480px) */}
@@ -375,37 +384,37 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
               <img
                 src="/images/brand/logo.svg"
                 alt="FillCarts"
-                width={30}
-                height={30}
-                className="w-[30px] h-[30px] shrink-0 object-contain"
+                width={28}
+                height={28}
+                className="w-7 h-7 shrink-0 object-contain"
               />
             </Link>
           </div>
 
           {/* Delivery Location Selector */}
-          <div className="relative shrink-0 min-w-0" ref={addressDropdownRef}>
+          <div className="relative flex-1 min-w-0 lg:flex-none" ref={addressDropdownRef}>
             <button
               type="button"
               onClick={() => setAddressDropdownOpen(!addressDropdownOpen)}
-              className="flex items-center gap-2 sm:gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-[#F4F5F8] border border-transparent hover:border-[#ECEEF2] transition-all cursor-pointer text-left group select-none max-w-full"
+              className="flex items-center gap-1.5 sm:gap-2.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl hover:bg-[#F4F5F8] border border-transparent hover:border-[#ECEEF2] transition-all cursor-pointer text-left group select-none max-w-full min-w-0"
               aria-expanded={addressDropdownOpen}
               aria-label="Select delivery address"
             >
               <MapPin
-                size={20}
+                size={18}
                 strokeWidth={2.4}
                 className="text-[#D49400] shrink-0"
               />
               <div className="flex flex-col leading-tight min-w-0">
-                <span className="text-[11px] sm:text-[12px] font-semibold text-[#667085] leading-none mb-0.5">
+                <span className="text-[10px] sm:text-[12px] font-semibold text-[#667085] leading-none mb-0.5">
                   Deliver to
                 </span>
                 <div className="flex items-center gap-1 min-w-0">
-                  <span className="text-[13px] sm:text-[14px] font-extrabold text-[#101828] tracking-tight truncate max-w-[110px] min-[360px]:max-w-[130px] sm:max-w-[160px] lg:max-w-[190px]">
+                  <span className="text-[12px] sm:text-[14px] font-extrabold text-[#101828] tracking-tight truncate sm:max-w-[160px] lg:max-w-[190px]">
                     {displayLocation}
                   </span>
                   <ChevronDown
-                    size={15}
+                    size={14}
                     strokeWidth={2.4}
                     className={`text-[#101828] transition-transform shrink-0 ${
                       addressDropdownOpen ? "rotate-180" : ""
@@ -561,36 +570,38 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
           </div>
 
           {/* Right Action Buttons: Auth/Profile + Wishlist + Yellow Cart */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 ml-auto lg:ml-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto lg:ml-0">
             {/* Login / Profile Button */}
             {user ? (
               <Link
                 to="/profile"
-                className="h-10 flex items-center justify-center gap-2 rounded-xl px-3 sm:px-3.5 text-xs font-bold bg-[#F4F5F8] hover:bg-[#ECEEF2] border border-[#ECEEF2] text-[#111925] transition-all cursor-pointer shadow-2xs"
-                title="View Profile"
-                aria-label="User Profile"
+                className="h-9 sm:h-10 flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 sm:px-3.5 text-xs font-bold bg-[#F4F5F8] hover:bg-[#ECEEF2] border border-[#ECEEF2] text-[#111925] transition-all cursor-pointer shadow-2xs shrink-0"
+                title={rawDisplayName || user.email || "View Profile"}
+                aria-label={rawDisplayName ? `Profile (${rawDisplayName})` : "User Profile"}
               >
                 {user.profile_picture ? (
                   <img
                     src={user.profile_picture}
-                    alt={user.name || "User"}
+                    alt={rawDisplayName || "User"}
                     className="w-6 h-6 rounded-full object-cover border border-[#FEC201]"
                   />
                 ) : (
-                  <div className="w-6 h-6 rounded-full bg-[#FEC201] text-[#111925] flex items-center justify-center text-xs font-black shrink-0">
+                  <div className="w-6 h-6 rounded-full bg-[#FEC201] text-[#111925] flex items-center justify-center text-[11px] font-black shrink-0">
                     {userInitial}
                   </div>
                 )}
-                <span className="hidden sm:inline font-extrabold">Profile</span>
+                <span className="hidden sm:inline font-extrabold max-w-[120px] truncate">
+                  {rawDisplayName || "Profile"}
+                </span>
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="h-10 px-3.5 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold text-[#111925] bg-[#F4F5F8] hover:bg-[#ECEEF2] border border-[#ECEEF2] transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 shadow-2xs"
+                className="h-9 sm:h-10 px-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold text-[#111925] bg-[#F4F5F8] hover:bg-[#ECEEF2] border border-[#ECEEF2] transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 shadow-2xs"
                 title="Login"
                 aria-label="Login"
               >
-                <User size={18} className="text-[#111925]" />
+                <User size={17} className="text-[#111925]" />
                 <span className="hidden min-[480px]:inline">Login</span>
               </Link>
             )}
@@ -598,16 +609,16 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
             {/* Wishlist Button: Matching Cart Yellow Rounded Button with count badge */}
             <Link
               to="/wishlist"
-              className="w-10 h-10 rounded-xl bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] flex items-center justify-center relative transition-all shadow-xs hover:shadow-md cursor-pointer shrink-0"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] flex items-center justify-center relative transition-all shadow-xs hover:shadow-md cursor-pointer shrink-0"
               title="Wishlist"
               aria-label={`Wishlist, ${wishlistCount} items`}
             >
               <Heart
-                size={19}
+                size={18}
                 className={`text-[#111925] ${wishlistCount > 0 ? "fill-[#111925]" : ""}`}
               />
               {wishlistCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FFF9A4] text-[#171717] text-[10px] font-black flex items-center justify-center shadow-xs border border-black/10">
+                <span className="absolute -top-1 -right-1 sm:-top-1.5 sm:-right-1.5 min-w-[16px] sm:min-w-[17px] h-[16px] sm:h-[17px] px-1 rounded-full bg-[#FFF9A4] text-[#171717] text-[10px] font-black flex items-center justify-center shadow-xs border border-black/10">
                   {wishlistCount}
                 </span>
               )}
@@ -616,13 +627,13 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
             {/* Cart Button: Exact Fillcart Yellow Rounded Button with count badge */}
             <Link
               to="/cart"
-              className="w-10 h-10 rounded-xl bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] flex items-center justify-center relative transition-all shadow-xs hover:shadow-md cursor-pointer shrink-0"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FEC201] hover:bg-[#F5B800] text-[#111925] flex items-center justify-center relative transition-all shadow-xs hover:shadow-md cursor-pointer shrink-0"
               title="Shopping Cart"
               aria-label={`Cart, ${cartCount} items`}
             >
-              <CartIcon size={19} className="text-[#111925]" />
+              <CartIcon size={18} className="text-[#111925]" />
               {cartCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#FFF9A4] text-[#171717] text-[10px] font-black flex items-center justify-center shadow-xs border border-black/10">
+                <span className="absolute -top-1 -right-1 sm:-top-1.5 sm:-right-1.5 min-w-[16px] sm:min-w-[17px] h-[16px] sm:h-[17px] px-1 rounded-full bg-[#FFF9A4] text-[#171717] text-[10px] font-black flex items-center justify-center shadow-xs border border-black/10">
                   {cartCount}
                 </span>
               )}
@@ -928,7 +939,7 @@ export default function Navbar({ onSearchChange, hideCategoryNav = false }) {
                     className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-bold text-[#111925] bg-[#FFF8E1] transition-colors mt-2"
                   >
                     <User size={16} />
-                    <span>My Profile & Orders</span>
+                    <span className="truncate">{rawDisplayName || "My Profile & Orders"}</span>
                   </Link>
                 ) : (
                   <Link

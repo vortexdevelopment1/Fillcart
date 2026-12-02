@@ -69,6 +69,40 @@ export const clearFallbackRefreshToken = () => {
   setFallbackRefreshToken(null);
 };
 
+// Non-secret display identity cache per userId (email, fullName, phone) because Central Auth
+// access tokens omit PII claims and Central Auth currently has no /me endpoint.
+const USER_IDENTITY_PREFIX = "fillcart_user_identity_";
+
+export const getCachedUserIdentity = (userId) => {
+  if (!userId || typeof window === "undefined" || !window.localStorage) return {};
+  try {
+    const raw = localStorage.getItem(`${USER_IDENTITY_PREFIX}${userId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const cacheUserIdentity = (userId, patch = {}) => {
+  if (!userId || typeof window === "undefined" || !window.localStorage) return;
+  try {
+    const prev = getCachedUserIdentity(userId);
+    const next = { ...prev };
+    if (patch.email !== undefined && patch.email !== null && String(patch.email).trim() !== "") {
+      next.email = String(patch.email).trim();
+    }
+    if (patch.fullName !== undefined && patch.fullName !== null && String(patch.fullName).trim() !== "") {
+      next.fullName = String(patch.fullName).trim();
+    }
+    if (patch.phone !== undefined && patch.phone !== null && String(patch.phone).trim() !== "") {
+      next.phone = String(patch.phone).trim();
+    }
+    localStorage.setItem(`${USER_IDENTITY_PREFIX}${userId}`, JSON.stringify(next));
+  } catch {}
+};
+
 export const setSessionHint = (active) => {
   if (typeof window === "undefined" || !window.localStorage) return;
   try {
@@ -168,6 +202,11 @@ const authClient = {
     if (response.data?.refreshToken) {
       setFallbackRefreshToken(response.data.refreshToken);
     }
+    const payload = parseJwtPayload(response.data?.accessToken);
+    const uid = response.data?.userId || payload?.sub;
+    if (uid) {
+      cacheUserIdentity(uid, { email, fullName, phone });
+    }
     return response.data;
   },
 
@@ -186,6 +225,11 @@ const authClient = {
     }
     if (response.data?.refreshToken) {
       setFallbackRefreshToken(response.data.refreshToken);
+    }
+    const payload = parseJwtPayload(response.data?.accessToken);
+    const uid = payload?.sub || payload?.userId;
+    if (uid) {
+      cacheUserIdentity(uid, { email });
     }
     return response.data;
   },

@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import ProfileLayout from "./ProfileLayout.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import customerService from "../../services/customerService.js";
+import { cacheUserIdentity } from "../../services/authClient.js";
 
 export default function ProfileAccount() {
   const { user, setUser } = useCart();
@@ -11,7 +12,6 @@ export default function ProfileAccount() {
     email: "",
     phone: "",
   });
-  const [dateOfBirth, setDateOfBirth] = useState("1996-08-15");
   const [notifications, setNotifications] = useState({
     orderUpdates: true,
     offers: true,
@@ -33,10 +33,13 @@ export default function ProfileAccount() {
     setUpdateError("");
     try {
       const profile = await customerService.getProfile();
+      const resolvedName = profile?.fullName || user.fullName || user.name || "";
+      const resolvedPhone = profile?.phone || user.phone || "";
+      const resolvedEmail = user.email || "";
       setProfileForm({
-        name: profile?.fullName || user.fullName || user.name || "",
-        email: user.email || "",
-        phone: profile?.phone || user.phone || "",
+        name: resolvedName,
+        email: resolvedEmail,
+        phone: resolvedPhone,
       });
     } catch (err) {
       if (err?.status !== 401 && err?.response?.status !== 401) {
@@ -66,13 +69,25 @@ export default function ProfileAccount() {
         phone: profileForm.phone.trim(),
       };
       const updated = await customerService.updateProfile(payload);
-      if (updated && setUser) {
-        setUser((prev) => ({
-          ...prev,
-          fullName: updated.fullName || prev?.fullName,
-          name: updated.fullName || prev?.name,
-          phone: updated.phone || prev?.phone,
-        }));
+      const savedName = updated?.fullName ?? (payload.fullName || "");
+      const savedPhone = updated?.phone ?? (payload.phone || "");
+      if (user?.id) {
+        cacheUserIdentity(user.id, {
+          fullName: savedName || undefined,
+          phone: savedPhone || undefined,
+        });
+      }
+      if (setUser) {
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                fullName: savedName || prev.fullName,
+                name: savedName || prev.name,
+                phone: savedPhone,
+              }
+            : prev
+        );
       }
       showToast("Account details updated successfully!");
     } catch (err) {
@@ -166,6 +181,7 @@ export default function ProfileAccount() {
               <input
                 id="account-name"
                 type="text"
+                placeholder="Not added"
                 value={profileForm.name}
                 onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
                 style={{
@@ -199,6 +215,7 @@ export default function ProfileAccount() {
               <input
                 id="account-phone"
                 type="tel"
+                placeholder="Not added"
                 value={profileForm.phone}
                 onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
                 style={{
@@ -233,8 +250,9 @@ export default function ProfileAccount() {
                 id="account-email"
                 type="email"
                 readOnly
+                placeholder="Not added"
                 title="Email is managed via your Central Auth account credentials"
-                value={profileForm.email}
+                value={profileForm.email || ""}
                 style={{
                   height: "48px",
                   borderRadius: "12px",
@@ -266,10 +284,11 @@ export default function ProfileAccount() {
               </label>
               <input
                 id="account-dob"
-                type="date"
+                type="text"
                 readOnly
+                placeholder="Not added"
                 title="Date of birth is not currently stored in customer backend profile"
-                value={dateOfBirth}
+                value="Not added"
                 style={{
                   height: "48px",
                   borderRadius: "12px",
@@ -311,7 +330,7 @@ export default function ProfileAccount() {
               onClick={() => {
                 if (user) {
                   setProfileForm({
-                    name: user.name || "",
+                    name: user.fullName || user.name || "",
                     email: user.email || "",
                     phone: user.phone || "",
                   });
