@@ -54,4 +54,16 @@ describe("CORS Behavior Integration Tests", () => {
 
     expect(res.header["access-control-allow-origin"]).toBeUndefined();
   });
+
+  it("allows Authorization header on CORS preflight OPTIONS for /api/v1/auth/me from allowed origin", async () => {
+    const res = await request(app)
+      .options("/api/v1/auth/me")
+      .set("Origin", "http://localhost:3000")
+      .set("Access-Control-Request-Method", "GET")
+      .set("Access-Control-Request-Headers", "Authorization,Content-Type");
+
+    expect(res.status).toBe(204);
+    expect(res.header["access-control-allow-origin"]).toBe("http://localhost:3000");
+    expect(res.header["access-control-allow-headers"]).toContain("Authorization");
+  });
 });

@@ -16,6 +16,7 @@ export function createAuthRouter(controller: AuthController): Router {
   router.post("/login", validateRequest({ body: loginRequestSchema }), controller.login);
   router.post("/refresh", controller.refresh);
   router.post("/logout", controller.logout);
+  router.get("/me", controller.getMe);
 
   // 2. OTP Endpoints (MSG91-backed)
   router.post("/otp/send", validateRequest({ body: sendOtpRequestSchema }), controller.sendOtp);

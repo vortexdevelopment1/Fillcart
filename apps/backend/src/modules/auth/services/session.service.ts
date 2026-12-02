@@ -339,6 +339,59 @@ export class SessionService {
   }
 
   /**
+   * Verifies a user's Ed25519 access token and checks live session validity in the database.
+   * Reuses CryptoService JWT verification (signature, kid, issuer, exp, nbf).
+   */
+  public async verifyAccessToken(accessToken: string): Promise<{
+    userId: string;
+    sessionId: string;
+    claims: UserAccessTokenClaims;
+  }> {
+    const claims = this.cryptoService.verifyJwt<UserAccessTokenClaims>(accessToken);
+
+    if (claims.token_use !== "access") {
+      throw new UnauthorizedError("Invalid token purpose", ERROR_CODES.INVALID_TOKEN);
+    }
+
+    if (
+      !claims.sub ||
+      typeof claims.sub !== "string" ||
+      !claims.session_id ||
+      typeof claims.session_id !== "string"
+    ) {
+      throw new UnauthorizedError("Invalid token claims", ERROR_CODES.INVALID_TOKEN);
+    }
+
+    const session = await this.prisma.sessionFamily.findUnique({
+      where: { id: claims.session_id },
+      select: {
+        id: true,
+        userId: true,
+        isRevoked: true,
+        expiresAt: true,
+      },
+    });
+
+    if (!session) {
+      throw new UnauthorizedError("Session not found", ERROR_CODES.UNAUTHORIZED);
+    }
+
+    if (session.userId !== claims.sub) {
+      throw new UnauthorizedError("Token subject does not match session", ERROR_CODES.INVALID_TOKEN);
+    }
+
+    if (session.isRevoked || new Date() > session.expiresAt) {
+      throw new UnauthorizedError("Session has expired or been revoked", ERROR_CODES.SESSION_REVOKED);
+    }
+
+    return {
+      userId: claims.sub,
+      sessionId: claims.session_id,
+      claims,
+    };
+  }
+
+  /**
    * Revokes an individual session family (logout).
    */
   public async revokeSession(sessionId: string): Promise<void> {

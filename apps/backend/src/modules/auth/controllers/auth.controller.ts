@@ -5,6 +5,8 @@ import { SessionService } from "../services/session.service.js";
 import { OtpService } from "../services/otp.service.js";
 import { LiveVerificationService } from "../services/live-verification.service.js";
 import { AccountLinkingService } from "../services/account-linking.service.js";
+import { UnauthorizedError } from "../../../errors/app-error.js";
+import { ERROR_CODES } from "../../../constants/error-codes.js";
 import type {
   RegisterRequest,
   LoginRequest,
@@ -123,6 +125,27 @@ export class AuthController {
 
       res.clearCookie("__Host-fillcart-rt", { path: "/", secure: true, httpOnly: true, sameSite: "lax" });
       res.status(200).json({ success: true, message: "Logged out successfully" });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public getMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+
+      const authHeader = req.headers["authorization"];
+      if (!authHeader || typeof authHeader !== "string") {
+        throw new UnauthorizedError("Missing Authorization header", ERROR_CODES.UNAUTHORIZED);
+      }
+
+      const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+      if (!match || !match[1]) {
+        throw new UnauthorizedError("Invalid Authorization header format", ERROR_CODES.UNAUTHORIZED);
+      }
+
+      const profile = await this.identityService.getCurrentUser(match[1].trim());
+      res.status(200).json(profile);
     } catch (err) {
       next(err);
     }

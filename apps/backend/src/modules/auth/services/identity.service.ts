@@ -12,6 +12,15 @@ import { ERROR_CODES } from "../../../constants/error-codes.js";
 import type { RegisterRequest, LoginRequest } from "@fillcart/validations";
 import type { AuthTokens } from "@fillcart/shared-types";
 
+export interface AuthenticatedUserProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  accountType: string;
+  status: string;
+}
+
 export class IdentityService {
   constructor(
     private prisma: PrismaClient,
@@ -173,5 +182,45 @@ export class IdentityService {
     });
 
     return await this.sessionService.createSession(user.id, clientInfo);
+  }
+
+  /**
+   * Resolves the authenticated principal's safe profile strictly from their verified access token.
+   */
+  public async getCurrentUser(accessToken: string): Promise<AuthenticatedUserProfile> {
+    const { userId } = await this.sessionService.verifyAccessToken(accessToken);
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        fullName: true,
+        displayEmail: true,
+        emailNormalized: true,
+        phone: true,
+        accountType: true,
+        status: true,
+      },
+    });
+
+    if (!user) {
+      throw new UnauthorizedError("User does not exist", ERROR_CODES.UNAUTHORIZED);
+    }
+
+    if (user.status === "SUSPENDED") {
+      throw new ForbiddenError("Account is suspended", ERROR_CODES.ACCOUNT_SUSPENDED);
+    }
+    if (user.status === "DEACTIVATED") {
+      throw new ForbiddenError("Account is deactivated", ERROR_CODES.ACCOUNT_DEACTIVATED);
+    }
+
+    return {
+      id: user.id,
+      fullName: user.fullName,
+      email: user.displayEmail ?? user.emailNormalized,
+      phone: user.phone ?? null,
+      accountType: user.accountType,
+      status: user.status,
+    };
   }
 }

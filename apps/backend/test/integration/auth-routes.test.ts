@@ -88,4 +88,32 @@ describe("Phase 3 Full Central Auth Route Integration Tests", () => {
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe("UNAUTHORIZED");
   });
+
+  it("rejects GET /api/v1/auth/me without Authorization header (401 UNAUTHORIZED)", async () => {
+    const res = await request(app).get("/api/v1/auth/me");
+
+    expect(res.status).toBe(401);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.body).toHaveProperty("error");
+    expect(res.body.error.code).toBe("UNAUTHORIZED");
+    expect(res.body.error.requestId).toBeDefined();
+  });
+
+  it("rejects GET /api/v1/auth/me with non-Bearer scheme (401 UNAUTHORIZED)", async () => {
+    const res = await request(app)
+      .get("/api/v1/auth/me")
+      .set("Authorization", "Basic dXNlcjpwYXNz");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("rejects GET /api/v1/auth/me with malformed Bearer JWT (401 INVALID_TOKEN)", async () => {
+    const res = await request(app)
+      .get("/api/v1/auth/me")
+      .set("Authorization", "Bearer not.a.validjwt");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("INVALID_TOKEN");
+  });
 });

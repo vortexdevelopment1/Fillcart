@@ -119,6 +119,26 @@ When PostgreSQL is unreachable (HTTP 503):
 }
 ```
 
+### 5.3 Authentication — Current User (`GET /api/v1/auth/me`)
+Returns the authenticated user's non-sensitive profile strictly identified by the Bearer Ed25519 access token and live `SessionFamily` state (response includes `Cache-Control: no-store`).
+
+- **Headers:** `Authorization: Bearer <accessToken>`
+- **Success (`200 OK`):**
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000000",
+  "fullName": "Jane Doe",
+  "email": "jane@example.com",
+  "phone": "+919876543210",
+  "accountType": "CUSTOMER",
+  "status": "ACTIVE"
+}
+```
+  (`phone` is `null` if not set on the user record. Sensitive fields such as password hashes, tokens, or internal flags are never returned.)
+- **Errors:**
+  - `401 Unauthorized` (`UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `SESSION_REVOKED`) when the Bearer token is missing, malformed, expired, or its session family is revoked/expired.
+  - `403 Forbidden` (`ACCOUNT_SUSPENDED`, `ACCOUNT_DEACTIVATED`) when the user's account is suspended or deactivated.
+
 ---
 
 ## 6. Process Lifecycle & Graceful Shutdown
