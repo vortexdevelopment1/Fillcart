@@ -1,12 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from "react";
 import authClient, {
+  getAccessToken,
   setAccessToken as setTokenInMemory,
   clearAccessToken,
   parseJwtPayload,
   onSessionExpired,
   canAttemptSilentRefresh,
-  getCachedUserIdentity,
-  cacheUserIdentity,
 } from "../../services/authClient.js";
 import customerService from "../../services/customerService.js";
 import { setOnUnauthorized } from "../../services/apiClient.js";
@@ -18,53 +17,55 @@ export function AuthProvider({ children }) {
   const [accessToken, setAccessTokenState] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const buildUserFromToken = useCallback((token, profile = null, overrides = {}) => {
+  const buildUserFromToken = useCallback((token, profile = null, me = null) => {
     const payload = parseJwtPayload(token);
-    if (!payload) return null;
-    const userId = payload.sub || payload.userId || "";
-    const cached = getCachedUserIdentity(userId);
+    if (!payload && !me) return null;
+    const userId = me?.id || payload?.sub || payload?.userId || "";
 
-    const fullName =
+    // Priority: edited customer_profiles fullName/phone > Central Auth /me > token claims > empty
+    const fullName = (
       profile?.fullName ||
-      overrides.fullName ||
-      cached.fullName ||
-      payload.fullName ||
-      payload.name ||
-      "";
-    const email =
-      overrides.email ||
-      cached.email ||
-      payload.email ||
-      "";
-    const phone =
+      me?.fullName ||
+      payload?.fullName ||
+      payload?.name ||
+      ""
+    ).trim();
+    const email = (
+      me?.email ||
+      profile?.email ||
+      payload?.email ||
+      ""
+    ).trim();
+    const phone = (
       profile?.phone ||
-      overrides.phone ||
-      cached.phone ||
-      payload.phone ||
-      "";
+      me?.phone ||
+      payload?.phone ||
+      ""
+    ).trim();
     const avatarUrl = profile?.avatarUrl || "";
 
     return {
-      id: userId || "user",
+      id: userId,
       email,
       fullName,
       name: fullName,
       phone,
       avatarUrl,
       profile_picture: avatarUrl || undefined,
-      role: payload.role || "customer",
-      accountType: payload.account_type || payload.accountType || "CUSTOMER",
-      sessionId: payload.session_id,
+      role: payload?.role || "customer",
+      accountType: me?.accountType || payload?.account_type || payload?.accountType || "CUSTOMER",
+      status: me?.status || undefined,
+      sessionId: payload?.session_id,
     };
   }, []);
 
   // Synchronize module variable with React state
   const updateSession = useCallback(
-    (token, overrides = {}) => {
+    (token, profile = null, me = null) => {
       if (token) {
         setTokenInMemory(token);
         setAccessTokenState(token);
-        const built = buildUserFromToken(token, null, overrides);
+        const built = buildUserFromToken(token, profile, me);
         if (built) {
           setUser(built);
         }
@@ -79,7 +80,7 @@ export function AuthProvider({ children }) {
 
   // Hydrate fullName/email/phone/avatarUrl from Central Auth (/auth/me) and website backend (/me/profile)
   const hydrateProfile = useCallback(
-    async (token, overrides = {}) => {
+    async (token) => {
       if (!token) return;
       try {
         const [meResult, profileResult] = await Promise.allSettled([
@@ -89,30 +90,24 @@ export function AuthProvider({ children }) {
 
         const me = meResult.status === "fulfilled" ? meResult.value : null;
         const profile = profileResult.status === "fulfilled" ? profileResult.value : null;
+        const activeToken = getAccessToken() || token;
 
-        const mergedOverrides = {
-          ...overrides,
-          ...(me?.email ? { email: overrides.email || me.email } : {}),
-          ...(me?.fullName ? { fullName: overrides.fullName || me.fullName } : {}),
-          ...(me?.phone ? { phone: overrides.phone || me.phone } : {}),
-        };
+        // If 401 refresh cleared the session, do not restore dummy/partial user state
+        if (!getAccessToken() && meResult.status === "rejected" && meResult.reason?.response?.status === 401) {
+          updateSession(null);
+          return;
+        }
 
-        const built = buildUserFromToken(token, profile, mergedOverrides);
+        const built = buildUserFromToken(activeToken, profile, me);
         if (built) {
-          if (built.id && (built.fullName || built.email || built.phone)) {
-            cacheUserIdentity(built.id, {
-              email: built.email || undefined,
-              fullName: built.fullName || undefined,
-              phone: built.phone || undefined,
-            });
-          }
+          setAccessTokenState(activeToken);
           setUser(built);
         }
       } catch {
-        // Non-fatal: keep token/cached identity if profile fetch fails
+        // Non-fatal: keep token claims only (no dummy fallback data)
       }
     },
-    [buildUserFromToken]
+    [buildUserFromToken, updateSession]
   );
 
   // Guard against double invocation in React StrictMode
@@ -166,8 +161,8 @@ export function AuthProvider({ children }) {
     async ({ email, password }) => {
       const data = await authClient.login({ email, password });
       if (data?.accessToken) {
-        updateSession(data.accessToken, { email: email.trim() });
-        await hydrateProfile(data.accessToken, { email: email.trim() });
+        updateSession(data.accessToken);
+        await hydrateProfile(data.accessToken);
       }
       return data;
     },
@@ -181,15 +176,12 @@ export function AuthProvider({ children }) {
     async ({ email, password, fullName, phone, accountType = "CUSTOMER" }) => {
       const data = await authClient.register({ email, password, fullName, phone, accountType });
       if (data?.accessToken) {
-        updateSession(data.accessToken, {
-          email: email.trim(),
-          fullName: fullName.trim(),
-          phone: phone ? phone.trim() : "",
-        });
+        updateSession(data.accessToken);
+        await hydrateProfile(data.accessToken);
       }
       return data;
     },
-    [updateSession]
+    [updateSession, hydrateProfile]
   );
 
   /**

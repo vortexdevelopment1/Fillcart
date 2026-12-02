@@ -1,8 +1,15 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { z } from "zod";
 
-// Load local environment variables from .env if present
-dotenv.config();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// Load local environment variables from apps/website/backend/.env regardless of cwd
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+
+const emptyToUndefined = (val) =>
+  typeof val === "string" && val.trim() === "" ? undefined : val;
 
 const envSchema = z.object({
   PORT: z.coerce.number().default(4100),
@@ -18,6 +25,20 @@ const envSchema = z.object({
     .optional()
     .default("false")
     .transform((val) => val === "true"),
+  SMTP_HOST: z.preprocess(emptyToUndefined, z.string().optional()),
+  SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().positive().optional()),
+  SMTP_SECURE: z
+    .string()
+    .optional()
+    .default("false")
+    .transform((val) => val === "true"),
+  SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
+  SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
+  SMTP_FROM: z.preprocess(emptyToUndefined, z.string().optional()),
+  CONTACT_RECEIVER_EMAIL: z.preprocess(emptyToUndefined, z.string().optional()),
+  RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  CONTACT_EMAIL: z.preprocess(emptyToUndefined, z.string().optional()),
+  RESEND_FROM_EMAIL: z.preprocess(emptyToUndefined, z.string().optional()),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

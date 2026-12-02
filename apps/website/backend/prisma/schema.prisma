@@ -154,17 +154,42 @@ model Offer {
   @@schema("customer")
 }
 
-model ContactMessage {
-  id        String   @id @default(uuid()) @map("id")
-  fullName  String   @map("full_name")
-  email     String   @map("email")
-  phone     String?  @map("phone")
-  subject   String?  @map("subject")
-  message   String   @map("message")
-  status    String   @default("NEW") @map("status")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+enum ContactMessageStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
 
+  @@schema("customer")
+}
+
+enum ContactEmailStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+
+  @@schema("customer")
+}
+
+model ContactMessage {
+  id           String               @id @default(uuid()) @map("id")
+  fullName     String               @map("full_name")
+  email        String               @map("email")
+  phone        String?              @map("phone")
+  subject      String?              @map("subject")
+  message      String               @map("message")
+  status       ContactMessageStatus @default(NEW) @map("status")
+  emailStatus  ContactEmailStatus   @default(PENDING) @map("email_status")
+  emailError   String?              @db.Text @map("email_error")
+  emailSentAt  DateTime?            @map("email_sent_at")
+  handledBy    String?              @map("handled_by")
+  handledAt    DateTime?            @map("handled_at")
+  internalNote String?              @db.Text @map("internal_note")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([createdAt])
   @@map("contact_messages")
   @@schema("customer")
 }

@@ -5,7 +5,6 @@ import {
   Lock, CheckCircle2, ShieldCheck, Sparkles, Eye, EyeOff
 } from "lucide-react";
 import authClient from "../../services/authClient.js";
-import customerService from "../../services/customerService.js";
 import Logo from "../../components/common/Logo.jsx";
 
 const getErrorMessage = (err) => {
@@ -115,17 +114,6 @@ export default function CustomerRegistrationPage() {
         phone: formattedPhone,
         accountType: "CUSTOMER",
       });
-
-      // Persist fullName & phone to customer_profiles in website backend immediately
-      // using the access token returned by Central Auth registration.
-      try {
-        await customerService.updateProfile({
-          fullName: form.name.trim(),
-          phone: formattedPhone,
-        });
-      } catch {
-        // Non-blocking: cached identity still retains registration details
-      }
 
       setSuccess("Account registered successfully! Redirecting to login...");
       setTimeout(() => {

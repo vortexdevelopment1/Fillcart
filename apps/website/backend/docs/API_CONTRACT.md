@@ -509,8 +509,23 @@ All address routes require customer authentication (`Authorization: Bearer <jwt>
 
 ### 3.11 Other Support & Informational Endpoints
 * `GET /api/v1/delivery-slots` -> Live 15-minute delivery slot windows.
-* `POST /api/v1/contact` -> Customer inquiry contact form.
+* `POST /api/v1/contact` -> Customer inquiry contact form (rate-limited: 5 requests / 10 min per IP). Saves the submission in `customer.contact_messages` and triggers an async email notification via the notifier layer without blocking the HTTP response.
+  * **New `contact_messages` persistence fields:**
+    * `status`: `ContactMessageStatus` enum (`NEW`, `IN_PROGRESS`, `RESOLVED`), default `NEW` (indexed).
+    * `email_status`: `ContactEmailStatus` enum (`PENDING`, `SENT`, `FAILED`, `SKIPPED`), default `PENDING`.
+    * `email_error`: nullable text storing short non-secret error code/reason.
+    * `email_sent_at`: nullable timestamp recorded when SMTP delivery succeeds.
+    * `handled_by`: nullable string identifier of the support agent handling the ticket.
+    * `handled_at`: nullable timestamp when support handling occurred.
+    * `internal_note`: nullable text for internal support team notes.
+    * Indexes on `status` and `created_at`.
 * `POST /api/v1/newsletter/subscribe` -> Newsletter subscription.
 * `GET /api/v1/careers` & `POST /api/v1/careers/apply` -> Job listings and job applications.
 * `POST /api/v1/partners/lead` -> Vendor/partner onboarding lead submissions.
 * `GET /api/v1/faqs` -> Categorized customer FAQ lists.
+
+---
+
+### 3.12 Support Admin Dashboard Integration Notes
+* **What the admin dashboard will read:** Query `customer.contact_messages` ordered by `created_at` (indexed) filtering by `status` (`NEW` | `IN_PROGRESS` | `RESOLVED`, indexed) and `email_status` (`PENDING` | `SENT` | `FAILED` | `SKIPPED`) along with `email_error`, `email_sent_at`, `handled_by`, `handled_at`, and `internal_note`.
+* **What needs to be built next for admin support:** Authenticated admin list/detail endpoints, status transition + `internal_note`/`handled_by`/`handled_at` update endpoint, optional admin reply endpoint, and admin/support RBAC middleware checking Central Auth roles before exposing PII.

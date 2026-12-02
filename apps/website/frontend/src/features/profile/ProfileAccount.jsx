@@ -3,7 +3,6 @@ import { Loader2 } from "lucide-react";
 import ProfileLayout from "./ProfileLayout.jsx";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import customerService from "../../services/customerService.js";
-import { cacheUserIdentity } from "../../services/authClient.js";
 
 export default function ProfileAccount() {
   const { user, setUser } = useCart();
@@ -71,12 +70,6 @@ export default function ProfileAccount() {
       const updated = await customerService.updateProfile(payload);
       const savedName = updated?.fullName ?? (payload.fullName || "");
       const savedPhone = updated?.phone ?? (payload.phone || "");
-      if (user?.id) {
-        cacheUserIdentity(user.id, {
-          fullName: savedName || undefined,
-          phone: savedPhone || undefined,
-        });
-      }
       if (setUser) {
         setUser((prev) =>
           prev

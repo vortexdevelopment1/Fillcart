@@ -17,7 +17,7 @@ export default function ProfileLayout({
   const rawName = (user?.fullName || user?.name || "").trim();
   const emailStr = (user?.email || "").trim();
   const emailHandle = emailStr.includes("@") ? emailStr.split("@")[0].trim() : "";
-  const displayName = rawName || emailHandle || "Account";
+  const displayName = rawName || emailHandle || "Not added";
   const displayContact = emailStr || (user?.phone || "").trim();
   const showContactLine = Boolean(displayContact) && displayContact !== displayName;
   const userInitial = (() => {

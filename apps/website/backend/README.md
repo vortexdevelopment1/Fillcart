@@ -485,6 +485,41 @@ curl -X POST http://127.0.0.1:4100/api/v1/payments/<payment-id>/cancel \
 
 > **Production Guard:** Production environment (`NODE_ENV=production`) mein Dummy Payment Provider default roop se band hai (returns `503 PAYMENT_PROVIDER_UNAVAILABLE`); real gateway aane tak `ALLOW_DUMMY_PAYMENTS="true"` flag sirf staging/demo ke liye use kiya jata hai.
 
+---
+
+### Contact Us Email Notifications (Resend SDK / Optional SMTP)
+
+`POST /api/v1/contact` saves messages immediately to `customer.contact_messages` (`status=NEW`, `email_status=PENDING`) and dispatches email notifications asynchronously (10s timeout) via `src/services/notifications/`.
+
+**Primary Provider — Resend (`resend` SDK):**
+- `RESEND_API_KEY`: Secret Resend API key (keep secret, never log or commit)
+- `CONTACT_EMAIL`: Destination inbox where Contact Us submissions arrive
+- `RESEND_FROM_EMAIL`: Verified Resend sender identity (e.g. `FillCarts <contact@yourdomain.com>`)
+
+If `RESEND_API_KEY` is set without both `CONTACT_EMAIL` and `RESEND_FROM_EMAIL`, notifications record `email_status=SKIPPED` without inventing fallback addresses.
+
+**Optional SMTP Fallback:**
+- `SMTP_HOST`: SMTP server hostname
+- `SMTP_PORT`: SMTP server port (defaults to `465` when `SMTP_SECURE=true`, else `587`)
+- `SMTP_SECURE`: `"true"` for TLS, `"false"` otherwise
+- `SMTP_USER`: SMTP username (optional for unauthenticated relay)
+- `SMTP_PASS`: SMTP password (keep secret, never log or commit)
+- `SMTP_FROM`: Sender address (defaults to `SMTP_USER` or `no-reply@fillcarts.local`)
+- `CONTACT_RECEIVER_EMAIL`: Destination inbox for Contact Us notifications
+
+Retry failed/skipped/stale (>24h `PENDING`) contact emails (oldest first):
+```bash
+# Preview eligible messages without sending or updating DB
+npm run contact:resend -- --dry-run
+
+# Resend eligible messages and update email_status in DB
+npm run contact:resend
+```
+
+### Support Admin Dashboard Integration Notes
+- **Data source:** Future support dashboards should read `customer.contact_messages` using indexed `status` (`NEW`, `IN_PROGRESS`, `RESOLVED`) and `created_at` fields, alongside `email_status` (`PENDING`, `SENT`, `FAILED`, `SKIPPED`), `email_error`, `email_sent_at`, `handled_by`, `handled_at`, and `internal_note`.
+- **Future endpoints needed:** Admin-only paginated list/filter endpoint, status & `internal_note` update endpoint (populating `handled_by` and `handled_at`), optional reply/email dispatch endpoint, and role-based authorization (`SUPPORT` / `ADMIN` role verification via Central Auth).
+
 
 
 
