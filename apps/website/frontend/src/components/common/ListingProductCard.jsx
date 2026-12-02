@@ -21,9 +21,18 @@ import { useWishlist } from "../../lib/context/WishlistContext.jsx";
  */
 export default function ListingProductCard({ product, className = "" }) {
   const { cart, addToCart, removeFromCart } = useCart();
-  const wishlistContext = useWishlist ? useWishlist() : null;
+  const wishlistContext = useWishlist();
   const [localWishlisted, setLocalWishlisted] = useState(false);
   const [localQty, setLocalQty] = useState(0);
+
+  // Fallback image handling
+  const fallbackAsset = "https://res.cloudinary.com/l44x18ko/image/upload/v1795688066/fillcart/products/placeholder.png";
+  const defaultImage = product?.image || product?.img || fallbackAsset;
+  const [imgSrc, setImgSrc] = useState(defaultImage);
+
+  React.useEffect(() => {
+    setImgSrc(product?.image || product?.img || fallbackAsset);
+  }, [product?.image, product?.img]);
 
   if (!product) return null;
 
@@ -44,15 +53,6 @@ export default function ListingProductCard({ product, className = "" }) {
     (oldPrice > price
       ? Math.round(((oldPrice - price) / oldPrice) * 100)
       : 0);
-
-  // Fallback image handling
-  const fallbackAsset = "https://res.cloudinary.com/l44x18ko/image/upload/v1795688066/fillcart/products/placeholder.png";
-  const defaultImage = product.image || product.img || fallbackAsset;
-  const [imgSrc, setImgSrc] = useState(defaultImage);
-
-  React.useEffect(() => {
-    setImgSrc(product.image || product.img || fallbackAsset);
-  }, [product.image, product.img]);
 
   // Cart quantity check
   const cartItem = (cart || []).find(

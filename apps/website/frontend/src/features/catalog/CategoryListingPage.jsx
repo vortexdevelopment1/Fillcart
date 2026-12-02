@@ -203,6 +203,7 @@ export default function CategoryListingPage() {
   const rawKey = (slug || searchParams.get("cat") || "grocery").toLowerCase();
 
   const [categoryData, setCategoryData] = useState(null);
+  const [loadedCategoryKey, setLoadedCategoryKey] = useState(null);
   const [loadingCategory, setLoadingCategory] = useState(true);
   const [categoryError, setCategoryError] = useState(null);
 
@@ -238,15 +239,14 @@ export default function CategoryListingPage() {
     setCategoryError(null);
     try {
       const data = await catalogService.getCategory(rawKey);
-      setCategoryData(data);
       const subcats = [
         `All ${data.name || "Groceries"}`,
         ...(data.subcategories || []).map((s) => (typeof s === "string" ? s : s.name)),
       ];
+      setCategoryData(data);
       setSelectedSubcategory(subcats[0]);
-      if (data.priceRange?.max) {
-        setMaxPrice(data.priceRange.max);
-      }
+      setMaxPrice(data.priceRange?.max || 1000);
+      setLoadedCategoryKey(rawKey);
     } catch (err) {
       console.error("Error fetching category:", err);
       setCategoryError(err?.message || "Failed to load category.");
@@ -259,24 +259,24 @@ export default function CategoryListingPage() {
     fetchCategory();
   }, [fetchCategory]);
 
+  const subcategoryParam =
+    !selectedSubcategory || selectedSubcategory.toLowerCase().startsWith("all")
+      ? undefined
+      : selectedSubcategory;
+  const brandParam = selectedBrands.length > 0 ? selectedBrands.join(",") : undefined;
+  const sortParam = mapSortOptionToApi(sortBy);
+  const inStockParam =
+    availabilityState.inStock && !availabilityState.outOfStock
+      ? true
+      : !availabilityState.inStock && availabilityState.outOfStock
+      ? false
+      : undefined;
+
   const fetchProducts = useCallback(async () => {
+    if (loadedCategoryKey !== rawKey) return;
     setLoadingProducts(true);
     setProductsError(null);
     try {
-      const isAllSub =
-        !selectedSubcategory ||
-        selectedSubcategory.toLowerCase().startsWith("all");
-      const subcategoryParam = isAllSub ? undefined : selectedSubcategory;
-      const brandParam =
-        selectedBrands.length > 0 ? selectedBrands.join(",") : undefined;
-      const sortParam = mapSortOptionToApi(sortBy);
-      const inStockParam =
-        availabilityState.inStock && !availabilityState.outOfStock
-          ? true
-          : !availabilityState.inStock && availabilityState.outOfStock
-          ? false
-          : undefined;
-
       const res = await catalogService.getProducts({
         category: rawKey,
         subcategory: subcategoryParam,
@@ -294,7 +294,7 @@ export default function CategoryListingPage() {
     } finally {
       setLoadingProducts(false);
     }
-  }, [rawKey, selectedSubcategory, selectedBrands, maxPrice, sortBy, availabilityState]);
+  }, [loadedCategoryKey, rawKey, subcategoryParam, brandParam, maxPrice, sortParam, inStockParam]);
 
   useEffect(() => {
     fetchProducts();
@@ -367,9 +367,10 @@ export default function CategoryListingPage() {
   // When category changes (slug), scroll to top and reset all filters
   useEffect(() => {
     window.scrollTo(0, 0);
-    setSelectedSubcategory(currentCategory.subcategories[0]);
+    setLoadedCategoryKey(null);
+    setSelectedSubcategory(null);
     setSelectedCategoryTile(null);
-    setMaxPrice(currentCategory.priceRange?.max || 1000);
+    setMaxPrice(1000);
     setSelectedBrands([]);
     setShowAllBrands(false);
     setSelectedDiscounts([]);
@@ -378,7 +379,7 @@ export default function CategoryListingPage() {
       outOfStock: false,
     });
     setSortBy("Popularity");
-  }, [rawKey, currentCategory]);
+  }, [rawKey]);
 
   // Close mobile drawer on Escape and prevent body scrolling
   useEffect(() => {

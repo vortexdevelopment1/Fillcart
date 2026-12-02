@@ -66,7 +66,7 @@ export default function ProductDetailPage() {
   const navigate = useNavigate();
 
   const { cart, addToCart, removeFromCart, setShowLoginModal } = useCart();
-  const wishlistContext = useWishlist ? useWishlist() : null;
+  const wishlistContext = useWishlist();
   const { user, isAuthenticated } = useAuth();
 
   const [product, setProduct] = useState(null);
@@ -400,6 +400,23 @@ export default function ProductDetailPage() {
     window.scrollTo(0, 0);
   }, [slugOrId]);
 
+  // Frequency text mapping (must stay above early returns to satisfy Rules of Hooks)
+  const frequencyText = useMemo(() => {
+    const timeMatch = scheduleDate.match(/·\s*(.+)$/);
+    const timeSlot = timeMatch ? timeMatch[1] : "7–9 PM";
+    switch (selectedFreq) {
+      case "Daily":
+        return `Every day · ${timeSlot}`;
+      case "Weekly":
+        return `Every Monday · ${timeSlot}`;
+      case "Monthly":
+        return `Every month · ${timeSlot}`;
+      case "Custom":
+      default:
+        return "Custom schedule";
+    }
+  }, [selectedFreq, scheduleDate]);
+
   if (loading) {
     return (
       <div className="bg-white min-h-screen text-[#101828] flex flex-col font-sans">
@@ -523,6 +540,8 @@ export default function ProductDetailPage() {
     if (addToCart) {
       addToCart({
         id: productId,
+        productId: product.id,
+        slug: product.slug,
         name: `${product.name} (${currentPackSize.label})`,
         price: currentPrice,
         oldPrice: currentOldPrice,
@@ -542,23 +561,6 @@ export default function ProductDetailPage() {
     handleAddToCart();
     navigate("/cart");
   };
-
-  // Frequency text mapping
-  const frequencyText = useMemo(() => {
-    const timeMatch = scheduleDate.match(/·\s*(.+)$/);
-    const timeSlot = timeMatch ? timeMatch[1] : "7–9 PM";
-    switch (selectedFreq) {
-      case "Daily":
-        return `Every day · ${timeSlot}`;
-      case "Weekly":
-        return `Every Monday · ${timeSlot}`;
-      case "Monthly":
-        return `Every month · ${timeSlot}`;
-      case "Custom":
-      default:
-        return "Custom schedule";
-    }
-  }, [selectedFreq, scheduleDate]);
 
   return (
     <div

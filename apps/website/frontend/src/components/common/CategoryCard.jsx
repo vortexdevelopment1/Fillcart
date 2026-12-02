@@ -21,6 +21,13 @@ export default function CategoryCard({
   backendCategories = [],
   className = "",
 }) {
+  // Image resolution: Use category.image from config, or backend imageUrl, or fallback
+  const fallbackImg = category?.image || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688047/fillcart/home/home-staples.png";
+  const initialImg = category
+    ? (category.image || category.img || category.imageUrl || getCategoryImage(category, backendCategories))
+    : fallbackImg;
+  const [imgSrc, setImgSrc] = useState(initialImg);
+
   if (!category) return null;
 
   const position = category.position || index + 1;
@@ -29,11 +36,6 @@ export default function CategoryCard({
 
   // Compute link
   const linkTo = category.to || getCategoryRoute(category, backendCategories);
-
-  // Image resolution: Use category.image from config, or backend imageUrl, or fallback
-  const fallbackImg = category.image || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688047/fillcart/home/home-staples.png";
-  const initialImg = category.image || category.img || category.imageUrl || getCategoryImage(category, backendCategories);
-  const [imgSrc, setImgSrc] = useState(initialImg);
 
   return (
     <Link

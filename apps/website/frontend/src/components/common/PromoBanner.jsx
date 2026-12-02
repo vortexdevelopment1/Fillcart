@@ -196,8 +196,10 @@ export default function PromoBanner({
             <p
               data-testid="promo-banner-subtitle"
               style={{
-                margin: 0,
                 marginTop: "16px",
+                marginRight: 0,
+                marginBottom: 0,
+                marginLeft: 0,
                 height: "40px",
                 fontFamily: "'Inter', sans-serif",
                 fontSize: "16px",

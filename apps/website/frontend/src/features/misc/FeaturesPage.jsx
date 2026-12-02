@@ -98,12 +98,9 @@ const coreFeatures = [
 
 /** Feature Detail Modal Component */
 export function FeatureModal({ feature, onClose }) {
-  if (!feature) return null;
-
-  const IconComponent = feature.icon || Radar;
-
   // Handle escape key to close modal
   useEffect(() => {
+    if (!feature) return;
     const handleKeyDown = (e) => {
       if (e.key === "Escape") onClose();
     };
@@ -113,7 +110,11 @@ export function FeatureModal({ feature, onClose }) {
       window.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "auto";
     };
-  }, [onClose]);
+  }, [feature, onClose]);
+
+  if (!feature) return null;
+
+  const IconComponent = feature.icon || Radar;
 
   return (
     <div

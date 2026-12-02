@@ -39,14 +39,17 @@ export default function AppKartHome() {
   const loadingChill = loadingHome;
   const chillError = homeError;
 
+  const userLat = userLocation?.lat ?? null;
+  const userLng = userLocation?.lng ?? null;
+
   const fetchStores = useCallback(async () => {
     setLoadingStores(true);
     setStoreError(null);
     try {
       const params = {};
-      if (userLocation?.lat != null && userLocation?.lng != null) {
-        params.lat = userLocation.lat;
-        params.lng = userLocation.lng;
+      if (userLat != null && userLng != null) {
+        params.lat = userLat;
+        params.lng = userLng;
         params.sort = "distance";
       }
       const data = await catalogService.getStores(params);
@@ -57,7 +60,7 @@ export default function AppKartHome() {
     } finally {
       setLoadingStores(false);
     }
-  }, [userLocation]);
+  }, [userLat, userLng]);
 
   const fetchHomeData = useCallback(async () => {
     setLoadingHome(true);

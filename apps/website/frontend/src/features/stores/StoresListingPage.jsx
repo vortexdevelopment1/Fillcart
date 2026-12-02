@@ -19,20 +19,26 @@ export default function StoresListingPage() {
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const sortDropdownRef = useRef(null);
 
+  const userLat = userLocation?.lat ?? null;
+  const userLng = userLocation?.lng ?? null;
+  const apiSort =
+    sortBy === "rating"
+      ? "rating"
+      : sortBy === "distance" && userLat != null && userLng != null
+      ? "distance"
+      : "";
+
   const fetchStores = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const params = {};
-      if (userLocation?.lat != null && userLocation?.lng != null) {
-        params.lat = userLocation.lat;
-        params.lng = userLocation.lng;
-        if (sortBy === "distance") {
-          params.sort = "distance";
-        }
+      if (userLat != null && userLng != null) {
+        params.lat = userLat;
+        params.lng = userLng;
       }
-      if (sortBy === "rating") {
-        params.sort = "rating";
+      if (apiSort) {
+        params.sort = apiSort;
       }
       const data = await catalogService.getStores(params);
       setStores(data || []);
@@ -42,7 +48,7 @@ export default function StoresListingPage() {
     } finally {
       setLoading(false);
     }
-  }, [userLocation, sortBy]);
+  }, [userLat, userLng, apiSort]);
 
   useEffect(() => {
     fetchStores();
@@ -110,7 +116,7 @@ export default function StoresListingPage() {
     }
 
     return result;
-  }, [activeFilter, sortBy]);
+  }, [stores, activeFilter, sortBy]);
 
   const clearFilters = () => {
     setActiveFilter("all");

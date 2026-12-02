@@ -719,14 +719,17 @@ export default function StoreDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const userLat = userLocation?.lat ?? null;
+  const userLng = userLocation?.lng ?? null;
+
   const fetchStoreData = useCallback(async () => {
     if (!slug) return;
     setLoading(true);
     setError(null);
     try {
       const locParams =
-        userLocation?.lat != null && userLocation?.lng != null
-          ? { lat: userLocation.lat, lng: userLocation.lng }
+        userLat != null && userLng != null
+          ? { lat: userLat, lng: userLng }
           : {};
       const [storeData, productsRes] = await Promise.all([
         catalogService.getStore(slug, locParams),
@@ -773,7 +776,7 @@ export default function StoreDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug, userLocation]);
+  }, [slug, userLat, userLng]);
 
   useEffect(() => {
     fetchStoreData();
@@ -909,6 +912,7 @@ export default function StoreDetailPage() {
     selectedSectionId,
     maxPrice,
     maxPriceCeil,
+    validBrands.length,
     selectedBrands,
     selectedDiscounts,
     availabilityState,

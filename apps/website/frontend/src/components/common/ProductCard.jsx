@@ -18,8 +18,18 @@ import { useWishlist } from "../../lib/context/WishlistContext.jsx";
 export default function ProductCard({ product, className = "" }) {
   const navigate = useNavigate();
   const { cart, addToCart, removeFromCart } = useCart();
-  const wishlistContext = useWishlist ? useWishlist() : null;
+  const wishlistContext = useWishlist();
   const [localWishlisted, setLocalWishlisted] = useState(false);
+
+  // Image source
+  const fallbackAsset = "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
+  const defaultImage = product?.image || product?.img || fallbackAsset;
+  const [imgSrc, setImgSrc] = useState(defaultImage);
+
+  // Sync state if product prop changes
+  React.useEffect(() => {
+    setImgSrc(product?.image || product?.img || fallbackAsset);
+  }, [product?.image, product?.img]);
 
   if (!product) return null;
 
@@ -34,16 +44,6 @@ export default function ProductCard({ product, className = "" }) {
   const discountPercent = oldPrice > price ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
   const discountLabel = product.badge || (discountPercent > 0 ? `${discountPercent}% OFF` : "");
   const hasDiscount = Boolean(discountLabel);
-
-  // Image source
-  const fallbackAsset = "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
-  const defaultImage = product.image || product.img || fallbackAsset;
-  const [imgSrc, setImgSrc] = useState(defaultImage);
-
-  // Sync state if product prop changes
-  React.useEffect(() => {
-    setImgSrc(product.image || product.img || fallbackAsset);
-  }, [product.image, product.img]);
 
   // Cart quantity check
   const cartItem = (cart || []).find(
