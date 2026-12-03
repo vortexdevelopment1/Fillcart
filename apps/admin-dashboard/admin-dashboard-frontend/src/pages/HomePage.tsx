@@ -51,7 +51,7 @@ export const HomePage: React.FC = () => {
             Desktop (>=1280px): 2 equal columns, 3 rows (auto, auto, 1fr)
             Tablet (768-1279px): 2 columns
             Mobile (<768px): 1 column in-flow blocks */}
-        <div className="flex flex-col md:grid md:grid-cols-2 md:grid-rows-[auto_auto_auto] xl:grid-rows-[auto_auto_1fr] gap-3.5 md:gap-4 h-auto xl:h-full min-h-0 min-w-0 items-stretch">
+        <div className="flex flex-col lg:grid lg:grid-cols-2 lg:grid-rows-[auto_auto_auto] xl:grid-rows-[auto_auto_1fr] gap-3.5 md:gap-4 h-auto xl:h-full min-h-0 min-w-0 items-stretch">
           {/* Row 1, Col 1: Pending Verifications (Total Users) */}
           <PendingVerificationsCard />
 

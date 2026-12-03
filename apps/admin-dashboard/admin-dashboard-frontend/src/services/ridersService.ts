@@ -104,6 +104,12 @@ export function mapBackendRiderToManagement(r: any): ManagementRider {
 }
 
 export const ridersService = {
+  // POST /riders
+  createRider: async (payload: Record<string, unknown>) => {
+    const res = await adminClient.post('/riders', payload);
+    return res.data?.data ?? res.data;
+  },
+
   // GET /riders
   getRiders: async (params?: RiderListParams): Promise<{ riders: ManagementRider[]; meta: any }> => {
     try {

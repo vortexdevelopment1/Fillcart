@@ -1,4 +1,5 @@
 import express, { Router, type Express } from "express";
+import { createInternalUsersRouter } from "./modules/auth/routes/internal-users.routes.js";
 import { type AppConfig } from "./config/env.schema.js";
 import {
   requestIdMiddleware,
@@ -234,6 +235,9 @@ export function createApp(config: AppConfig): Express {
     authController.verifySession
   );
   v1Router.use("/internal/auth", internalAuthRouter);
+
+  // Internal S2S User Creation Endpoint (VENDOR / RIDER only, protected by INTERNAL_SERVICE_SECRET)
+  v1Router.use("/internal/users", createInternalUsersRouter(prisma));
 
   app.use("/api/v1", v1Router);
 

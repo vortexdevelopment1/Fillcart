@@ -7,7 +7,8 @@ import { VerificationToolbar } from '../components/verification/VerificationTool
 import { ApplicantRow } from '../components/verification/ApplicantRow';
 import { ReviewDrawer } from '../components/verification/ReviewDrawer';
 import { Toast } from '../components/verification/Toast';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Upload } from 'lucide-react';
+import { UploadDocumentModal } from '../components/verification/UploadDocumentModal';
 import { CustomSelect } from '../components/common/CustomSelect';
 
 export const DocumentVerificationPage: React.FC = () => {
@@ -45,6 +46,7 @@ export const DocumentVerificationPage: React.FC = () => {
   const [loadError, setLoadError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [retryAttempt, setRetryAttempt] = useState(0);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
 
   // Reset to first page when any filter or page size changes
   useEffect(() => {
@@ -155,6 +157,16 @@ export const DocumentVerificationPage: React.FC = () => {
       />
 
       {/* C) APPLICANT LIST = CARD ROWS */}
+      <div className="flex justify-end mb-2.5">
+        <button
+          type="button"
+          onClick={() => setIsUploadOpen(true)}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-white text-xs font-sans font-medium hover:opacity-90 transition-opacity shadow-xs"
+        >
+          <Upload className="w-3.5 h-3.5" />
+          <span>Upload Document</span>
+        </button>
+      </div>
       <div className="flex flex-col gap-2.5 w-full">
         {loadError ? (
           <div className="w-full py-16 flex flex-col items-center justify-center gap-3 text-center text-ink/55 text-[13px] font-sans bg-white rounded-[20px] border border-black/[0.06]">
@@ -283,6 +295,12 @@ export const DocumentVerificationPage: React.FC = () => {
 
       {/* Black Toast Notification (2.2s duration) */}
       <Toast message={toastMessage} />
+
+      <UploadDocumentModal
+        isOpen={isUploadOpen}
+        onClose={() => setIsUploadOpen(false)}
+        onSuccess={() => setRetryAttempt((a) => a + 1)}
+      />
     </div>
   );
 };

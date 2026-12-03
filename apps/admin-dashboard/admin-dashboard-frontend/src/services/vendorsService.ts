@@ -103,6 +103,12 @@ export function mapBackendVendorToManagement(v: any): ManagementVendor {
 }
 
 export const vendorsService = {
+  // POST /vendors
+  createVendor: async (payload: Record<string, unknown>) => {
+    const res = await adminClient.post('/vendors', payload);
+    return res.data?.data ?? res.data;
+  },
+
   // GET /vendors/options
   getVendorOptions: async (params?: { search?: string; status?: string }): Promise<Array<{
     id: string;

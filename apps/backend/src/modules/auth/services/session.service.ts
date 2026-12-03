@@ -67,7 +67,8 @@ export class SessionService {
     permissions?: string[];
   }): string {
     const nowSec = Math.floor(Date.now() / 1000);
-    const expSec = nowSec + 900; // 15 minutes
+    const accessTtlSeconds = Number(process.env.JWT_ACCESS_TOKEN_TTL_SECONDS) || 1800; // 30 minutes
+    const expSec = nowSec + accessTtlSeconds;
     const jti = crypto.randomUUID();
     const audience = this.deriveAudience(params.accountType, params.status);
 
@@ -183,7 +184,7 @@ export class SessionService {
     return {
       accessToken,
       refreshToken: rawRefreshToken,
-      expiresIn: 900,
+      expiresIn: Number(process.env.JWT_ACCESS_TOKEN_TTL_SECONDS) || 1800,
     };
   }
 
@@ -352,7 +353,7 @@ export class SessionService {
     return {
       accessToken,
       refreshToken: rawNewRefreshToken,
-      expiresIn: 900,
+      expiresIn: Number(process.env.JWT_ACCESS_TOKEN_TTL_SECONDS) || 1800,
     };
   }
 

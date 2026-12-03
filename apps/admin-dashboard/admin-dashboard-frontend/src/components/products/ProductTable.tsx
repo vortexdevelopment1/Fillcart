@@ -285,11 +285,18 @@ export const ProductTable: React.FC<ProductTableProps> = ({
             ))}
           </CustomSelect>
 
-          {/* Filters icon button */}
+          {/* Reset Filters icon button */}
           <button
             type="button"
-            className="w-[30px] h-[30px] rounded-full bg-white border border-primary/10 flex items-center justify-center text-ink/70 hover:text-ink transition-colors shadow-xs"
-            aria-label="More filters"
+            onClick={() => {
+              setSelectedTab('All');
+              setSelectedCategory('All');
+              setSelectedBrand('All Brands');
+              setCurrentPage(1);
+            }}
+            title="Reset all filters"
+            className="w-[30px] h-[30px] rounded-full bg-white border border-primary/10 flex items-center justify-center text-ink/70 hover:text-ink hover:bg-neutral transition-colors shadow-xs cursor-pointer"
+            aria-label="Reset all filters"
           >
             <SlidersHorizontal className="w-3 h-3 stroke-[1.5]" />
           </button>

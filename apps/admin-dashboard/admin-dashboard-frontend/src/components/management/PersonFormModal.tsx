@@ -479,11 +479,14 @@ export const PersonFormModal: React.FC<PersonFormModalProps> = ({
                 Mobile Phone (10 digits) {item ? '(Read-only)' : '*'}
               </label>
               <input
-                type="text"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                pattern="[0-9]{10}"
                 required
                 disabled={Boolean(item)}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="e.g. 9826012345"
                 title={item ? 'Mobile number is login identity and cannot be edited' : ''}
                 className={`w-full px-3 py-2 rounded-[10px] border border-primary/15 focus:outline-none focus:ring-2 focus:ring-secondary text-ink ${
@@ -550,12 +553,6 @@ export const PersonFormModal: React.FC<PersonFormModalProps> = ({
             </div>
           </div>
 
-          {!item && (
-            <div className="p-3 rounded-[12px] bg-accent-amber/15 border border-accent-amber/30 text-[11px] text-ink leading-relaxed">
-              <strong>Notice:</strong> Direct creation is blocked. User onboarding requires Central Auth user provisioning.
-            </div>
-          )}
-
           {/* Footer */}
           <div className="pt-3 border-t border-primary/10 flex items-center justify-end gap-2.5">
             <button
@@ -567,8 +564,7 @@ export const PersonFormModal: React.FC<PersonFormModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={!item || !isFormValid}
-              title={!item ? 'Direct creation blocked. User onboarding requires Central Auth.' : undefined}
+              disabled={!isFormValid}
               className="px-5 py-2 rounded-full text-xs font-sans bg-primary text-white font-medium hover:opacity-90 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-xs"
             >
               {item ? 'Save Changes' : `Add ${type === 'vendor' ? 'Vendor' : 'Rider'}`}

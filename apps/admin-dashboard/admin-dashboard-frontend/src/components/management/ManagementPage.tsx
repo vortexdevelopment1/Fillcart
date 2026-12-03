@@ -284,8 +284,42 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
   };
 
   const handleEditSubmit = async (formData: any) => {
-    if (!formItem) return;
     try {
+      if (!formItem) {
+        if (isVendor) {
+          await vendorsService.createVendor({
+            businessName: formData.storeName,
+            ownerName: formData.ownerName,
+            businessCategory: formData.businessCategory,
+            city: formData.city,
+            shopAddress: formData.shopAddress,
+            gstin: formData.gstin || undefined,
+            phone: formData.phone,
+            email: formData.email,
+            commissionPct: formData.commissionPct,
+          } as any);
+          showToast('Vendor created successfully');
+        } else {
+          await ridersService.createRider({
+            fullName: formData.name,
+            city: formData.city,
+            address: formData.address,
+            phone: formData.phone,
+            email: formData.email,
+            emergencyContactName: formData.emergencyContact?.name,
+            emergencyContactRelation: formData.emergencyContact?.relation,
+            emergencyContactPhone: formData.emergencyContact?.phone,
+            vehicleType: formData.vehicleType,
+            plateNumber: formData.vehicleNumber,
+          } as any);
+          showToast('Rider created successfully');
+        }
+        setIsFormOpen(false);
+        setFormItem(null);
+        await loadData();
+        return;
+      }
+
       if (isVendor) {
         await vendorsService.updateVendor(formItem.id, {
           businessName: formData.storeName,
@@ -381,7 +415,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
       </div>
 
       {/* ──────────── RESPONSIVE STAT CARDS FOR < 1280px (ABOVE LIST) ──────────── */}
-      <div className="grid min-[1280px]:hidden grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="grid min-[1440px]:hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <StatCardTotal
           title={isVendor ? 'Total Vendors' : 'Total Riders'}
           total={stats.total}
@@ -415,7 +449,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
       </div>
 
       {/* ──────────── MAIN BODY GRID (DESKTOP >= 1280px: [1fr 270px]) ──────────── */}
-      <div className="w-full grid grid-cols-1 min-[1280px]:grid-cols-[minmax(0,1fr)_270px] gap-4 items-start">
+      <div className="w-full grid grid-cols-1 min-[1440px]:grid-cols-[minmax(0,1fr)_270px] gap-4 items-start">
         {/* ──────────── LEFT COLUMN: Toolbar + List Rows + Pagination ──────────── */}
         <div className="w-full min-w-0 flex flex-col gap-3.5">
           {/* Toolbar */}
@@ -559,7 +593,7 @@ export const ManagementPage: React.FC<{ config: ManagementPageConfig }> = ({ con
         </div>
 
         {/* ──────────── RIGHT COLUMN (270px, Desktop Sticky Top 16px) ──────────── */}
-        <div className="hidden min-[1280px]:flex flex-col gap-[14px] w-[270px] flex-shrink-0 sticky top-4">
+        <div className="hidden min-[1440px]:flex flex-col gap-[14px] w-[270px] flex-shrink-0 sticky top-4">
           {/* Card 1: Total */}
           <StatCardTotal
             title={isVendor ? 'Total Vendors' : 'Total Riders'}

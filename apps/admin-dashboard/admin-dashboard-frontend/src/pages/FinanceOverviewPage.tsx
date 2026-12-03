@@ -174,7 +174,7 @@ export const FinanceOverviewPage: React.FC<FinanceOverviewPageProps> = ({ onSele
               12.0% weighted take rate
             </span>
           </div>
-          <HatchBar progress={65} colorScheme="white" height={8} solid />
+          <HatchBar progress={65} colorScheme="secondary" height={8} solid />
         </div>
 
         {/* Card 3: Pending Settlements (Neutral) */}

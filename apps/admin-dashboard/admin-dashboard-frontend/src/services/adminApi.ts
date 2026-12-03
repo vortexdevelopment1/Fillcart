@@ -113,9 +113,7 @@ export const adminClient: AxiosInstance = axios.create({
 // Request interceptor: Attach access token
 adminClient.interceptors.request.use(
   (config) => {
-    const token =
-      sessionStorage.getItem('fillkart_admin_token') ||
-      localStorage.getItem('fillkart_admin_token');
+    const token = sessionStorage.getItem('fillkart_admin_token');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -138,9 +136,7 @@ adminClient.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
       try {
-        const refreshToken =
-          sessionStorage.getItem('fillkart_admin_refresh_token') ||
-          localStorage.getItem('fillkart_admin_refresh_token');
+        const refreshToken = sessionStorage.getItem('fillkart_admin_refresh_token');
 
         if (refreshToken) {
           const refreshRes = await axios.post(`${API_BASE_URL}/auth/refresh`, {
@@ -149,7 +145,6 @@ adminClient.interceptors.response.use(
           const newAccessToken = refreshRes.data?.accessToken;
           if (newAccessToken) {
             sessionStorage.setItem('fillkart_admin_token', newAccessToken);
-            localStorage.setItem('fillkart_admin_token', newAccessToken);
             if (originalRequest.headers) {
               originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
             }
@@ -179,25 +174,6 @@ export const adminApi = {
    * POST /api/v1/auth/login
    */
   login: async (payload: { email: string; password: string }): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> => {
-    if (isMockMode()) {
-      await new Promise((r) => setTimeout(r, 400));
-      if (!payload.email || !payload.password) {
-        throw new AdminApiError('Email and password are required', 'VALIDATION_ERROR', 400);
-      }
-      const mockToken = 'mock-admin-access-token';
-      sessionStorage.setItem('fillkart_admin_token', mockToken);
-      sessionStorage.setItem('fillkart_admin_user', JSON.stringify({
-        email: payload.email,
-        name: 'Dev Super Admin',
-        role: 'Super Admin',
-      }));
-      return {
-        accessToken: mockToken,
-        refreshToken: 'mock-refresh-token',
-        expiresIn: 900,
-      };
-    }
-
     try {
       const res = await axios.post(`${API_BASE_URL}/auth/login`, payload, {
         headers: { 'Content-Type': 'application/json' },
@@ -205,10 +181,8 @@ export const adminApi = {
       const data = res.data;
       if (data.accessToken) {
         sessionStorage.setItem('fillkart_admin_token', data.accessToken);
-        localStorage.setItem('fillkart_admin_token', data.accessToken);
         if (data.refreshToken) {
           sessionStorage.setItem('fillkart_admin_refresh_token', data.refreshToken);
-          localStorage.setItem('fillkart_admin_refresh_token', data.refreshToken);
         }
         sessionStorage.setItem('fillkart_admin_user', JSON.stringify({
           email: payload.email,
@@ -1084,31 +1058,6 @@ export const adminApi = {
    * GET /api/v1/admin/audit-logs
    */
   getAuditLogs: async (params?: GetAuditLogsParams): Promise<GetAuditLogsResponse> => {
-    if (isMockMode()) {
-      await new Promise((r) => setTimeout(r, 250));
-      const items: BackendAuditLogItem[] = initialAuditLogs.map((l) => ({
-        id: l.id,
-        adminUserId: 'mock-admin-1',
-        action: l.action,
-        targetType: l.module,
-        targetId: l.target,
-        changesSummary: l.diff ? { before: {}, after: {} } : null,
-        ipAddress: l.ip,
-        userAgent: l.browser,
-        createdAt: new Date().toISOString(),
-        adminUser: {
-          id: 'mock-admin-1',
-          email: l.admin.email,
-          fullName: l.admin.name,
-        },
-      }));
-
-      return {
-        items,
-        pagination: { page: 1, limit: 50, total: items.length, totalPages: 1 },
-      };
-    }
-
     try {
       const res = await adminClient.get<GetAuditLogsResponse>('/audit-logs', { params });
       return res.data;

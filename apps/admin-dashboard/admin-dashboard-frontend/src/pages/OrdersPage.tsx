@@ -195,8 +195,8 @@ export const OrdersPage: React.FC = () => {
 
   return (
     <div className="w-full max-w-full min-w-0 pb-12 box-border">
-      {/* BELOW 1280px: 4 stat cards move ABOVE the page content as a 2x2 grid (<640px: 1 col) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 min-[1280px]:hidden mb-[14px] w-full min-w-0">
+      {/* BELOW 1440px: 4 stat cards move ABOVE the page content as a grid (<640px: 1 col, 640-1023px: 2x2, >=1024px: 4 in 1 row) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 min-[1440px]:hidden mb-[14px] w-full min-w-0">
         {renderStatCards()}
       </div>
 
@@ -210,7 +210,7 @@ export const OrdersPage: React.FC = () => {
         style={{
           transition: 'all 250ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
-        className="grid grid-cols-1 min-[1280px]:grid-cols-[minmax(0,1fr)_270px] min-[1280px]:gap-x-[16px] items-start w-full min-w-0 max-w-full"
+        className="grid grid-cols-1 min-[1440px]:grid-cols-[minmax(0,1fr)_270px] min-[1440px]:gap-x-[16px] items-start w-full min-w-0 max-w-full"
       >
         {/* LEFT COLUMN (min-width: 0, flex column, gap 14px), top to bottom:
             1) the Orders heatmap card (title "Orders", number, badge, Week/Month pills, heatmap, day labels)
@@ -399,7 +399,7 @@ export const OrdersPage: React.FC = () => {
             the 4 stat cards stacked vertically, in this order: Total Orders (PRIMARY), Delivered
             (SECONDARY), In Progress (NEUTRAL), Cancelled (white).
         */}
-        <div className="hidden min-[1280px]:flex flex-col gap-[14px] w-[270px] flex-shrink-0 sticky top-[16px]">
+        <div className="hidden min-[1440px]:flex flex-col gap-[14px] w-[270px] flex-shrink-0 sticky top-[16px]">
           {renderStatCards()}
         </div>
       </div>
