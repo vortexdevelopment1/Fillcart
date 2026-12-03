@@ -634,9 +634,9 @@ export const SettingsPage: React.FC = () => {
   }
 
   return (
-    <div className="w-full h-full flex flex-col min-h-0 relative pb-16">
+    <div className="w-full h-full flex flex-col min-h-0 relative pb-2">
       {/* ──────────────── TOP SECURITY & EXIT BAR ──────────────── */}
-      <div className="flex items-center justify-between gap-3 mb-4 flex-wrap bg-white px-4 py-2.5 sm:px-5 sm:py-3 rounded-[20px] border border-primary/10 shadow-[0_2px_8px_rgba(18,55,71,0.02)]">
+      <div className="flex-shrink-0 flex items-center justify-between gap-3 mb-4 flex-wrap bg-white px-4 py-2.5 sm:px-5 sm:py-3 rounded-[20px] border border-primary/10 shadow-[0_2px_8px_rgba(18,55,71,0.02)]">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-full bg-neutral flex items-center justify-center text-primary flex-shrink-0 border border-primary/15">
             <Lock className="w-4 h-4 text-primary" strokeWidth={1.8} />
@@ -664,18 +664,20 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* ──────────────── LAYOUT: LEFT TABS (HORIZONTAL <1000px) + RIGHT SETTINGS CARD ──────────────── */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-4 sm:gap-5 items-start w-full max-w-full min-w-0">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-4 sm:gap-5 items-start lg:items-stretch w-full max-w-full min-w-0">
         {/* Left / Top Tabs */}
-        <SettingsTabs
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          allowedTabs={allowedTabs}
-          dirtyTabs={dirtyTabs}
-          onLockAndExit={handleLockAndExit}
-        />
+        <div className="w-full lg:w-auto flex-shrink-0 lg:h-full lg:overflow-y-auto">
+          <SettingsTabs
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            allowedTabs={allowedTabs}
+            dirtyTabs={dirtyTabs}
+            onLockAndExit={handleLockAndExit}
+          />
+        </div>
 
         {/* Right Settings Card */}
-        <div className="flex-1 w-full max-w-full min-w-0 min-h-0 bg-white rounded-2xl border border-primary/10 shadow-sm p-4 sm:p-5 md:p-7 overflow-y-auto">
+        <div className="flex-1 w-full max-w-full min-w-0 min-h-0 lg:h-full bg-white rounded-2xl border border-primary/10 shadow-sm p-4 sm:p-5 md:p-7 overflow-y-auto">
           {activeTab === 'general' && (
             <GeneralTab
               data={formData.general}

@@ -45,10 +45,16 @@ const LayoutContent: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <div
           ref={scrollContainerRef}
           id="main-content-scroll"
-          className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden"
+          className={`flex-1 min-h-0 min-w-0 overflow-x-hidden ${
+            location.pathname.startsWith('/settings') ? 'overflow-hidden' : 'overflow-y-auto'
+          }`}
           style={{ scrollbarGutter: 'stable' }}
         >
-          <div className="w-full max-w-[1760px] mx-auto min-h-0 flex flex-col min-w-0 pb-8 box-border">
+          <div
+            className={`w-full max-w-[1760px] mx-auto min-h-0 flex flex-col min-w-0 box-border ${
+              location.pathname.startsWith('/settings') ? 'h-full pb-0' : 'pb-8'
+            }`}
+          >
             {children}
           </div>
         </div>
