@@ -32,5 +32,9 @@ flutter:
     - assets/card_icons/
     - assets/products/
     - assets/products/electronics/
+    - assets/products/pancorner/
+    - assets/products/Beauty/
+    - assets/products/Stationery/
+    - assets/products/essentials/
     - assets/svg/
     - assets/bottomnavigation/

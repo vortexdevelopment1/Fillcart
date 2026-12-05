@@ -1,6 +1,7 @@
 import 'package:fillcart_customer/features/shop/data/models/product_model.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/cart_screen.dart';
 import 'package:fillcart_customer/features/shop/presentation/screens/store_details_screen.dart';
+import 'package:fillcart_customer/features/shop/presentation/screens/subscription_flow_screens.dart';
 import 'package:fillcart_customer/features/shop/presentation/widgets/product_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +25,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   bool _isProductDetailsExpanded = true;
   bool _isBenefitsExpanded = false;
   bool _isFavorite = false;
+  String _selectedSubscriptionPlan = 'Daily';
+  List<DateTime> _customDeliveryDates = [
+    DateTime(2026, 6, 8),
+    DateTime(2026, 6, 10),
+    DateTime(2026, 6, 12),
+  ];
+
+  bool get _isSubscriptionEligible {
+    final t = widget.product.title.toLowerCase();
+    return t.contains('milk') ||
+        t.contains('taaza') ||
+        t.contains('amul') ||
+        t.contains('tomato') ||
+        t.contains('potato') ||
+        t.contains('onion') ||
+        t.contains('veggie') ||
+        t.contains('vegetable') ||
+        t.contains('banana') ||
+        t.contains('spinach') ||
+        t.contains('carrot');
+  }
 
   final List<Map<String, dynamic>> _variants = [
     {
@@ -246,6 +268,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
                     // Choose size Section
                     _buildSizeSelector(),
+
+                    if (_isSubscriptionEligible) ...[
+                      const SizedBox(height: 14),
+                      _buildSubscriptionPlanSection(),
+                    ],
 
                     const SizedBox(height: 14),
 
@@ -1017,7 +1044,23 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             // Buy Now Button
             Expanded(
               child: GestureDetector(
-                onTap: _onBuyNow,
+                onTap: () {
+                  if (_isSubscriptionEligible) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SubscriptionReviewScreen(
+                          productTitle: widget.product.title,
+                          unitLabel: widget.product.weight,
+                          pricePerDelivery: widget.product.currentPrice.toInt(),
+                          imagePath: widget.product.imagePath,
+                          selectedDates: _customDeliveryDates,
+                        ),
+                      ),
+                    );
+                  } else {
+                    _onBuyNow();
+                  }
+                },
                 behavior: HitTestBehavior.opaque,
                 child: Container(
                   height: 50,
@@ -1054,6 +1097,189 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSubscriptionPlanSection() {
+    final plans = [
+      {'title': 'Daily', 'badge': '5% OFF'},
+      {'title': 'Weekly', 'badge': '8% OFF'},
+      {'title': 'Monthly', 'badge': '15% OFF'},
+      {'title': 'Custom Date', 'badge': 'Choose dates'},
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFFCA5A5)),
+          ),
+          child: const Center(
+            child: Text(
+              'Subscribe & save 5% ⭐',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF7F1D1D),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Subscription Plan',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF111827),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Get fresh milk delivered automatically at your preferred frequency.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF6B7280),
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 12),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: plans.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 2.25,
+                ),
+                itemBuilder: (context, index) {
+                  final plan = plans[index];
+                  final title = plan['title']!;
+                  final badge = plan['badge']!;
+                  final isSelected = _selectedSubscriptionPlan == title;
+                  final isCustom = title == 'Custom Date';
+
+                  return GestureDetector(
+                    onTap: () async {
+                      setState(() => _selectedSubscriptionPlan = title);
+                      if (isCustom) {
+                        final picked = await showChooseDeliveryDatesSheet(
+                          context: context,
+                          productTitle: widget.product.title,
+                          unitLabel: widget.product.weight,
+                          pricePerDelivery:
+                              widget.product.currentPrice.toInt(),
+                          imagePath: widget.product.imagePath,
+                          initialDates: _customDeliveryDates,
+                        );
+                        if (picked != null && picked.isNotEmpty) {
+                          if (!context.mounted) return;
+                          setState(() => _customDeliveryDates = picked);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => SubscriptionReviewScreen(
+                                productTitle: widget.product.title,
+                                unitLabel: widget.product.weight,
+                                pricePerDelivery:
+                                    widget.product.currentPrice.toInt(),
+                                imagePath: widget.product.imagePath,
+                                selectedDates: picked,
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? const Color(0xFFF5B014)
+                              : const Color(0xFFE5E7EB),
+                          width: isSelected ? 1.6 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF111827),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isCustom
+                                      ? Colors.transparent
+                                      : const Color(0xFFDCFCE7),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  badge,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: isCustom
+                                        ? const Color(0xFF6B7280)
+                                        : const Color(0xFF15803D),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Icon(
+                            isSelected
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_off,
+                            size: 18,
+                            color: isSelected
+                                ? const Color(0xFFF5B014)
+                                : const Color(0xFFD1D5DB),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
