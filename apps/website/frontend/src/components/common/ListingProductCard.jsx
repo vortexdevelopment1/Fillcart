@@ -107,18 +107,18 @@ export default function ListingProductCard({ product, className = "" }) {
       className={`group w-full max-w-full xl:max-w-[211.5px] h-full min-h-0 lg:min-h-[385px] p-2.5 sm:p-3 flex flex-col justify-between overflow-hidden text-left relative transition-all duration-200 hover:-translate-y-[2px] hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)] select-none ${className}`}
     >
       <div className="flex flex-col flex-1 min-w-0">
-        {/* 1. IMAGE AREA: uniform fixed height, radius 16px, letterbox #F3F4F6 */}
+        {/* 1. IMAGE AREA: uniform fixed height, radius 16px, letterbox #F3F4F6 with 8-10px inner padding */}
         <div
           data-testid="card-image-box"
           style={{
             borderRadius: "16px",
             backgroundColor: "#F3F4F6",
           }}
-          className="relative w-full h-[170px] sm:h-[200px] lg:h-[224px] overflow-hidden flex items-center justify-center shrink-0"
+          className="relative w-full h-[170px] sm:h-[200px] lg:h-[224px] p-2 sm:p-2.5 overflow-hidden flex items-center justify-center shrink-0"
         >
           <Link
             to={`/product/${slug}`}
-            className="w-full h-full flex items-center justify-center cursor-pointer px-2.5 pt-10 pb-8 sm:px-3 sm:pt-11 sm:pb-9"
+            className="block w-full h-full rounded-[12px] overflow-hidden cursor-pointer"
             aria-label={`View details for ${name}`}
           >
             <img
@@ -127,7 +127,7 @@ export default function ListingProductCard({ product, className = "" }) {
               loading="lazy"
               decoding="async"
               onError={() => setImgSrc(fallbackAsset)}
-              className="w-full h-full object-contain object-center select-none transition-transform duration-300 group-hover:scale-105"
+              className="block w-full h-full object-cover object-center rounded-[12px] select-none transition-transform duration-300 group-hover:scale-105"
             />
           </Link>
 
@@ -136,8 +136,8 @@ export default function ListingProductCard({ product, className = "" }) {
             <div
               style={{
                 position: "absolute",
-                top: "10px",
-                left: "10px",
+                top: "14px",
+                left: "14px",
                 backgroundColor: "#166534",
                 borderRadius: "9999px",
                 zIndex: 2,
@@ -173,8 +173,8 @@ export default function ListingProductCard({ product, className = "" }) {
             aria-pressed={isWishlisted}
             style={{
               position: "absolute",
-              top: "10px",
-              right: "10px",
+              top: "14px",
+              right: "14px",
               borderRadius: "50%",
               backgroundColor: "#FFFFFF",
               boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
@@ -193,21 +193,21 @@ export default function ListingProductCard({ product, className = "" }) {
             />
           </button>
 
-          {/* Rating Pill (bottom-left INSIDE grey box) */}
+          {/* Rating Pill (bottom-left overlaid INSIDE grey image box) */}
           {product.rating && (
             <div
               data-testid="card-rating-chip"
               style={{
                 position: "absolute",
-                bottom: "8px",
-                left: "8px",
+                bottom: "12px",
+                left: "12px",
                 backgroundColor: "rgba(255, 255, 255, 0.96)",
                 borderRadius: "9999px",
                 padding: "3px 8px",
-                boxShadow: "0 1px 2px rgba(0, 0, 0, 0.06)",
+                boxShadow: "0 1px 2px rgba(0, 0, 0, 0.08)",
                 zIndex: 2,
               }}
-              className="flex items-center gap-1 select-none pointer-events-none max-w-[calc(100%-16px)]"
+              className="flex items-center gap-1 select-none pointer-events-none max-w-[calc(100%-24px)]"
             >
               <Star
                 size={12}

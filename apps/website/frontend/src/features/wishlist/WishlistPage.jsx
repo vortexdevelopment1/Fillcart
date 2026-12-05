@@ -299,27 +299,29 @@ export default function WishlistPage() {
                       className="bg-white border border-[#ECEEF2] hover:border-[#FEC201] rounded-2xl overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col justify-between group relative"
                     >
                       {/* Top Badges & Remove Button */}
-                      <div className="relative aspect-square bg-[#F3F4F6] overflow-hidden flex items-center justify-center px-3 pt-9 pb-7">
-                        <img
-                          src={prodImage}
-                          alt={item.name}
-                          className="w-full h-full object-contain object-center group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                        />
+                      <div className="relative aspect-square bg-[#F3F4F6] p-2 overflow-hidden flex items-center justify-center">
+                        <div className="w-full h-full rounded-xl overflow-hidden">
+                          <img
+                            src={prodImage}
+                            alt={item.name}
+                            className="block w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                            loading="lazy"
+                          />
+                        </div>
 
                         {/* Deep Green Discount Offer Pill */}
                         {discountPct > 0 && (
-                          <span className="absolute top-2 left-2 bg-[#0F8A43] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-2xs">
+                          <span className="absolute top-3 left-3 bg-[#166534] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-2xs">
                             {discountPct}% OFF
                           </span>
                         )}
 
                         {/* Rating Pill */}
                         {item.rating && (
-                          <span className="absolute bottom-2 left-2 bg-white/95 backdrop-blur-xs text-[#111925] text-[10px] font-bold px-1.5 py-0.5 rounded-md shadow-2xs flex items-center gap-0.5">
+                          <span className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs text-[#111925] text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow-2xs flex items-center gap-0.5">
                             <Star
                               size={10}
-                              className="fill-[#FEC201] text-[#FEC201]"
+                              className="fill-[#F59E0B] text-[#F59E0B]"
                             />
                             {item.rating}
                           </span>
@@ -329,7 +331,7 @@ export default function WishlistPage() {
                         <button
                           type="button"
                           onClick={(e) => handleRemove(targetId, item.name, e)}
-                          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 hover:bg-rose-50 border border-[#ECEEF2] hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer shadow-xs z-10"
+                          className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/95 hover:bg-rose-50 border border-[#ECEEF2] hover:border-rose-200 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer shadow-xs z-10"
                           title="Remove from Wishlist"
                         >
                           <Trash2 size={13} />

@@ -86,6 +86,7 @@ export default function ProductCard({ product, className = "" }) {
 
   return (
     <div
+      data-testid="product-card"
       onClick={handleCardClick}
       style={{
         backgroundColor: "var(--product-card-bg, #FFFFFF)",
@@ -96,12 +97,15 @@ export default function ProductCard({ product, className = "" }) {
     >
       {/* 1. Upper Area: Image + Product Info */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Product Image Container (Square, Radius 12px, #F3F4F6 letterbox) */}
-        <div className="relative w-full aspect-square rounded-[12px] overflow-hidden bg-[#F3F4F6] flex items-center justify-center shrink-0">
+        {/* Product Image Container (Square, Radius 14px, #F3F4F6 box with 8px inner padding) */}
+        <div
+          data-testid="card-image-box"
+          className="relative w-full aspect-square rounded-[14px] p-2 overflow-hidden bg-[#F3F4F6] flex items-center justify-center shrink-0"
+        >
           <Link
             to={`/product/${targetSlug}`}
             aria-label={`View ${name}`}
-            className="w-full h-full flex items-center justify-center p-2.5 pt-9 pb-7 lg:p-3 lg:pt-9 lg:pb-7 rounded-[12px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-2"
+            className="block w-full h-full rounded-[10px] overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-2"
           >
             <img
               src={imgSrc}
@@ -111,7 +115,7 @@ export default function ProductCard({ product, className = "" }) {
               loading="lazy"
               decoding="async"
               onError={() => setImgSrc(fallbackAsset)}
-              className="block w-full h-full object-contain object-center select-none transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
+              className="block w-full h-full object-cover object-center rounded-[10px] select-none transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"
             />
           </Link>
 
@@ -123,7 +127,7 @@ export default function ProductCard({ product, className = "" }) {
                 fontFamily: "var(--font-sans, 'Manrope', sans-serif)",
                 zIndex: 2,
               }}
-              className="absolute top-2 left-2 lg:top-[9px] lg:left-[9px] rounded-full px-2 py-0.5 lg:py-[3px] select-none pointer-events-none"
+              className="absolute top-3 left-3 rounded-full px-2 py-0.5 lg:py-[3px] select-none pointer-events-none"
             >
               <span className="text-[10px] lg:text-[8px] font-extrabold leading-[14px] lg:leading-[12px] tracking-normal uppercase text-white block">
                 {discountLabel}
@@ -138,7 +142,7 @@ export default function ProductCard({ product, className = "" }) {
             aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
             aria-pressed={isWishlisted}
             style={{ position: "absolute", zIndex: 2 }}
-            className="absolute top-2 right-2 lg:top-[9px] lg:right-[9px] w-8 h-8 rounded-full bg-white shadow-xs flex items-center justify-center transition-all hover:bg-white active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-1 touch-manipulation after:absolute after:-inset-1.5 after:content-['']"
+            className="absolute top-3 right-3 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white shadow-xs flex items-center justify-center transition-all hover:bg-white active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B800] focus-visible:ring-offset-1 touch-manipulation after:absolute after:-inset-1.5 after:content-['']"
           >
             <Heart
               size={15}
@@ -150,9 +154,12 @@ export default function ProductCard({ product, className = "" }) {
             />
           </button>
 
-          {/* Rating Pill (Bottom Left inside grey image box) */}
+          {/* Rating Pill (Bottom Left overlaid inside grey image box) */}
           {product.rating && (
-            <div className="absolute bottom-2 left-2 z-2 bg-white/95 rounded-full px-1.5 py-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] flex items-center gap-0.5 select-none pointer-events-none">
+            <div
+              data-testid="card-rating-chip"
+              className="absolute bottom-3 left-3 z-2 bg-white/95 rounded-full px-1.5 py-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.08)] flex items-center gap-0.5 select-none pointer-events-none"
+            >
               <Star size={10} className="fill-[#F59E0B] text-[#F59E0B] shrink-0" />
               <span className="text-[10px] font-bold leading-[14px] text-[#111827]">
                 {product.rating}
