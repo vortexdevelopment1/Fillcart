@@ -24,6 +24,10 @@ import {
 } from "./modules/auth/services/index.js";
 import { AuthController } from "./modules/auth/controllers/auth.controller.js";
 import { createAuthRouter } from "./modules/auth/routes/auth.routes.js";
+import { createAuthenticateVendor } from "./middleware/authenticate-vendor.js";
+import { createStorageService } from "./infrastructure/storage/index.js";
+import { VendorOrderEventBus } from "./infrastructure/messaging/vendor-events.js";
+import { createVendorModuleRouter } from "./modules/vendors/routes/index.js";
 
 /**
  * Express application factory.
@@ -44,7 +48,8 @@ export function createApp(config: AppConfig): Express {
   // 4. CORS Middleware
   app.use(createCorsMiddleware(config));
 
-  // 5. Body Parsers with limits
+  // 5. Body Parsers with limits (allow up to 10mb base64 JSON for vendor asset uploads)
+  app.use("/api/v1/vendor/uploads", express.json({ limit: "10mb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 
@@ -94,6 +99,24 @@ export function createApp(config: AppConfig): Express {
   // Mount Public Central Auth module under /api/v1/auth
   const authRouter = createAuthRouter(authController);
   v1Router.use("/auth", authRouter);
+
+  // Mount Vendor App Backend module under /api/v1/vendor
+  const storageService = createStorageService(config);
+  const vendorEventBus = new VendorOrderEventBus();
+  const authenticateVendor = createAuthenticateVendor(prisma, cryptoService);
+  const authenticateVendorStream = createAuthenticateVendor(prisma, cryptoService, {
+    allowQueryToken: true,
+  });
+  const vendorRouter = createVendorModuleRouter({
+    prisma,
+    storage: storageService,
+    otpService,
+    eventBus: vendorEventBus,
+    kycSecret: config.OTP_HMAC_SECRET,
+    authenticateVendor,
+    authenticateVendorStream,
+  });
+  v1Router.use("/vendor", vendorRouter);
 
   // Canonical S2S Internal Live Verification Endpoint:
   // POST /api/v1/internal/auth/verify-session

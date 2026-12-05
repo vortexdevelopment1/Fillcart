@@ -12,6 +12,7 @@ import type {
   VerifySessionRequest,
   SendOtpRequest,
   VerifyOtpRequest,
+  OtpLoginRequest,
 } from "@fillcart/validations";
 
 export class AuthController {
@@ -118,7 +119,7 @@ export class AuthController {
     try {
       const token = req.body?.refreshToken || (req.cookies && req.cookies["__Host-fillcart-rt"]);
       if (token) {
-        // Revoke session if token present
+        await this.sessionService.revokeSessionByRefreshToken(token);
       }
 
       res.clearCookie("__Host-fillcart-rt", { path: "/", secure: true, httpOnly: true, sameSite: "lax" });
@@ -164,6 +165,37 @@ export class AuthController {
       const success = await this.otpService.verifyOtp(data);
 
       res.status(200).json({ success, verified: true });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public otpLogin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const data = req.body as OtpLoginRequest;
+      const clientInfo = {
+        ipAddress: req.ip || req.socket.remoteAddress,
+        userAgent: req.headers["user-agent"],
+      };
+
+      const result = await this.identityService.loginWithPhoneOtp(data, this.otpService, clientInfo);
+
+      res.cookie("__Host-fillcart-rt", result.tokens.refreshToken, {
+        path: "/",
+        secure: true,
+        httpOnly: true,
+        sameSite: "lax",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+
+      res.status(200).json({
+        userId: result.userId,
+        isNewUser: result.isNewUser,
+        onboardingStatus: result.onboardingStatus,
+        accessToken: result.tokens.accessToken,
+        refreshToken: result.tokens.refreshToken,
+        expiresIn: result.tokens.expiresIn,
+      });
     } catch (err) {
       next(err);
     }

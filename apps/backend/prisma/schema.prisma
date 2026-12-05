@@ -69,6 +69,7 @@ model User {
   auditLogsTargeted       AuthAuditLog[]           @relation("TargetUserAudit")
   auditLogsActed          AuthAuditLog[]           @relation("ActorUserAudit")
   adminBootstrapMarker    AdminBootstrapMarker?
+  vendorProfile           VendorProfile?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 
@@ -355,4 +356,526 @@ model RateLimitRecord {
   timestamp DateTime @default(now())
 
   @@index([key, timestamp])
+}
+
+// -------------------------------------------------------------
+// 7. Vendor App Domain (Onboarding, Stores, Orders, Inventory, Finance, Analytics, Promotions)
+// -------------------------------------------------------------
+
+enum VendorOnboardingStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum VendorDocumentType {
+  GUMASTA
+  FSSAI
+  GST
+  ELECTRICITY_BILL
+}
+
+enum ShopOwnershipType {
+  OWNER
+  RENT
+}
+
+enum VendorOrderStatus {
+  NEW_ORDER
+  PREPARING
+  READY_FOR_PICKUP
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderPaymentMethod {
+  PAID_ONLINE
+  PAY_ON_DELIVERY
+}
+
+enum StockAdjustmentType {
+  ADD
+  REDUCE
+  CORRECT
+}
+
+enum VendorTransactionType {
+  EARNINGS
+  ADJUSTMENT
+  REFUND
+}
+
+enum SettlementStatus {
+  SETTLED
+  PROCESSING
+  FAILED
+}
+
+enum WithdrawalStatus {
+  REQUEST_SENT
+  APPROVED
+  TRANSFERRING
+  CREDITED
+  FAILED
+}
+
+enum PromotionType {
+  PERCENTAGE_FLAT
+  BUY_X_GET_Y
+  COMBO
+  ORDER_VALUE
+  FLASH_DEAL
+}
+
+enum PromotionDiscountType {
+  PERCENTAGE
+  FLAT
+}
+
+enum PromotionApplicableOn {
+  ALL_PRODUCTS
+  CATEGORIES
+  PRODUCTS
+}
+
+enum PromotionStatus {
+  ACTIVE
+  SCHEDULED
+  EXPIRED
+  PAUSED
+  DELETED
+}
+
+model Category {
+  id            String        @id @default(uuid())
+  name          String
+  slug          String        @unique
+  iconKey       String?
+  sortOrder     Int           @default(0)
+  isActive      Boolean       @default(true)
+  subCategories SubCategory[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model SubCategory {
+  id         String   @id @default(uuid())
+  categoryId String
+  name       String
+  slug       String
+  isActive   Boolean  @default(true)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([categoryId, slug])
+  @@index([categoryId, isActive])
+}
+
+model VendorProfile {
+  id                      String                        @id @default(uuid())
+  userId                  String                        @unique
+  user                    User                          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  vendorCode              String                        @unique
+  ownerFullName           String
+  contactPhone            String
+  alternatePhone          String?
+  businessEmail           String?
+  avatarUrl               String?
+  onboardingStatus        VendorOnboardingStatus        @default(NOT_STARTED)
+  onboardingStep          Int                           @default(1)
+  agreedToTerms           Boolean                       @default(false)
+  agreedAt                DateTime?
+  rejectionReasons        Json?
+  store                   Store?
+  kyc                     VendorKyc?
+  documents               VendorDocument[]
+  bankAccounts            VendorBankAccount[]
+  earningTransactions     VendorEarningTransaction[]
+  settlements             VendorSettlement[]
+  withdrawals             VendorWithdrawal[]
+  notifications           VendorNotification[]
+  notificationPreferences VendorNotificationPreference?
+  supportIssues           SupportIssue[]
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
+
+  @@index([onboardingStatus])
+}
+
+model Store {
+  id                       String        @id @default(uuid())
+  vendorId                 String        @unique
+  vendor                   VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  storeName                String
+  shopAddress              String?
+  city                     String?
+  pinCode                  String?
+  latitude                 Float?
+  longitude                Float?
+  shopPhotoUrl             String?
+  isOnline                 Boolean       @default(false)
+  closingTime              String?       @default("9:00 PM")
+  categoryIds              String[]
+  subCategoryIds           String[]
+  rating                   Decimal       @default(0) @db.Decimal(3, 2)
+  lowStockAlertEnabled     Boolean       @default(true)
+  defaultLowStockThreshold Int           @default(10)
+  expiryAlertEnabled       Boolean       @default(true)
+  notifyBeforeDays         Int           @default(7)
+  products                 Product[]
+  orders                   VendorOrder[]
+  promotions               Promotion[]
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+
+  @@index([isOnline])
+  @@index([city])
+}
+
+model VendorKyc {
+  id                 String        @id @default(uuid())
+  vendorId           String        @unique
+  vendor             VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  panNumberMasked    String?
+  panHash            String?       @unique
+  panVerified        Boolean       @default(false)
+  aadhaarLast4       String?
+  aadhaarHash        String?
+  aadhaarFrontUrl    String?
+  aadhaarBackUrl     String?
+  aadhaarVerified    Boolean       @default(false)
+  aadhaarChallengeId String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+}
+
+model VendorDocument {
+  id              String             @id @default(uuid())
+  vendorId        String
+  vendor          VendorProfile      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  documentType    VendorDocumentType
+  ownershipType   ShopOwnershipType?
+  fileUrl         String
+  fileKey         String?
+  fileName        String?
+  status          String             @default("PENDING") // PENDING, APPROVED, REJECTED
+  rejectionReason String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@unique([vendorId, documentType])
+  @@index([vendorId])
+}
+
+model VendorBankAccount {
+  id                     String             @id @default(uuid())
+  vendorId               String
+  vendor                 VendorProfile      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  bankName               String
+  accountHolderName      String
+  accountNumberLast4     String
+  accountNumberEncrypted String
+  ifscCode               String
+  isVerified             Boolean            @default(false)
+  isDefault              Boolean            @default(true)
+  withdrawals            VendorWithdrawal[]
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@index([vendorId, isDefault])
+}
+
+model Product {
+  id                   String           @id @default(uuid())
+  storeId              String
+  store                Store            @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  name                 String
+  brand                String?
+  sku                  String
+  barcode              String?
+  category             String
+  subCategory          String
+  unitPackSize         String
+  mrp                  Decimal          @db.Decimal(10, 2)
+  sellingPrice         Decimal          @db.Decimal(10, 2)
+  discountPercent      Int              @default(0)
+  gstRate              Int              @default(0)
+  currentStock         Int              @default(0)
+  lowStockThreshold    Int              @default(10)
+  expiryDate           DateTime?
+  isAvailable          Boolean          @default(true)
+  lowStockAlertEnabled Boolean?
+  expiryAlertEnabled   Boolean?
+  notifyBeforeDays     Int?
+  images               String[]
+  viewsCount           Int              @default(0)
+  addToCartCount       Int              @default(0)
+  deletedAt            DateTime?
+  variants             ProductVariant[]
+  stockMovements       StockMovement[]
+  orderItems           VendorOrderItem[]
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@unique([storeId, sku])
+  @@index([storeId, deletedAt, isAvailable])
+  @@index([storeId, deletedAt, currentStock])
+  @@index([storeId, barcode])
+  @@index([storeId, expiryDate])
+}
+
+model ProductVariant {
+  id           String   @id @default(uuid())
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name         String
+  sku          String?
+  mrp          Decimal  @db.Decimal(10, 2)
+  sellingPrice Decimal  @db.Decimal(10, 2)
+  stock        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([productId])
+}
+
+model StockMovement {
+  id             String              @id @default(uuid())
+  productId      String
+  product        Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  storeId        String
+  adjustmentType StockAdjustmentType
+  quantityDelta  Int
+  previousStock  Int
+  newStock       Int
+  reason         String
+  note           String?
+  orderId        String?
+  expiryDate     DateTime?
+  createdAt      DateTime            @default(now())
+
+  @@index([productId, createdAt])
+  @@index([storeId, createdAt])
+}
+
+model VendorOrder {
+  id                 String                     @id @default(uuid())
+  orderCode          String                     @unique
+  storeId            String
+  store              Store                      @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  customerName       String
+  customerNote       String?
+  category           String
+  paymentMethod      OrderPaymentMethod
+  status             VendorOrderStatus          @default(NEW_ORDER)
+  itemTotal          Decimal                    @db.Decimal(10, 2)
+  packingCharge      Decimal                    @default(0) @db.Decimal(10, 2)
+  taxesGst           Decimal                    @default(0) @db.Decimal(10, 2)
+  totalAmount        Decimal                    @db.Decimal(10, 2)
+  platformCommission Decimal                    @default(0) @db.Decimal(10, 2)
+  commissionRate     Decimal                    @default(10) @db.Decimal(5, 2)
+  gstOnCommission    Decimal                    @default(0) @db.Decimal(10, 2)
+  earnedAmount       Decimal                    @default(0) @db.Decimal(10, 2)
+  prepTimeMinutes    Int?
+  readyBy            DateTime?
+  acceptDeadlineAt   DateTime?
+  riderName          String?
+  riderPhone         String?
+  riderRating        Decimal?                   @db.Decimal(3, 2)
+  riderDeliveries    Int?
+  riderVehicle       String?
+  riderPlate         String?
+  handoverOtpHash    String?
+  riderArrivedAt     DateTime?
+  acceptedAt         DateTime?
+  readyAt            DateTime?
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  cancellationReason String?
+  cancellationStage  String?
+  channel            String                     @default("APP")
+  customerSegment    String                     @default("REGULAR")
+  items              VendorOrderItem[]
+  earningTxs         VendorEarningTransaction[]
+  supportIssues      SupportIssue[]
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@index([storeId, status, createdAt])
+  @@index([storeId, createdAt])
+  @@index([storeId, status, acceptDeadlineAt])
+}
+
+model VendorOrderItem {
+  id          String      @id @default(uuid())
+  orderId     String
+  order       VendorOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String
+  unit        String
+  quantity    Int
+  unitPrice   Decimal     @db.Decimal(10, 2)
+  totalPrice  Decimal     @db.Decimal(10, 2)
+  isPacked    Boolean     @default(false)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model SupportIssue {
+  id          String        @id @default(uuid())
+  vendorId    String
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  orderId     String?
+  order       VendorOrder?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  issueType   String
+  description String
+  status      String        @default("OPEN")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([vendorId, createdAt])
+  @@index([orderId])
+}
+
+model VendorEarningTransaction {
+  id               String                @id @default(uuid())
+  vendorId         String
+  vendor           VendorProfile         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  orderId          String?
+  order            VendorOrder?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  settlementId     String?
+  settlement       VendorSettlement?     @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+  title            String
+  type             VendorTransactionType
+  paymentMethod    OrderPaymentMethod
+  grossAmount      Decimal               @db.Decimal(12, 2)
+  commissionAmount Decimal               @default(0) @db.Decimal(12, 2)
+  gstOnCommission  Decimal               @default(0) @db.Decimal(12, 2)
+  netAmount        Decimal               @db.Decimal(12, 2)
+  isPositive       Boolean               @default(true)
+  isSettled        Boolean               @default(false)
+  settledAt        DateTime?
+  createdAt        DateTime              @default(now())
+
+  @@index([vendorId, type, createdAt])
+  @@index([vendorId, isSettled])
+  @@index([orderId])
+  @@index([settlementId])
+}
+
+model VendorSettlement {
+  id                 String                     @id @default(uuid())
+  settlementCode     String                     @unique
+  vendorId           String
+  vendor             VendorProfile              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  periodLabel        String
+  periodStart        DateTime
+  periodEnd          DateTime
+  ordersCompleted    Int
+  totalSales         Decimal                    @db.Decimal(12, 2)
+  platformCommission Decimal                    @db.Decimal(12, 2)
+  commissionRate     Decimal                    @db.Decimal(5, 2)
+  otherAdjustments   Decimal                    @default(0) @db.Decimal(12, 2)
+  netPayout          Decimal                    @db.Decimal(12, 2)
+  status             SettlementStatus
+  bankName           String
+  accountNumberLast4 String
+  utr                String?
+  transferDate       DateTime?
+  transactions       VendorEarningTransaction[]
+  withdrawals        VendorWithdrawal[]
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@index([vendorId, status, createdAt])
+}
+
+model VendorWithdrawal {
+  id             String            @id @default(uuid())
+  referenceCode  String            @unique
+  vendorId       String
+  vendor         VendorProfile     @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  bankAccountId  String
+  bankAccount    VendorBankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  settlementId   String?
+  settlement     VendorSettlement? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+  idempotencyKey String
+  amount         Decimal           @db.Decimal(12, 2)
+  fee            Decimal           @default(0) @db.Decimal(10, 2)
+  netAmount      Decimal           @db.Decimal(12, 2)
+  status         WithdrawalStatus  @default(REQUEST_SENT)
+  steps          Json
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([vendorId, idempotencyKey])
+  @@index([vendorId, createdAt])
+  @@index([vendorId, settlementId])
+}
+
+model Promotion {
+  id              String                @id @default(uuid())
+  storeId         String
+  store           Store                 @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  offerName       String
+  promotionType   PromotionType
+  discountType    PromotionDiscountType
+  discountValue   Decimal               @db.Decimal(10, 2)
+  applicableOn    PromotionApplicableOn
+  startDate       DateTime
+  endDate         DateTime
+  status          PromotionStatus       @default(ACTIVE)
+  ordersCount     Int                   @default(0)
+  revenue         Decimal               @default(0) @db.Decimal(12, 2)
+  discountGiven   Decimal               @default(0) @db.Decimal(12, 2)
+  uniqueCustomers Int                   @default(0)
+  deletedAt       DateTime?
+  targets         PromotionTarget[]
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@index([storeId, status, deletedAt])
+  @@index([storeId, startDate, endDate])
+}
+
+model PromotionTarget {
+  id          String    @id @default(uuid())
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  productId   String?
+
+  @@index([promotionId])
+}
+
+model VendorNotification {
+  id        String        @id @default(uuid())
+  vendorId  String
+  vendor    VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  title     String
+  subtitle  String
+  category  String        @default("GENERAL")
+  isRead    Boolean       @default(false)
+  createdAt DateTime      @default(now())
+
+  @@index([vendorId, isRead, createdAt])
+}
+
+model VendorNotificationPreference {
+  id                     String        @id @default(uuid())
+  vendorId               String        @unique
+  vendor                 VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  enableNotification     Boolean       @default(true)
+  orders                 Boolean       @default(true)
+  payoutsAndEarnings     Boolean       @default(true)
+  accountAndVerification Boolean       @default(true)
+  announcements          Boolean       @default(true)
+  updatedAt              DateTime      @updatedAt
 }

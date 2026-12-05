@@ -187,6 +187,17 @@ export const envSchema = z.object({
   MSG91_AUTH_KEY: z.string().optional(),
   MSG91_TEMPLATE_ID: z.string().optional(),
   MSG91_BASE_URL: z.string().url().default("https://control.msg91.com"),
+
+  // Storage Configuration (Cloudinary in development, ready to swap to AWS S3)
+  STORAGE_PROVIDER: z
+    .enum(["cloudinary", "s3", "memory"])
+    .default("cloudinary"),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  CLOUDINARY_UPLOAD_FOLDER: z.string().min(1).default("fillcart/vendors"),
+  AWS_S3_BUCKET: z.string().optional(),
+  AWS_S3_REGION: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

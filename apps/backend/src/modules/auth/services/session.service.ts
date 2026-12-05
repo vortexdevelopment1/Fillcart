@@ -353,6 +353,22 @@ export class SessionService {
   }
 
   /**
+   * Revokes the SessionFamily associated with a refresh token during logout.
+   */
+  public async revokeSessionByRefreshToken(rawRefreshToken: string): Promise<void> {
+    if (!rawRefreshToken || typeof rawRefreshToken !== "string") return;
+    const inputHash = this.cryptoService.hashOpaqueToken(rawRefreshToken);
+
+    const tokenRecord = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: inputHash },
+      select: { sessionId: true },
+    });
+
+    if (!tokenRecord) return;
+    await this.revokeSession(tokenRecord.sessionId);
+  }
+
+  /**
    * Revokes all active sessions for a user (global logout / suspension / promotion).
    */
   public async revokeAllUserSessions(userId: string, reason = "GLOBAL_REVOCATION"): Promise<void> {

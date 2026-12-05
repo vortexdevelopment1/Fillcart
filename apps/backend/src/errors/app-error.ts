@@ -70,6 +70,16 @@ export class BadRequestError extends AppError {
   }
 }
 
+export class ConflictError extends AppError {
+  constructor(
+    message: string = "Conflict",
+    code: ErrorCode = ERROR_CODES.CONFLICT,
+    details?: FieldError[]
+  ) {
+    super(message, 409, code, details);
+  }
+}
+
 export class InternalServerError extends AppError {
   constructor(
     message: string = "An internal server error occurred",

@@ -1,1 +1,7 @@
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
 include: package:fillcart_shared/analysis_options.yaml

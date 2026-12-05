@@ -76,6 +76,7 @@ export const sendOtpRequestSchema = z.object({
   phone: normalizedPhoneSchema,
   accountType: z.enum(["CUSTOMER", "VENDOR_APPLICANT", "RIDER_APPLICANT"]).default("CUSTOMER"),
   purpose: z.enum(["REGISTRATION", "LOGIN", "PHONE_VERIFICATION"]).default("LOGIN"),
+  otpLength: z.union([z.literal(4), z.literal(6)]).optional(),
 });
 
 export const verifyOtpRequestSchema = z.object({
@@ -84,6 +85,14 @@ export const verifyOtpRequestSchema = z.object({
   phone: normalizedPhoneSchema,
   accountType: z.enum(["CUSTOMER", "VENDOR_APPLICANT", "RIDER_APPLICANT"]).default("CUSTOMER"),
   purpose: z.enum(["REGISTRATION", "LOGIN", "PHONE_VERIFICATION"]).default("LOGIN"),
+});
+
+export const otpLoginRequestSchema = z.object({
+  challengeId: z.string().min(1),
+  otp: z.string().regex(/^\d{4}$|^\d{6}$/, "OTP must be 4 or 6 digits"),
+  phone: normalizedPhoneSchema,
+  accountType: z.enum(["CUSTOMER", "VENDOR_APPLICANT", "RIDER_APPLICANT"]).default("VENDOR_APPLICANT"),
+  fullName: z.string().min(1).max(100).optional(),
 });
 
 export const linkAccountRequestSchema = z.object({
@@ -97,4 +106,5 @@ export type RefreshRequest = z.infer<typeof refreshRequestSchema>;
 export type VerifySessionRequest = z.infer<typeof verifySessionRequestSchema>;
 export type SendOtpRequest = z.infer<typeof sendOtpRequestSchema>;
 export type VerifyOtpRequest = z.infer<typeof verifyOtpRequestSchema>;
+export type OtpLoginRequest = z.infer<typeof otpLoginRequestSchema>;
 export type LinkAccountRequest = z.infer<typeof linkAccountRequestSchema>;

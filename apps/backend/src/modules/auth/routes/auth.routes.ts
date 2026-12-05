@@ -6,6 +6,7 @@ import {
   loginRequestSchema,
   sendOtpRequestSchema,
   verifyOtpRequestSchema,
+  otpLoginRequestSchema,
 } from "@fillcart/validations";
 
 export function createAuthRouter(controller: AuthController): Router {
@@ -20,6 +21,7 @@ export function createAuthRouter(controller: AuthController): Router {
   // 2. OTP Endpoints (MSG91-backed)
   router.post("/otp/send", validateRequest({ body: sendOtpRequestSchema }), controller.sendOtp);
   router.post("/otp/verify", validateRequest({ body: verifyOtpRequestSchema }), controller.verifyOtp);
+  router.post("/otp/login", validateRequest({ body: otpLoginRequestSchema }), controller.otpLogin);
 
   return router;
 }

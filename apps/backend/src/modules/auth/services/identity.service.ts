@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import type { PrismaClient } from "../../../database/generated/client/client.js";
 import { PasswordService } from "./password.service.js";
 import { SessionService } from "./session.service.js";
+import type { OtpService } from "./otp.service.js";
 
 
 import {
@@ -9,7 +11,7 @@ import {
   ForbiddenError,
 } from "../../../errors/app-error.js";
 import { ERROR_CODES } from "../../../constants/error-codes.js";
-import type { RegisterRequest, LoginRequest } from "@fillcart/validations";
+import type { RegisterRequest, LoginRequest, OtpLoginRequest } from "@fillcart/validations";
 import type { AuthTokens } from "@fillcart/shared-types";
 
 export class IdentityService {
@@ -173,5 +175,131 @@ export class IdentityService {
     });
 
     return await this.sessionService.createSession(user.id, clientInfo);
+  }
+
+  /**
+   * Authenticates or registers a phone-based principal (e.g., Vendor App 4-digit OTP login)
+   * after verifying the Central Auth OTP challenge, and mints a live session.
+   */
+  public async loginWithPhoneOtp(
+    data: OtpLoginRequest,
+    otpService: OtpService,
+    clientInfo?: { ipAddress?: string; userAgent?: string }
+  ): Promise<{
+    userId: string;
+    isNewUser: boolean;
+    onboardingStatus: string | null;
+    tokens: AuthTokens;
+  }> {
+    const phoneNormalized = data.phone.trim();
+
+    // 1. Verify OTP challenge (for LOGIN purpose)
+    await otpService.verifyOtp({
+      challengeId: data.challengeId,
+      otp: data.otp,
+      phone: phoneNormalized,
+      accountType: data.accountType,
+      purpose: "LOGIN",
+    });
+
+    // 2. Lookup or provision account scoped by (phone, accountType)
+    let isNewUser = false;
+    let user = await this.prisma.user.findFirst({
+      where: {
+        phone: phoneNormalized,
+        accountType: data.accountType,
+      },
+      include: {
+        vendorProfile: {
+          select: { id: true, onboardingStatus: true },
+        },
+      },
+    });
+
+    if (!user) {
+      isNewUser = true;
+      const userId = crypto.randomUUID();
+      const digits = phoneNormalized.replace(/[^0-9]/g, "");
+      const syntheticEmail = `${data.accountType.toLowerCase()}_${digits}@phone.fillcart.internal`;
+      const isApplicant =
+        data.accountType === "VENDOR_APPLICANT" || data.accountType === "RIDER_APPLICANT";
+
+      const role = isApplicant
+        ? null
+        : await this.prisma.role.findUnique({ where: { name: "CUSTOMER" } });
+
+      user = await this.prisma.$transaction(async (tx) => {
+        const createdUser = await tx.user.create({
+          data: {
+            id: userId,
+            emailNormalized: syntheticEmail,
+            displayEmail: null,
+            fullName: data.fullName?.trim() || "Fillcart Partner",
+            phone: phoneNormalized,
+            accountType: data.accountType,
+            status: isApplicant ? "PENDING_APPROVAL" : "ACTIVE",
+            roleId: role?.id ?? null,
+          },
+        });
+
+        let vendorProfile: { id: string; onboardingStatus: string } | null = null;
+        if (data.accountType === "VENDOR_APPLICANT") {
+          const vendorCode = `VND-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+          vendorProfile = await tx.vendorProfile.create({
+            data: {
+              id: crypto.randomUUID(),
+              userId: createdUser.id,
+              vendorCode,
+              ownerFullName: createdUser.fullName,
+              contactPhone: phoneNormalized,
+              onboardingStatus: "NOT_STARTED",
+              onboardingStep: 1,
+            },
+            select: { id: true, onboardingStatus: true },
+          });
+        }
+
+        return {
+          ...createdUser,
+          vendorProfile: vendorProfile
+            ? {
+                id: vendorProfile.id,
+                onboardingStatus: vendorProfile.onboardingStatus as any,
+              }
+            : null,
+        };
+      });
+    } else if (data.accountType === "VENDOR_APPLICANT" && !user.vendorProfile) {
+      const vendorCode = `VND-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+      const vp = await this.prisma.vendorProfile.create({
+        data: {
+          id: crypto.randomUUID(),
+          userId: user.id,
+          vendorCode,
+          ownerFullName: user.fullName,
+          contactPhone: phoneNormalized,
+          onboardingStatus: "NOT_STARTED",
+          onboardingStep: 1,
+        },
+        select: { id: true, onboardingStatus: true },
+      });
+      user = { ...user, vendorProfile: vp };
+    }
+
+    if (user.status !== "ACTIVE" && user.status !== "PENDING_APPROVAL") {
+      throw new ForbiddenError(
+        `Account is ${user.status.toLowerCase()} and cannot sign in`,
+        ERROR_CODES.FORBIDDEN
+      );
+    }
+
+    const tokens = await this.sessionService.createSession(user.id, clientInfo);
+
+    return {
+      userId: user.id,
+      isNewUser,
+      onboardingStatus: user.vendorProfile?.onboardingStatus ?? null,
+      tokens,
+    };
   }
 }
