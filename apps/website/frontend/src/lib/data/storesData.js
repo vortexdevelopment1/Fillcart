@@ -11,56 +11,29 @@ import { STORE_IMAGE_MAP } from "../utils/productImages.js";
 import { categoryPages } from "./categoryPageData.js";
 import { imageMap } from "../config/imageMap.js";
 
+const SECTION_TILE_RULES = [
+  [/atta|grain|dal|rice|staple|flour/i, () => imageMap.categoryTile?.attaDalRice || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688029/fillcart/categories/atta-dal-rice.svg"],
+  [/oil|ghee|masala|spice|salt|condiment/i, () => imageMap.categoryTile?.oilGheeMasala || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688037/fillcart/categories/oil-ghee-masala.svg"],
+  [/dry\s*fruit|breakfast|pantry|cereal|oats|other/i, () => imageMap.categoryTile?.dryFruitsBreakfast || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/dry-fruits-breakfast.svg"],
+  [/fruit|veg|organic|leafy|herb|salad|grocery/i, () => imageMap.categoryTile?.fruitsVeggies || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688037/fillcart/categories/fruits-veggies.svg"],
+  [/dairy|milk|butter|cheese|paneer|cream|curd|yogurt/i, () => imageMap.categoryTile?.dairy || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688041/fillcart/categories/dairy.svg"],
+  [/egg|meat|fish|chicken/i, () => imageMap.categoryTile?.eggsMeatFish || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688032/fillcart/categories/eggs-meat-fish.svg"],
+  [/snack|beverage|drink|tea|coffee|juice|savoury/i, () => imageMap.categoryTile?.snacksBeverages || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688051/fillcart/categories/snacks-beverages.svg"],
+  [/biscuit|cookie|spread|packaged|ready\s*to\s*cook|noodle|bakery|bread|cake|sweet/i, () => imageMap.categoryTile?.biscuitsCookies || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688030/fillcart/categories/biscuits-cookies.svg"],
+  [/clean|laundry|home\s*essential|household/i, () => imageMap.homeCategoryTile?.homeEssentials || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688042/fillcart/home/home-beauty.png"],
+  [/bath|body|oral|hygiene|personal\s*care|daily\s*care/i, () => imageMap.homeCategoryTile?.dailyCare || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688044/fillcart/home/home-essentials.png"],
+  [/skin|lip|beauty|hair/i, () => imageMap.homeCategoryTile?.beauty || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688047/fillcart/home/home-stationery.png"],
+  [/electronic|audio|charger|cable|gadget|light/i, () => imageMap.homeCategoryTile?.electronics || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688045/fillcart/home/home-meat.png"],
+  [/stationery|book|pen|paper|office/i, () => imageMap.homeCategoryTile?.stationery || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688044/fillcart/home/home-electronics.png"],
+  [/pet/i, () => imageMap.homeCategoryTile?.petCare || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688047/fillcart/home/home-sports.png"],
+];
+
 /** Tile image per store section title using imageMap */
 export function getSectionTileImage(title) {
-  if (!title) return imageMap.categoryTile?.fallback || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
+  if (!title) return null;
   const t = title.trim();
-  switch (t) {
-    case "Atta, Dal & Rice":
-    case "Staples & Grains":
-      return imageMap.categoryTile?.attaDalRice || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688029/fillcart/categories/atta-dal-rice.svg";
-    case "Oil, Ghee & Masala":
-      return imageMap.categoryTile?.oilGheeMasala || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688037/fillcart/categories/oil-ghee-masala.svg";
-    case "Dry Fruits & Breakfast":
-    case "Breakfast & Pantry":
-      return imageMap.categoryTile?.dryFruitsBreakfast || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/dry-fruits-breakfast.svg";
-    case "Fruits & Veggies":
-    case "Fresh Vegetables":
-    case "Root Vegetables":
-    case "Salad Vegetables":
-    case "Organic Fruits":
-    case "Citrus & Berries":
-    case "Leafy Greens":
-    case "Leafy & Herbs":
-    case "Herbs & Aromatics":
-      return imageMap.categoryTile?.fruitsVeggies || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688037/fillcart/categories/fruits-veggies.svg";
-    case "Dairy":
-    case "Dairy & Eggs":
-      return imageMap.categoryTile?.dairy || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688041/fillcart/categories/dairy.svg";
-    case "Eggs, Meat & Fish":
-      return imageMap.categoryTile?.eggsMeatFish || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688032/fillcart/categories/eggs-meat-fish.svg";
-    case "Snacks & Beverages":
-    case "Savoury Snacks":
-      return imageMap.categoryTile?.snacksBeverages || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688051/fillcart/categories/snacks-beverages.svg";
-    case "Biscuits & Cookies":
-    case "Cookies & Biscuits":
-    case "Cookies & Snacks":
-    case "Biscuits & Spreads":
-    case "Packaged Food":
-      return imageMap.categoryTile?.biscuitsCookies || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688030/fillcart/categories/biscuits-cookies.svg";
-    case "Cleaning & Laundry":
-    case "Home Essentials":
-      return imageMap.homeCategoryTile?.homeEssentials || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688042/fillcart/home/home-beauty.png";
-    case "Bath & Body":
-    case "Oral & Hygiene":
-    case "Personal Care":
-    case "Hygiene & Care":
-      return imageMap.homeCategoryTile?.dailyCare || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688044/fillcart/home/home-essentials.png";
-    case "Skin & Lip Care":
-      return imageMap.homeCategoryTile?.beauty || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688047/fillcart/home/home-stationery.png";
-    default:
-      return imageMap.categoryTile?.fallback || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
-  }
+  const matched = SECTION_TILE_RULES.find(([pattern]) => pattern.test(t));
+  return matched ? matched[1]() : null;
 }
 
 /** Resolves store cover and logo using imageMap with fallback to hardcoded URLs */

@@ -21,42 +21,11 @@ import Footer from "../../components/layout/Footer.jsx";
 import ListingProductCard from "../../components/common/ListingProductCard.jsx";
 import CategoryPromoBanners from "../../components/common/CategoryPromoBanners.jsx";
 import CategoryTile from "../../components/common/CategoryTile.jsx";
-import { imageMap } from "../../lib/config/imageMap.js";
+import { getSectionTileImage } from "../../lib/data/storesData.js";
 import { DEFAULT_PRODUCT_IMAGE } from "../../lib/config/images.js";
 import catalogService from "../../services/catalogService.js";
 import { useCart } from "../../lib/context/CartContext.jsx";
 import ErrorState from "../../components/common/ui/ErrorState.jsx";
-
-/** Helper to get section tile image from title */
-function getSectionTileImage(title) {
-  if (!title) return imageMap?.categoryTile?.fallback || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
-  const t = title.trim().toLowerCase();
-  if (t.includes("atta") || t.includes("dal") || t.includes("grain") || t.includes("staple")) {
-    return imageMap?.categoryTile?.attaDalRice || imageMap?.categoryTile?.fallback;
-  }
-  if (t.includes("oil") || t.includes("ghee") || t.includes("masala") || t.includes("spice")) {
-    return imageMap?.categoryTile?.oilGheeMasala || imageMap?.categoryTile?.fallback;
-  }
-  if (t.includes("dry fruit") || t.includes("breakfast") || t.includes("cereal")) {
-    return imageMap?.categoryTile?.dryFruitsBreakfast || imageMap?.categoryTile?.fallback;
-  }
-  if (t.includes("fruit") || t.includes("veg") || t.includes("green") || t.includes("herb")) {
-    return imageMap?.categoryTile?.fruitsVeggies || imageMap?.categoryTile?.fallback;
-  }
-  if (t.includes("dairy") || t.includes("milk") || t.includes("cheese")) {
-    return imageMap?.categoryTile?.dairy || imageMap?.categoryTile?.fallback;
-  }
-  if (t.includes("egg") || t.includes("meat") || t.includes("fish") || t.includes("chicken")) {
-    return imageMap?.categoryTile?.eggsMeatFish || imageMap?.categoryTile?.fallback;
-  }
-  if (t.includes("snack") || t.includes("beverage") || t.includes("drink")) {
-    return imageMap?.categoryTile?.snacksBeverages || imageMap?.categoryTile?.fallback;
-  }
-  if (t.includes("biscuit") || t.includes("cookie") || t.includes("bakery") || t.includes("bread")) {
-    return imageMap?.categoryTile?.biscuitsCookies || imageMap?.categoryTile?.fallback;
-  }
-  return imageMap?.categoryTile?.fallback || "https://res.cloudinary.com/l44x18ko/image/upload/v1795688031/fillcart/categories/category-fallback.png";
-}
 
 /** Helper to safely encode URI without double-encoding */
 function safeEncodeURI(path) {
@@ -749,7 +718,7 @@ export default function StoreDetailPage() {
           subcatMap.set(subId, {
             id: subId,
             title: subTitle,
-            tileImage: getSectionTileImage(subTitle),
+            tileImage: getSectionTileImage(subTitle) || p.image || p.img || null,
             products: [],
           });
         }
