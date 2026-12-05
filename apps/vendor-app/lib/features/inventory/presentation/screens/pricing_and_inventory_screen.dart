@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:fillcart_vendor/core/widgets/vendor_toggle_switch.dart';
 import 'preview_and_publish_screen.dart';
 
@@ -91,28 +93,29 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
   }
 
   void _onNext() {
-    if (_formKey.currentState?.validate() ?? true) {
-      final mrp = double.tryParse(_mrpController.text) ?? 72.0;
-      final sp = double.tryParse(_sellingPriceController.text) ?? 68.0;
-      final stock = int.tryParse(_stockQuantityController.text) ?? 120;
-
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PreviewAndPublishScreen(
-            productName: widget.productName,
-            brand: widget.brand,
-            category: widget.category,
-            subCategory: widget.subCategory,
-            unitPackSize: widget.unitPackSize,
-            mrp: mrp,
-            sellingPrice: sp,
-            stock: stock,
-            gst: _selectedGst,
-            isAvailable: _isAvailable,
-          ),
-        ),
-      );
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
     }
+    final mrp = double.parse(_mrpController.text.trim());
+    final sp = double.parse(_sellingPriceController.text.trim());
+    final stock = int.parse(_stockQuantityController.text.trim());
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PreviewAndPublishScreen(
+          productName: widget.productName,
+          brand: widget.brand,
+          category: widget.category,
+          subCategory: widget.subCategory,
+          unitPackSize: widget.unitPackSize,
+          mrp: mrp,
+          sellingPrice: sp,
+          stock: stock,
+          gst: _selectedGst,
+          isAvailable: _isAvailable,
+        ),
+      ),
+    );
   }
 
   Widget _buildField({
@@ -120,6 +123,9 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
     required TextEditingController controller,
     bool isRequired = false,
     Widget? trailingHeader,
+    TextInputType keyboardType = TextInputType.number,
+    List<TextInputFormatter>? inputFormatters,
+    String? Function(String?)? validator,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,39 +162,48 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: const Color(0xFFE5E7EB),
+        TextFormField(
+          controller: controller,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
+          validator: validator,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          style: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF111827),
+          ),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 15,
+            ),
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFF111827)),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFEF4444)),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
             ),
           ),
-          alignment: Alignment.centerLeft,
-          child: TextFormField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF111827),
-            ),
-            decoration: const InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(vertical: 14),
-              filled: false,
-              fillColor: Colors.transparent,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              errorBorder: InputBorder.none,
-              focusedErrorBorder: InputBorder.none,
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
+          onChanged: (_) => setState(() {}),
         ),
       ],
     );
@@ -212,18 +227,6 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    spreadRadius: 0,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -267,12 +270,21 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
                     children: [
                       // MRP & Selling Price Row
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             child: _buildField(
                               label: 'MRP (₹)',
                               controller: _mrpController,
                               isRequired: true,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                              ],
+                              validator: (v) => VendorValidators.validatePositiveNumber(
+                                v,
+                                fieldName: 'MRP',
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -281,6 +293,14 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
                               label: 'Selling Price (₹)',
                               controller: _sellingPriceController,
                               isRequired: true,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                              ],
+                              validator: (v) => VendorValidators.validateSellingPrice(
+                                v,
+                                mrpText: _mrpController.text,
+                              ),
                             ),
                           ),
                         ],
@@ -422,6 +442,13 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
                         label: 'Stock Quantity',
                         controller: _stockQuantityController,
                         isRequired: true,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        validator: (v) => VendorValidators.validateIntRange(
+                          v,
+                          fieldName: 'Stock Quantity',
+                          min: 0,
+                          max: 100000,
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -430,6 +457,14 @@ class _PricingAndInventoryScreenState extends State<PricingAndInventoryScreen> {
                         label: 'Low Stock Alert (Optional)',
                         controller: _lowStockAlertController,
                         isRequired: false,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        validator: (v) => VendorValidators.validateIntRange(
+                          v,
+                          fieldName: 'Low Stock Alert',
+                          min: 0,
+                          max: 10000,
+                          required: false,
+                        ),
                         trailingHeader: const Icon(
                           Icons.info_outline,
                           size: 16,

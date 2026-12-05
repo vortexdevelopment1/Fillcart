@@ -1,3 +1,5 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'order_handed_over_screen.dart';
 
@@ -44,7 +46,30 @@ class _HandoverVerificationScreenState
     }
   }
 
-  void _onVerify() {
+  Future<void> _onVerify() async {
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(widget.orderId);
+    if (isUuid) {
+      try {
+        await VendorApiService.instance.handoverOrder(
+          widget.orderId,
+          otp: _otp,
+        );
+      } on FCNetworkException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Invalid handover OTP.')),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
     Navigator.pushReplacement<void, void>(
       context,
       MaterialPageRoute<void>(

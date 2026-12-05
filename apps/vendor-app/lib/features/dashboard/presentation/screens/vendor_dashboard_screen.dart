@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_client.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -32,11 +37,102 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
   late bool _showNewOrderPopup;
   bool _isStoreOnline = true;
   final String _selectedPeriod = 'Today';
+  String _storeName = 'Rahul Mart';
+  String _closingTime = '9:00 PM';
+  double _totalSales = 12480;
+  double _growthPercent = 8;
+  int _ordersCount = 24;
+  double _avgOrderValue = 520;
+  double _payoutDue = 9860;
+  int _newOrdersCount = 3;
+  int _packingOrdersCount = 5;
+  int _readyOrdersCount = 2;
+  StreamSubscription<VendorSseEvent>? _sseSubscription;
+  CancelToken? _sseCancelToken;
 
   @override
   void initState() {
     super.initState();
     _showNewOrderPopup = widget.initialShowNewOrderPopup;
+    _loadDashboard();
+    _startOrderStream();
+  }
+
+  @override
+  void dispose() {
+    _sseSubscription?.cancel();
+    _sseCancelToken?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadDashboard() async {
+    try {
+      final data = await VendorApiService.instance.getDashboard(period: 'today');
+      if (!mounted) return;
+      final store = data['store'] as Map<String, dynamic>? ?? const {};
+      final sales = data['salesMetrics'] as Map<String, dynamic>? ?? const {};
+      final counts = data['orderCounts'] as Map<String, dynamic>? ?? const {};
+      setState(() {
+        _storeName = (store['storeName'] ?? _storeName).toString();
+        _isStoreOnline = (store['isOnline'] as bool?) ?? _isStoreOnline;
+        _closingTime = (store['closingTime'] ?? _closingTime).toString();
+        _totalSales = (sales['totalSales'] as num?)?.toDouble() ?? _totalSales;
+        _growthPercent = (sales['growthPercent'] as num?)?.toDouble() ?? _growthPercent;
+        _ordersCount = (sales['ordersCount'] as num?)?.toInt() ?? _ordersCount;
+        _avgOrderValue = (sales['avgOrderValue'] as num?)?.toDouble() ?? _avgOrderValue;
+        _payoutDue = (sales['payoutDue'] as num?)?.toDouble() ?? _payoutDue;
+        _newOrdersCount = (counts['newOrdersCount'] as num?)?.toInt() ?? _newOrdersCount;
+        _packingOrdersCount = (counts['packingOrdersCount'] as num?)?.toInt() ?? _packingOrdersCount;
+        _readyOrdersCount = (counts['readyOrdersCount'] as num?)?.toInt() ?? _readyOrdersCount;
+      });
+    } catch (_) {
+      // Keep UI responsive when offline or unauthenticated in widget tests
+    }
+  }
+
+  void _startOrderStream() {
+    _sseCancelToken = CancelToken();
+    _sseSubscription = VendorApiClient.instance
+        .streamOrderEvents(cancelToken: _sseCancelToken)
+        .listen(
+      (evt) {
+        if (!mounted) return;
+        if (evt.event == 'order.created') {
+          setState(() {
+            _showNewOrderPopup = true;
+            _newOrdersCount++;
+          });
+          _loadDashboard();
+        } else if (evt.event == 'order.updated' ||
+            evt.event == 'order.cancelled' ||
+            evt.event == 'store.status_changed') {
+          _loadDashboard();
+        } else if (evt.event == 'connected') {
+          final orders = (evt.data['data'] as Map<String, dynamic>?)?['orders'] as List<dynamic>?;
+          if (orders != null && orders.isNotEmpty) {
+            setState(() => _showNewOrderPopup = true);
+          }
+        }
+      },
+      onError: (_) {
+        // Silently ignore SSE reconnect failures in offline/test mode
+      },
+    );
+  }
+
+  Future<void> _toggleStoreStatus(bool val) async {
+    final prev = _isStoreOnline;
+    setState(() => _isStoreOnline = val);
+    try {
+      await VendorApiService.instance.setStoreOnlineStatus(val);
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      setState(() => _isStoreOnline = prev);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isStoreOnline = prev);
+    }
   }
 
   @override
@@ -109,7 +205,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                         ),
                                       ),
                                       Text(
-                                        'Rahul Mart',
+                                        _storeName,
                                         style: TextStyle(
                                           fontFamily: 'Inter',
                                           fontSize: 17,
@@ -206,7 +302,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                     const SizedBox(height: 2),
                                     Text(
                                       _isStoreOnline
-                                          ? 'Accepting orders · closes 9:00 PM'
+                                          ? 'Accepting orders · closes $_closingTime'
                                           : 'Not accepting orders right now',
                                       style: const TextStyle(
                                         fontFamily: 'Inter',
@@ -220,11 +316,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                 // Switch
                                 VendorToggleSwitch(
                                   value: _isStoreOnline,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      _isStoreOnline = val;
-                                    });
-                                  },
+                                  onChanged: _toggleStoreStatus,
                                 ),
                               ],
                             ),
@@ -365,9 +457,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                             // Amount & Growth Pill
                             Row(
                               children: [
-                                const Text(
-                                  '₹12,480',
-                                  style: TextStyle(
+                                Text(
+                                  '₹${_totalSales.round()}',
+                                  style: const TextStyle(
                                     fontFamily: 'Sora',
                                     fontSize: 40,
                                     fontWeight: FontWeight.w700,
@@ -385,9 +477,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                     color: brandLime,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: const Text(
-                                    '+8% vs yesterday',
-                                    style: TextStyle(
+                                  child: Text(
+                                    '${_growthPercent >= 0 ? '+' : ''}${_growthPercent.toStringAsFixed(0)}% vs yesterday',
+                                    style: const TextStyle(
                                       fontFamily: 'Inter',
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
@@ -413,17 +505,17 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                             Row(
                               children: [
                                 _buildDarkMetricBox(
-                                  value: '24',
+                                  value: '$_ordersCount',
                                   label: 'Orders',
                                 ),
                                 const SizedBox(width: 8),
                                 _buildDarkMetricBox(
-                                  value: '₹520',
+                                  value: '₹${_avgOrderValue.round()}',
                                   label: 'Avg. order',
                                 ),
                                 const SizedBox(width: 8),
                                 _buildDarkMetricBox(
-                                  value: '₹9,860',
+                                  value: '₹${_payoutDue.round()}',
                                   label: 'Payout due',
                                 ),
                               ],
@@ -438,11 +530,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                       // ------------------------------------------
                       Row(
                         children: [
-                          // New 3 (Dark Pill with Lime Number)
+                          // New (Dark Pill with Lime Number)
                           Expanded(
                             child: _buildOrderStatusTile(
                               title: 'New',
-                              count: '3',
+                              count: '$_newOrdersCount',
                               isDark: true,
                               countColor: brandLime,
                               onTap: () {
@@ -453,11 +545,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          // Packing 5
+                          // Packing
                           Expanded(
                             child: _buildOrderStatusTile(
                               title: 'Packing',
-                              count: '5',
+                              count: '$_packingOrdersCount',
                               isDark: false,
                               countColor: const Color(0xFF111827),
                               onTap: () {
@@ -476,7 +568,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                           Expanded(
                             child: _buildOrderStatusTile(
                               title: 'Ready',
-                              count: '2',
+                              count: '$_readyOrdersCount',
                               isDark: false,
                               countColor: const Color(0xFF111827),
                               onTap: () {

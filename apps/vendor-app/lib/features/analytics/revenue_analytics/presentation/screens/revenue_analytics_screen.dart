@@ -1,3 +1,4 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -17,6 +18,44 @@ class RevenueAnalyticsScreen extends StatefulWidget {
 
 class _RevenueAnalyticsScreenState extends State<RevenueAnalyticsScreen> {
   String _selectedDateRange = 'Last 7 Days';
+  double _totalSales = 86320;
+  double _growthRate = 12.4;
+  double _netRevenue = 82460;
+  double _totalEarnings = 3860;
+  double _discountsGiven = 4210;
+  double _refunds = 1250;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRevenue();
+  }
+
+  String _mapDateRange(String label) => switch (label) {
+        'Today' => 'today',
+        'Yesterday' => 'yesterday',
+        'Last 30 Days' => 'last_30_days',
+        'This Month' => 'this_month',
+        'This Year' => 'this_year',
+        _ => 'last_7_days',
+      };
+
+  Future<void> _loadRevenue() async {
+    try {
+      final res = await VendorApiService.instance.getRevenueAnalytics(
+        dateRange: _mapDateRange(_selectedDateRange),
+      );
+      if (!mounted || res.isEmpty) return;
+      setState(() {
+        _totalSales = (res['totalSales'] as num?)?.toDouble() ?? _totalSales;
+        _growthRate = (res['growthRate'] as num?)?.toDouble() ?? _growthRate;
+        _netRevenue = (res['netRevenue'] as num?)?.toDouble() ?? _netRevenue;
+        _totalEarnings = (res['totalEarnings'] as num?)?.toDouble() ?? _totalEarnings;
+        _discountsGiven = (res['discountsGiven'] as num?)?.toDouble() ?? _discountsGiven;
+        _refunds = (res['refunds'] as num?)?.toDouble() ?? _refunds;
+      });
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,11 +78,6 @@ class _RevenueAnalyticsScreenState extends State<RevenueAnalyticsScreen> {
                     child: Container(
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
-                      ),
                       child: Center(
                         child: SvgPicture.asset(
                           AppAssets.svgBackArrow,
@@ -118,59 +152,59 @@ class _RevenueAnalyticsScreenState extends State<RevenueAnalyticsScreen> {
               const SizedBox(height: 16),
 
               // Total Sales Hero Card
-              const SalesHeroCard(
-                amount: '₹86,320',
-                growthRate: '+ 12.4%',
+              SalesHeroCard(
+                amount: '₹${_totalSales.round()}',
+                growthRate: '${_growthRate >= 0 ? '+ ' : ''}${_growthRate.toStringAsFixed(1)}%',
               ),
               const SizedBox(height: 16),
 
               // 2x2 Grid of Revenue Metrics
-              const Row(
+              Row(
                 children: [
                   Expanded(
                     child: RevenueMetricCard(
                       title: 'Net Revenue',
-                      value: '₹82,460',
+                      value: '₹${_netRevenue.round()}',
                       badgeText: '↑ +11.8%',
                       iconPath: 'assets/cardsicon/net_revenue.png',
-                      backgroundColor: Color(0xFFF0FDF4),
+                      backgroundColor: const Color(0xFFF0FDF4),
                       isPositive: true,
                     ),
                   ),
-                  SizedBox(width: 14),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: RevenueMetricCard(
                       title: 'Total Earnings',
-                      value: '₹3,860',
+                      value: '₹${_totalEarnings.round()}',
                       badgeText: '↑ +15.2%',
                       iconPath: 'assets/cardsicon/total_earning.png',
-                      backgroundColor: Color(0xFFFFF7ED),
+                      backgroundColor: const Color(0xFFFFF7ED),
                       isPositive: true,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
-              const Row(
+              Row(
                 children: [
                   Expanded(
                     child: RevenueMetricCard(
                       title: 'Discounts Given',
-                      value: '₹4,210',
+                      value: '₹${_discountsGiven.round()}',
                       badgeText: '↓ -6.7%',
                       iconPath: 'assets/cardsicon/discount.png',
-                      backgroundColor: Color(0xFFFFF1F2),
+                      backgroundColor: const Color(0xFFFFF1F2),
                       isPositive: false,
                     ),
                   ),
-                  SizedBox(width: 14),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: RevenueMetricCard(
                       title: 'Refunds',
-                      value: '₹1,250',
+                      value: '₹${_refunds.round()}',
                       badgeText: '↓ -18.4%',
                       iconPath: 'assets/cardsicon/return.png',
-                      backgroundColor: Color(0xFFEFF8FF),
+                      backgroundColor: const Color(0xFFEFF8FF),
                       isPositive: false,
                     ),
                   ),

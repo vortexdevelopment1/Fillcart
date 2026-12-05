@@ -1,4 +1,8 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
 import 'package:fillcart_vendor/core/widgets/vendor_toggle_switch.dart';
@@ -45,7 +49,40 @@ class _StockAlertSettingsScreenState extends State<StockAlertSettingsScreen> {
     super.dispose();
   }
 
-  void _saveSettings() {
+  Future<void> _saveSettings() async {
+    if (_lowStockAlertEnabled) {
+      final thresholdError = VendorValidators.validateIntRange(
+        _thresholdController.text,
+        fieldName: 'Alert threshold',
+        min: 0,
+        max: 10000,
+      );
+      if (thresholdError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(thresholdError)),
+        );
+        return;
+      }
+    }
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(widget.product.id);
+    final threshold = int.tryParse(_thresholdController.text.trim()) ?? 10;
+    final notifyDays = int.tryParse(_selectedNotifyPeriod.split(' ').first) ?? 7;
+    try {
+      await VendorApiService.instance.updateAlertSettings({
+        if (isUuid) 'productId': widget.product.id,
+        'lowStockAlertEnabled': _lowStockAlertEnabled,
+        'lowStockThreshold': threshold,
+        'expiryAlertEnabled': _expiryAlertEnabled,
+        'notifyBeforeDays': notifyDays,
+      });
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    } catch (_) {}
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -75,18 +112,6 @@ class _StockAlertSettingsScreenState extends State<StockAlertSettingsScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    spreadRadius: 0,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -331,6 +356,10 @@ class _StockAlertSettingsScreenState extends State<StockAlertSettingsScreen> {
                       controller: _thresholdController,
                       enabled: _lowStockAlertEnabled,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(5),
+                      ],
                       textAlignVertical: TextAlignVertical.center,
                       style: const TextStyle(
                         fontFamily: 'Inter',

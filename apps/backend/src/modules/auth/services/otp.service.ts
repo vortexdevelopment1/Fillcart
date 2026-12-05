@@ -93,7 +93,7 @@ export class OtpService {
   }
 
   /**
-   * Generates a 6-digit cryptographically secure random OTP and durably persists challenge.
+   * Generates a 4- or 6-digit cryptographically secure random OTP (default 6) and durably persists challenge.
    */
   public async generateAndSendOtp(
     params: SendOtpRequest,
@@ -110,8 +110,17 @@ export class OtpService {
     await this.checkAndReserveRateLimits(phone, ip);
 
     const challengeId = crypto.randomUUID();
-    // Cryptographically secure 6-digit OTP
-    const rawOtp = crypto.randomInt(0, 1000000).toString().padStart(6, "0");
+    const otpLen = params.otpLength ?? 6;
+    const isDevDemoFallback =
+      process.env.NODE_ENV !== "production" &&
+      (!this.msg91AuthKey || !this.msg91TemplateId);
+    const rawOtp = isDevDemoFallback
+      ? otpLen === 4
+        ? "1234"
+        : "123456"
+      : otpLen === 4
+        ? crypto.randomInt(0, 10000).toString().padStart(4, "0")
+        : crypto.randomInt(0, 1000000).toString().padStart(6, "0");
 
     const tokenHash = this.computeOtpHash({
       challengeId,
@@ -238,7 +247,7 @@ export class OtpService {
    * Attempt decrements persist independently.
    */
   public async verifyOtp(
-    params: VerifyOtpRequest,
+    params: Pick<VerifyOtpRequest, "challengeId" | "otp" | "phone" | "accountType" | "purpose">,
     context?: { userId?: string; sessionId?: string }
   ): Promise<boolean> {
     const challenge = await this.prisma.otpChallenge.findUnique({

@@ -1,4 +1,7 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -25,6 +28,41 @@ class _StoreBusinessDetailsScreenState
 
   final List<String> _categories = ['Beauty', 'Grocery'];
   final List<String> _subCategories = ['Beauty', 'Grocery'];
+  List<String> _categoryIds = [];
+  List<String> _subCategoryIds = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBusinessDetails();
+  }
+
+  Future<void> _loadBusinessDetails() async {
+    try {
+      final res = await VendorApiService.instance.getStoreBusinessDetails();
+      if (!mounted || res.isEmpty) return;
+      setState(() {
+        if ((res['shopName'] ?? '').toString().isNotEmpty) {
+          _shopNameController.text = res['shopName'].toString();
+        }
+        if ((res['businessMobile'] ?? '').toString().isNotEmpty) {
+          _businessPhoneController.text = res['businessMobile'].toString();
+        }
+        if ((res['alternateMobile'] ?? '').toString().isNotEmpty) {
+          _altPhoneController.text = res['alternateMobile'].toString();
+        }
+        if ((res['businessEmail'] ?? '').toString().isNotEmpty) {
+          _businessEmailController.text = res['businessEmail'].toString();
+        }
+        _categoryIds = (res['categoryIds'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList();
+        _subCategoryIds = (res['subCategoryIds'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList();
+      });
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -35,7 +73,50 @@ class _StoreBusinessDetailsScreenState
     super.dispose();
   }
 
-  void _onSaveChanges() {
+  Future<void> _onSaveChanges() async {
+    final shopErr = VendorValidators.validateRequiredText(
+      _shopNameController.text,
+      fieldName: 'Shop name',
+      minLength: 2,
+      maxLength: 120,
+    );
+    final phoneErr = VendorValidators.validatePhone10(
+      _businessPhoneController.text,
+      required: false,
+    );
+    final altPhoneErr = VendorValidators.validatePhone10(
+      _altPhoneController.text,
+      required: false,
+    );
+    final emailErr = VendorValidators.validateEmail(
+      _businessEmailController.text,
+      required: false,
+    );
+    final firstErr = shopErr ?? phoneErr ?? altPhoneErr ?? emailErr;
+    if (firstErr != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(firstErr)),
+      );
+      return;
+    }
+
+    if (_categoryIds.isNotEmpty && _subCategoryIds.isNotEmpty) {
+      try {
+        await VendorApiService.instance.updateStoreBusinessDetails({
+          'shopName': _shopNameController.text.trim(),
+          'categoryIds': _categoryIds,
+          'subCategoryIds': _subCategoryIds,
+          'businessMobile': _businessPhoneController.text.replaceAll(' ', '').trim(),
+          'alternateMobile': _altPhoneController.text.replaceAll(' ', '').trim(),
+          'businessEmail': _businessEmailController.text.trim(),
+        });
+      } on FCNetworkException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        return;
+      } catch (_) {}
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Store & business details updated successfully!'),
@@ -62,17 +143,6 @@ class _StoreBusinessDetailsScreenState
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),

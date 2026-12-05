@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'pricing_and_inventory_screen.dart';
 
 /// Screen 3: Product Details (matching Image 3)
@@ -128,6 +129,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     required String label,
     required TextEditingController controller,
     bool isRequired = false,
+    String? Function(String?)? validator,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,43 +158,56 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: const Color(0xFFE5E7EB),
+        TextFormField(
+          controller: controller,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          style: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF111827),
+          ),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 15,
+            ),
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFF111827)),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFEF4444)),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
             ),
           ),
-          alignment: Alignment.centerLeft,
-          child: TextFormField(
-            controller: controller,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF111827),
-            ),
-            decoration: const InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(vertical: 14),
-              filled: false,
-              fillColor: Colors.transparent,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              errorBorder: InputBorder.none,
-              focusedErrorBorder: InputBorder.none,
-            ),
-            validator: (value) {
-              if (isRequired && (value == null || value.trim().isEmpty)) {
-                return 'Please enter $label';
-              }
-              return null;
-            },
-          ),
+          validator: validator ??
+              (value) {
+                if (isRequired) {
+                  return VendorValidators.validateRequiredText(
+                    value,
+                    fieldName: label,
+                    minLength: 1,
+                    maxLength: 80,
+                  );
+                }
+                return null;
+              },
         ),
       ],
     );
@@ -216,18 +231,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    spreadRadius: 0,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -551,6 +554,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         label: 'Category',
                         controller: _categoryController,
                         isRequired: true,
+                        validator: (v) => VendorValidators.validateRequiredText(
+                          v,
+                          fieldName: 'Category',
+                          minLength: 1,
+                          maxLength: 80,
+                        ),
                       ),
                       const SizedBox(height: 14),
 
@@ -558,6 +567,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         label: 'Subcategory',
                         controller: _subcategoryController,
                         isRequired: true,
+                        validator: (v) => VendorValidators.validateRequiredText(
+                          v,
+                          fieldName: 'Subcategory',
+                          minLength: 1,
+                          maxLength: 80,
+                        ),
                       ),
                       const SizedBox(height: 14),
 
@@ -565,6 +580,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         label: 'Brand',
                         controller: _brandController,
                         isRequired: false,
+                        validator: (v) => VendorValidators.validateOptionalText(
+                          v,
+                          fieldName: 'Brand',
+                          maxLength: 80,
+                        ),
                       ),
                       const SizedBox(height: 14),
 
@@ -572,13 +592,25 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         label: 'Product Name',
                         controller: _productNameController,
                         isRequired: true,
+                        validator: (v) => VendorValidators.validateRequiredText(
+                          v,
+                          fieldName: 'Product Name',
+                          minLength: 2,
+                          maxLength: 150,
+                        ),
                       ),
                       const SizedBox(height: 14),
 
                       _buildField(
                         label: 'Unit / Pack Size',
                         controller: _unitPackSizeController,
-                        isRequired: false,
+                        isRequired: true,
+                        validator: (v) => VendorValidators.validateRequiredText(
+                          v,
+                          fieldName: 'Unit / Pack Size',
+                          minLength: 1,
+                          maxLength: 60,
+                        ),
                       ),
                       const SizedBox(height: 20),
                     ],

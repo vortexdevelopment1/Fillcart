@@ -1,3 +1,5 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/features/earnings/presentation/widgets/earnings_period_dropdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -10,7 +12,7 @@ import 'package:fillcart_vendor/features/profile/presentation/screens/contact_su
 
 /// Vendor Earnings Main Screen (Bottom Navigation Tab & Standalone Screen).
 /// Matches Figma Image 1 design.
-class VendorEarningsScreen extends StatelessWidget {
+class VendorEarningsScreen extends StatefulWidget {
   const VendorEarningsScreen({
     super.key,
     this.onBackToHome,
@@ -18,11 +20,78 @@ class VendorEarningsScreen extends StatelessWidget {
 
   final VoidCallback? onBackToHome;
 
+  @override
+  State<VendorEarningsScreen> createState() => _VendorEarningsScreenState();
+}
+
+class _VendorEarningsScreenState extends State<VendorEarningsScreen> {
   static const Color brandLime = Color(0xFFD4FA62);
   static const Color darkHeroBg = Color(0xFF0F172A);
   static const Color textBlack = Color(0xFF111827);
   static const Color textMuted = Color(0xFF6B7280);
   static const Color borderColor = Color(0xFFE5E7EB);
+
+  String _selectedPeriod = 'week';
+  double _salesAmount = 24560;
+  int _ordersCount = 24;
+  double _avgOrderValue = 520;
+  double _payoutDue = 9860;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSummary();
+  }
+
+  Future<void> _loadSummary() async {
+    try {
+      final range = EarningsPeriodHelper.rangeFor(_selectedPeriod);
+      final res = await VendorApiService.instance.getEarningsSummary(
+        startDate: DateTime(range.start.year, range.start.month, range.start.day)
+            .toUtc()
+            .toIso8601String(),
+        endDate: DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59)
+            .toUtc()
+            .toIso8601String(),
+      );
+      if (!mounted || res.isEmpty) return;
+      final sales = (res['totalEarnings'] as num?)?.toDouble() ??
+          (res['todaysSales'] as num?)?.toDouble() ??
+          0;
+      final orders = (res['ordersCount'] as num?)?.toInt() ?? 0;
+      final avg = (res['avgOrderValue'] as num?)?.toDouble() ?? 0;
+      final due = (res['availableToWithdraw'] as num?)?.toDouble() ?? 0;
+      if (sales > 0 || orders > 0 || due > 0) {
+        setState(() {
+          _salesAmount = sales;
+          _ordersCount = orders;
+          _avgOrderValue = avg;
+          _payoutDue = due;
+        });
+      }
+    } catch (_) {
+      // Keep demo figures when offline
+    }
+  }
+
+  Future<void> _onPeriodChanged(String period) async {
+    if (period == _selectedPeriod) return;
+    setState(() {
+      _selectedPeriod = period;
+      if (period == 'month') {
+        _salesAmount = 98240;
+        _ordersCount = 168;
+        _avgOrderValue = 585;
+        _payoutDue = 24560;
+      } else {
+        _salesAmount = 24560;
+        _ordersCount = 24;
+        _avgOrderValue = 520;
+        _payoutDue = 9860;
+      }
+    });
+    await _loadSummary();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,17 +110,6 @@ class VendorEarningsScreen extends StatelessWidget {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 key: const Key('earnings_back_button'),
                 padding: EdgeInsets.zero,
@@ -68,8 +126,8 @@ class VendorEarningsScreen extends StatelessWidget {
                 onPressed: () {
                   if (Navigator.of(context).canPop()) {
                     Navigator.of(context).pop();
-                  } else if (onBackToHome != null) {
-                    onBackToHome!();
+                  } else if (widget.onBackToHome != null) {
+                    widget.onBackToHome!();
                   } else {
                     Navigator.of(context).pushAndRemoveUntil(
                       MaterialPageRoute<void>(
@@ -136,53 +194,10 @@ class VendorEarningsScreen extends StatelessWidget {
   }
 
   Widget _buildDateFilterPill(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          SvgPicture.asset(
-            AppAssets.svgEarningCalendar,
-            width: 18,
-            height: 18,
-            colorFilter: const ColorFilter.mode(textBlack, BlendMode.srcIn),
-            errorBuilder: (context, error, stackTrace) => const Icon(
-              Icons.calendar_today_outlined,
-              size: 18,
-              color: textBlack,
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Text(
-              'This week (15 – 21 Jan)',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                color: textBlack,
-              ),
-            ),
-          ),
-          const Icon(
-            Icons.keyboard_arrow_down,
-            color: textMuted,
-            size: 22,
-          ),
-        ],
-      ),
+    return EarningsPeriodDropdown(
+      selectedPeriod: _selectedPeriod,
+      onChanged: _onPeriodChanged,
+      calendarAsset: AppAssets.svgEarningCalendar,
     );
   }
 
@@ -208,9 +223,11 @@ class VendorEarningsScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                "Today's sales",
-                style: TextStyle(
+              Text(
+                _selectedPeriod == 'month'
+                    ? "This month's sales"
+                    : "This week's sales",
+                style: const TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 13.5,
                   fontWeight: FontWeight.w400,
@@ -238,9 +255,9 @@ class VendorEarningsScreen extends StatelessWidget {
           const SizedBox(height: 6),
 
           // Row 2: Sales Amount
-          const Text(
-            '₹24,560',
-            style: TextStyle(
+          Text(
+            EarningsPeriodHelper.formatInr(_salesAmount),
+            style: const TextStyle(
               fontFamily: 'Inter',
               fontSize: 34,
               fontWeight: FontWeight.w800,
@@ -264,15 +281,21 @@ class VendorEarningsScreen extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _buildSubStatTile('24', 'Orders'),
+                child: _buildSubStatTile('$_ordersCount', 'Orders'),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _buildSubStatTile('₹520', 'Avg. order'),
+                child: _buildSubStatTile(
+                  EarningsPeriodHelper.formatInr(_avgOrderValue),
+                  'Avg. order',
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _buildSubStatTile('₹9,860', 'Payout due'),
+                child: _buildSubStatTile(
+                  EarningsPeriodHelper.formatInr(_payoutDue),
+                  'Payout due',
+                ),
               ),
             ],
           ),

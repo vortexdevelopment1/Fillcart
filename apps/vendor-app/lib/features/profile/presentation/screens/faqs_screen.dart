@@ -1,4 +1,5 @@
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -61,6 +62,29 @@ class _FaqsScreenState extends State<FaqsScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _loadFaqs();
+  }
+
+  Future<void> _loadFaqs() async {
+    try {
+      final res = await VendorApiService.instance.getSupportFaqs();
+      if (!mounted || res.isEmpty) return;
+      final list = res['faqs'] as List<dynamic>? ?? const [];
+      if (list.isEmpty) return;
+      setState(() {
+        _allFaqs
+          ..clear()
+          ..addAll(list.whereType<Map<String, dynamic>>().map((f) => FaqItem(
+                question: (f['question'] ?? '').toString(),
+                answer: (f['answer'] ?? '').toString(),
+              )));
+      });
+    } catch (_) {}
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -95,17 +119,6 @@ class _FaqsScreenState extends State<FaqsScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),

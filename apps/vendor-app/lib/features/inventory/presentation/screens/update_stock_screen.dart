@@ -1,3 +1,6 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -142,7 +145,57 @@ class _UpdateStockScreenState extends State<UpdateStockScreen> {
     }
   }
 
-  void _submitUpdate() {
+  Future<void> _submitUpdate() async {
+    final minQty = _selectedType == StockAdjustmentType.correct ? 0 : 1;
+    final qtyError = VendorValidators.validateIntRange(
+      _quantityController.text,
+      fieldName: 'Quantity',
+      min: minQty,
+      max: 100000,
+    );
+    if (qtyError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(qtyError)),
+      );
+      return;
+    }
+    final qty = int.parse(_quantityController.text.trim());
+    if (_selectedType == StockAdjustmentType.reduce &&
+        qty > widget.product.currentStock) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Cannot reduce by more than current stock (${widget.product.currentStock})',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(widget.product.id);
+    if (isUuid) {
+      final type = switch (_selectedType) {
+        StockAdjustmentType.add => 'ADD',
+        StockAdjustmentType.reduce => 'REDUCE',
+        StockAdjustmentType.correct => 'CORRECT',
+      };
+      try {
+        await VendorApiService.instance.adjustStock(
+          widget.product.id,
+          adjustmentType: type,
+          quantity: qty,
+          reason: _selectedReason,
+          expiryDate: _selectedExpiryDate?.toUtc().toIso8601String(),
+        );
+      } on FCNetworkException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        return;
+      } catch (_) {}
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -172,18 +225,6 @@ class _UpdateStockScreenState extends State<UpdateStockScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    spreadRadius: 0,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),

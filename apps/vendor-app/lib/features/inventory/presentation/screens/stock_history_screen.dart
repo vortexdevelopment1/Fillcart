@@ -1,3 +1,4 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -26,12 +27,48 @@ class _StockHistoryScreenState extends State<StockHistoryScreen> {
     'All Time',
   ];
 
-  late final List<StockHistoryEntry> _historyEntries;
+  late List<StockHistoryEntry> _historyEntries;
 
   @override
   void initState() {
     super.initState();
     _historyEntries = StockHistoryEntry.getDemoHistory(widget.product.id);
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(widget.product.id);
+    if (!isUuid) return;
+    final period = switch (_selectedPeriod) {
+      'Last 7 Days' => '7d',
+      'Last 90 Days' => '90d',
+      'All Time' => 'all',
+      _ => '30d',
+    };
+    try {
+      final res = await VendorApiService.instance.getStockHistory(
+        widget.product.id,
+        period: period,
+      );
+      if (!mounted) return;
+      final entries = res['entries'] as List<dynamic>? ?? const [];
+      if (entries.isEmpty) return;
+      setState(() {
+        _historyEntries = entries.whereType<Map<String, dynamic>>().map((e) {
+          final delta = (e['changeAmount'] as num?)?.toInt() ?? 0;
+          return StockHistoryEntry(
+            id: (e['id'] ?? '').toString(),
+            productId: widget.product.id,
+            changeAmount: delta,
+            actionTitle: (e['actionTitle'] ?? 'Stock Updated').toString(),
+            reason: (e['reason'] ?? '').toString(),
+            timestamp: (e['timestamp'] ?? '').toString(),
+          );
+        }).toList();
+      });
+    } catch (_) {}
   }
 
   @override
@@ -52,18 +89,6 @@ class _StockHistoryScreenState extends State<StockHistoryScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    spreadRadius: 0,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),

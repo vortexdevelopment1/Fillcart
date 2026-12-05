@@ -34,6 +34,25 @@ class InventoryProduct {
 
   String get categoryPath => '$category > $subCategory';
 
+  factory InventoryProduct.fromJson(Map<String, dynamic> json) {
+    return InventoryProduct(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      category: (json['category'] ?? '').toString(),
+      subCategory: (json['subCategory'] ?? '').toString(),
+      sku: (json['sku'] ?? '').toString(),
+      currentStock: (json['currentStock'] as num?)?.toInt() ?? 0,
+      lowStockThreshold: (json['lowStockThreshold'] as num?)?.toInt() ?? 10,
+      price: (json['price'] as num?)?.toDouble() ?? 0,
+      mrp: (json['mrp'] as num?)?.toDouble() ?? 0,
+      discountPercent: (json['discountPercent'] as num?)?.toDouble() ?? 0,
+      imageUrl: json['imageUrl'] as String?,
+      expiryDate: json['expiryDate'] as String?,
+      isLowStock: (json['isLowStock'] as bool?) ?? false,
+      isOutOfStock: (json['isOutOfStock'] as bool?) ?? false,
+    );
+  }
+
   /// Standard demo products matching the design specifications.
   static List<InventoryProduct> get demoProducts => const [
         InventoryProduct(

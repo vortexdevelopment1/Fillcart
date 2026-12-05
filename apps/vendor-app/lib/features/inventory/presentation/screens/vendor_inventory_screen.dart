@@ -1,3 +1,4 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -51,14 +52,39 @@ class _VendorInventoryScreenState extends State<VendorInventoryScreen> {
   ProductFilter _activeFilter = ProductFilter.all;
   final TextEditingController _searchController = TextEditingController();
 
-  final InventoryMetrics _metrics = const InventoryMetrics();
-  final List<InventoryProduct> _products = InventoryProduct.demoProducts;
+  InventoryMetrics _metrics = const InventoryMetrics();
+  List<InventoryProduct> _products = InventoryProduct.demoProducts;
 
   @override
   void initState() {
     super.initState();
     _selectedTabIndex = widget.initialTabIndex;
     _searchController.addListener(() => setState(() {}));
+    _loadInventory();
+  }
+
+  Future<void> _loadInventory() async {
+    try {
+      final results = await Future.wait([
+        VendorApiService.instance.getInventoryMetrics(),
+        VendorApiService.instance.listProducts(limit: 50),
+      ]);
+      if (!mounted) return;
+      final metricsJson = results[0];
+      final productsJson = results[1];
+      final rawProducts = productsJson['products'] as List<dynamic>? ?? const [];
+      setState(() {
+        _metrics = InventoryMetrics.fromJson(metricsJson);
+        if (rawProducts.isNotEmpty) {
+          _products = rawProducts
+              .whereType<Map<String, dynamic>>()
+              .map(InventoryProduct.fromJson)
+              .toList();
+        }
+      });
+    } catch (_) {
+      // Keep demo fallback when offline or unauthenticated
+    }
   }
 
   @override
@@ -193,21 +219,9 @@ class _VendorInventoryScreenState extends State<VendorInventoryScreen> {
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Center(
-            child: Container(
+            child: SizedBox(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    spreadRadius: 0,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 key: const Key('inventory_back_button'),
                 padding: EdgeInsets.zero,

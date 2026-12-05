@@ -1,4 +1,7 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/features/earnings/presentation/widgets/earnings_period_dropdown.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
 import 'package:fillcart_vendor/features/earnings/models/earnings_model.dart';
@@ -16,7 +19,47 @@ class TransactionsScreen extends StatefulWidget {
 }
 
 class _TransactionsScreenState extends State<TransactionsScreen> {
+  String _selectedPeriod = 'week';
   TransactionType _selectedFilter = TransactionType.all;
+  List<EarningTransaction> _transactions = EarningTransaction.mockTransactions;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTransactions();
+  }
+
+  Future<void> _loadTransactions() async {
+    try {
+      final range = EarningsPeriodHelper.rangeFor(_selectedPeriod);
+      final res = await VendorApiService.instance.listEarningsTransactions(
+        startDate: DateTime(range.start.year, range.start.month, range.start.day)
+            .toUtc()
+            .toIso8601String(),
+        endDate: DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59)
+            .toUtc()
+            .toIso8601String(),
+        limit: 50,
+      );
+      if (!mounted) return;
+      final list = res['transactions'] as List<dynamic>? ?? const [];
+      if (list.isEmpty) return;
+      setState(() {
+        _transactions = list.whereType<Map<String, dynamic>>().map((t) {
+          return EarningTransaction(
+            id: (t['id'] ?? '').toString(),
+            title: (t['title'] ?? '').toString(),
+            dateTime: (t['dateTime'] ?? '').toString(),
+            paymentType: (t['paymentType'] ?? 'Online').toString(),
+            amount: (t['amount'] as num?)?.toDouble() ?? 0,
+            isPositive: (t['isPositive'] as bool?) ?? true,
+            statusLabel: (t['statusLabel'] ?? 'Settled').toString(),
+            isSettled: (t['isSettled'] as bool?) ?? true,
+          );
+        }).toList();
+      });
+    } catch (_) {}
+  }
 
   static const Color textBlack = Color(0xFF111827);
   static const Color textMuted = Color(0xFF6B7280);
@@ -25,142 +68,173 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   List<EarningTransaction> get _filteredTransactions {
     switch (_selectedFilter) {
       case TransactionType.all:
-        return EarningTransaction.mockTransactions;
+        return _transactions;
       case TransactionType.earnings:
-        return EarningTransaction.mockTransactions
-            .where((t) => t.isPositive)
-            .toList();
+        return _transactions.where((t) => t.isPositive).toList();
       case TransactionType.adjustment:
-        return EarningTransaction.mockTransactions
-            .where((t) => !t.isPositive)
-            .toList();
+        return _transactions.where((t) => !t.isPositive).toList();
       case TransactionType.refund:
         return [];
     }
   }
 
-  void _showEarningsMenu(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Container(
-          margin: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildMenuItem(
-                iconAsset: AppAssets.svgDownload,
-                fallbackIcon: Icons.download_outlined,
-                title: 'Download details (PDF)',
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Downloading transaction details PDF...'),
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                },
-              ),
-              const Divider(height: 1, color: Color(0xFFF3F4F6)),
-              _buildMenuItem(
-                iconAsset: AppAssets.svgShare,
-                fallbackIcon: Icons.share_outlined,
-                title: 'Share',
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Sharing transaction details...'),
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                },
-              ),
-              const Divider(height: 1, color: Color(0xFFF3F4F6)),
-              _buildMenuItem(
-                iconAsset: AppAssets.svgAbout,
-                fallbackIcon: Icons.info_outline,
-                title: 'About earnings',
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AboutEarningsScreen(),
-                    ),
-                  );
-                },
-              ),
-              const Divider(height: 1, color: Color(0xFFF3F4F6)),
-              _buildMenuItem(
-                iconAsset: AppAssets.svgContactSupport,
-                fallbackIcon: Icons.headset_mic_outlined,
-                title: 'Contact support',
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ContactSupportScreen(),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        );
-      },
+  Future<void> _handleDownloadPdf() async {
+    final range = EarningsPeriodHelper.rangeFor(_selectedPeriod);
+    final startIso = DateTime(range.start.year, range.start.month, range.start.day)
+        .toUtc()
+        .toIso8601String();
+    final endIso =
+        DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59)
+            .toUtc()
+            .toIso8601String();
+
+    Map<String, dynamic> statement = {};
+    var fromLiveDb = false;
+    try {
+      statement = await VendorApiService.instance.downloadEarningsStatement(
+        startDate: startIso,
+        endDate: endIso,
+      );
+      fromLiveDb = statement.isNotEmpty;
+    } catch (_) {
+      // Fall back to current visible transactions when offline
+    }
+
+    if (!mounted) return;
+    final items = _filteredTransactions;
+    final total = items.fold<double>(
+      0,
+      (sum, t) => sum + (t.isPositive ? t.amount : -t.amount),
     );
+    final count = (statement['transactionsCount'] as num?)?.toInt() ?? items.length;
+    final net = (statement['netEarnings'] as num?)?.toDouble() ?? total;
+    final periodLabel = _selectedPeriod == 'month'
+        ? EarningsPeriodHelper.monthLabel()
+        : EarningsPeriodHelper.weekLabel();
+
+    final summaryText =
+        'Fillcart Vendor Earnings Statement\nPeriod: $periodLabel\nTransactions: $count\nNet Earnings: ${EarningsPeriodHelper.formatInr(net)}';
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            fromLiveDb
+                ? 'Statement ready ($count transactions • ${EarningsPeriodHelper.formatInr(net)}). Summary copied.'
+                : 'Demo statement ready ($count transactions • ${EarningsPeriodHelper.formatInr(net)}). Summary copied.',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: summaryText))
+          .timeout(const Duration(milliseconds: 250));
+    } catch (_) {}
   }
 
-  Widget _buildMenuItem({
+  Future<void> _handleShare() async {
+    final periodLabel = _selectedPeriod == 'month'
+        ? EarningsPeriodHelper.monthLabel()
+        : EarningsPeriodHelper.weekLabel();
+    final items = _filteredTransactions;
+    double net = items.fold<double>(
+      0,
+      (sum, t) => sum + (t.isPositive ? t.amount : -t.amount),
+    );
+    int count = items.length;
+    try {
+      final range = EarningsPeriodHelper.rangeFor(_selectedPeriod);
+      final summary = await VendorApiService.instance.getEarningsSummary(
+        startDate: DateTime(range.start.year, range.start.month, range.start.day)
+            .toUtc()
+            .toIso8601String(),
+        endDate:
+            DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59)
+                .toUtc()
+                .toIso8601String(),
+      );
+      final liveNet = (summary['totalEarnings'] as num?)?.toDouble();
+      final liveCount = (summary['ordersCount'] as num?)?.toInt();
+      if (liveNet != null && liveNet > 0) net = liveNet;
+      if (liveCount != null && liveCount > 0) count = liveCount;
+    } catch (_) {
+      // Keep current list totals when offline
+    }
+
+    final shareText =
+        'Fillcart Earnings ($periodLabel): ${EarningsPeriodHelper.formatInr(net)} across $count transactions.';
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Earnings summary copied to clipboard for sharing!'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: shareText))
+          .timeout(const Duration(milliseconds: 250));
+    } catch (_) {}
+  }
+
+  void _onMenuSelected(String value) {
+    switch (value) {
+      case 'download':
+        _handleDownloadPdf();
+        break;
+      case 'share':
+        _handleShare();
+        break;
+      case 'about':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const AboutEarningsScreen(),
+          ),
+        );
+        break;
+      case 'support':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const ContactSupportScreen(),
+          ),
+        );
+        break;
+    }
+  }
+
+  Widget _buildPopupMenuRow({
     required String iconAsset,
     required IconData fallbackIcon,
     required String title,
-    required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        child: Row(
-          children: [
-            SvgPicture.asset(
-              iconAsset,
-              width: 22,
-              height: 22,
-              colorFilter: const ColorFilter.mode(textBlack, BlendMode.srcIn),
-              errorBuilder: (context, error, stackTrace) => Icon(
-                fallbackIcon,
-                size: 22,
-                color: textBlack,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Text(
-              title,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: textBlack,
-              ),
-            ),
-          ],
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SvgPicture.asset(
+          iconAsset,
+          width: 20,
+          height: 20,
+          colorFilter: const ColorFilter.mode(textBlack, BlendMode.srcIn),
+          errorBuilder: (context, error, stackTrace) => Icon(
+            fallbackIcon,
+            size: 20,
+            color: textBlack,
+          ),
         ),
-      ),
+        const SizedBox(width: 14),
+        Flexible(
+          child: Text(
+            title,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: textBlack,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -181,17 +255,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -222,33 +285,61 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: const Color.fromRGBO(255, 255, 255, 0.36),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: const [
-                    BoxShadow(
-                      offset: Offset(0, 1),
-                      blurRadius: 2,
-                      color: Color(0x1A000000),
-                    ),
-                  ],
-                ),
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  icon: const Icon(
-                    Icons.more_vert,
-                    color: Color(0xFF111827),
-                    size: 20,
-                  ),
-                  onPressed: () => _showEarningsMenu(context),
-                ),
+            padding: const EdgeInsets.only(right: 8),
+            child: PopupMenuButton<String>(
+              key: const Key('transactions_more_menu'),
+              icon: const Icon(
+                Icons.more_vert,
+                color: Color(0xFF111827),
+                size: 22,
               ),
+              offset: const Offset(0, 44),
+              constraints: const BoxConstraints(minWidth: 230, maxWidth: 280),
+              color: Colors.white,
+              surfaceTintColor: Colors.white,
+              elevation: 8,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE5E7EB)),
+              ),
+              onSelected: _onMenuSelected,
+              itemBuilder: (context) => [
+                PopupMenuItem<String>(
+                  value: 'download',
+                  child: _buildPopupMenuRow(
+                    iconAsset: AppAssets.svgDownload,
+                    fallbackIcon: Icons.download_outlined,
+                    title: 'Download details (PDF)',
+                  ),
+                ),
+                const PopupMenuDivider(height: 1),
+                PopupMenuItem<String>(
+                  value: 'share',
+                  child: _buildPopupMenuRow(
+                    iconAsset: AppAssets.svgShare,
+                    fallbackIcon: Icons.share_outlined,
+                    title: 'Share',
+                  ),
+                ),
+                const PopupMenuDivider(height: 1),
+                PopupMenuItem<String>(
+                  value: 'about',
+                  child: _buildPopupMenuRow(
+                    iconAsset: AppAssets.svgAbout,
+                    fallbackIcon: Icons.info_outline,
+                    title: 'About earnings',
+                  ),
+                ),
+                const PopupMenuDivider(height: 1),
+                PopupMenuItem<String>(
+                  value: 'support',
+                  child: _buildPopupMenuRow(
+                    iconAsset: AppAssets.svgContactSupport,
+                    fallbackIcon: Icons.headset_mic_outlined,
+                    title: 'Contact support',
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -301,53 +392,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Widget _buildDateFilterPill() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          SvgPicture.asset(
-            AppAssets.svgCalendar,
-            width: 18,
-            height: 18,
-            colorFilter: const ColorFilter.mode(textBlack, BlendMode.srcIn),
-            errorBuilder: (context, error, stackTrace) => const Icon(
-              Icons.calendar_today_outlined,
-              size: 18,
-              color: textBlack,
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Text(
-              'This week (15 – 21 Jan)',
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                color: textBlack,
-              ),
-            ),
-          ),
-          const Icon(
-            Icons.keyboard_arrow_down,
-            color: textMuted,
-            size: 22,
-          ),
-        ],
-      ),
+    return EarningsPeriodDropdown(
+      selectedPeriod: _selectedPeriod,
+      onChanged: (period) {
+        if (period == _selectedPeriod) return;
+        setState(() => _selectedPeriod = period);
+        _loadTransactions();
+      },
     );
   }
 

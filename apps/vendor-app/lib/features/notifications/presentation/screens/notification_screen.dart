@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import '../../models/vendor_notification.dart';
 import 'notification_setting_screen.dart';
 
@@ -20,6 +21,31 @@ class _NotificationScreenState extends State<NotificationScreen> {
   void initState() {
     super.initState();
     _initNotifications();
+    _loadNotifications();
+  }
+
+  Future<void> _loadNotifications() async {
+    try {
+      final res = await VendorApiService.instance.getNotifications();
+      if (!mounted) return;
+      final items = res['items'] as List<dynamic>? ?? const [];
+      if (items.isEmpty) return;
+      setState(() {
+        _todayNotifications = items.whereType<Map<String, dynamic>>().map((n) {
+          return VendorNotification(
+            id: (n['id'] ?? '').toString(),
+            title: (n['title'] ?? '').toString(),
+            subtitle: (n['subtitle'] ?? '').toString(),
+            timeAgo: 'Recent',
+            isToday: true,
+            isRead: (n['isRead'] as bool?) ?? false,
+          );
+        }).toList();
+        _yesterdayNotifications = [];
+      });
+    } catch (_) {
+      // Keep demo fallback when offline
+    }
   }
 
   void _initNotifications() {
@@ -80,12 +106,15 @@ class _NotificationScreenState extends State<NotificationScreen> {
     ];
   }
 
-  void _markAllAsRead() {
+  Future<void> _markAllAsRead() async {
     setState(() {
       for (var item in _todayNotifications) {
         item.isRead = true;
       }
     });
+    try {
+      await VendorApiService.instance.markAllNotificationsRead();
+    } catch (_) {}
   }
 
   @override
@@ -109,17 +138,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     Container(
                       width: 36,
                       height: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFFFF),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: const [
-                          BoxShadow(
-                            offset: Offset(0, 1),
-                            blurRadius: 2,
-                            color: Color(0x1A000000),
-                          ),
-                        ],
-                      ),
                       child: IconButton(
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),

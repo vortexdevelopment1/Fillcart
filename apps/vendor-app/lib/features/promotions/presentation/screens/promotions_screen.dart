@@ -1,3 +1,4 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -16,12 +17,46 @@ class PromotionsScreen extends StatefulWidget {
 
 class _PromotionsScreenState extends State<PromotionsScreen> {
   int _selectedFilterIndex = 0;
-  final List<String> _filters = const [
+  List<String> _filters = const [
     'All',
     'Active (2)',
     'Scheduled (1)',
     'Expired (1)',
   ];
+  List<Map<String, dynamic>> _livePromotions = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPromotions();
+  }
+
+  Future<void> _loadPromotions() async {
+    try {
+      final results = await Future.wait([
+        VendorApiService.instance.getPromotionsSummary(),
+        VendorApiService.instance.listPromotions(limit: 50),
+      ]);
+      if (!mounted) return;
+      final summary = results[0];
+      final listRes = results[1];
+      final items = (listRes['items'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      if (items.isEmpty && (summary['totalPromotions'] as num?)?.toInt() == 0) {
+        return;
+      }
+      setState(() {
+        _livePromotions = items;
+        _filters = [
+          'All',
+          'Active (${(summary['activeCount'] as num?)?.toInt() ?? 0})',
+          'Scheduled (${(summary['scheduledCount'] as num?)?.toInt() ?? 0})',
+          'Expired (${(summary['expiredCount'] as num?)?.toInt() ?? 0})',
+        ];
+      });
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,11 +82,6 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                           child: Container(
                             width: 40,
                             height: 40,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE5E7EB)),
-                            ),
                             child: Center(
                               child: SvgPicture.asset(
                                 AppAssets.svgBackArrow,
@@ -292,7 +322,44 @@ class _PromotionsScreenState extends State<PromotionsScreen> {
                     const SizedBox(height: 14),
 
                     // Promotion Cards List
-                    if (_selectedFilterIndex == 0 || _selectedFilterIndex == 1)
+                    if (_livePromotions.isNotEmpty)
+                      ..._livePromotions
+                          .where((p) {
+                            final st = (p['status'] ?? 'ACTIVE').toString();
+                            if (_selectedFilterIndex == 1) return st == 'ACTIVE';
+                            if (_selectedFilterIndex == 2) return st == 'SCHEDULED';
+                            if (_selectedFilterIndex == 3) return st == 'EXPIRED';
+                            return true;
+                          })
+                          .map((p) {
+                            final st = switch ((p['status'] ?? 'ACTIVE').toString()) {
+                              'SCHEDULED' => PromotionStatus.scheduled,
+                              'EXPIRED' => PromotionStatus.expired,
+                              _ => PromotionStatus.active,
+                            };
+                            final title = (p['offerName'] ?? 'Offer').toString();
+                            final subtitle = 'Applicable on ${(p['applicableOn'] ?? 'ALL_PRODUCTS').toString()}';
+                            return PromotionCardTile(
+                              title: title,
+                              subtitle: subtitle,
+                              dateRange: '${p['startDate']?.toString().substring(0, 10) ?? ''} – ${p['endDate']?.toString().substring(0, 10) ?? ''}',
+                              status: st,
+                              iconAsset: 'assets/cardsicon/promo_percent.png',
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (context) => PromotionPerformanceScreen(
+                                      title: title,
+                                      subtitle: subtitle,
+                                      dateRange: '${p['startDate']?.toString().substring(0, 10) ?? ''} – ${p['endDate']?.toString().substring(0, 10) ?? ''}',
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          })
+                    else if (_selectedFilterIndex == 0 || _selectedFilterIndex == 1)
                       PromotionCardTile(
                         title: 'Flat 10% Off',
                         subtitle: 'On all Dairy products',

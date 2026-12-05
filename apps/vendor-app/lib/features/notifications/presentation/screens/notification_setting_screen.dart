@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:fillcart_vendor/core/widgets/vendor_toggle_switch.dart';
 
 /// Screen 2: Notification Setting Screen matching Image 2 exactly.
@@ -18,6 +19,40 @@ class _NotificationSettingScreenState extends State<NotificationSettingScreen> {
   bool _payoutsEarnings = false;
   bool _accountVerification = true;
   bool _announcements = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    try {
+      final res = await VendorApiService.instance.getNotificationPreferences();
+      if (!mounted || res.isEmpty) return;
+      final p = res['preferences'] as Map<String, dynamic>? ?? const {};
+      if (p.isEmpty) return;
+      setState(() {
+        _enableNotification = (p['enableNotification'] as bool?) ?? _enableNotification;
+        _orders = (p['orders'] as bool?) ?? _orders;
+        _payoutsEarnings = (p['payoutsAndEarnings'] as bool?) ?? _payoutsEarnings;
+        _accountVerification = (p['accountAndVerification'] as bool?) ?? _accountVerification;
+        _announcements = (p['announcements'] as bool?) ?? _announcements;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _syncPreferences() async {
+    try {
+      await VendorApiService.instance.updateNotificationPreferences({
+        'enableNotification': _enableNotification,
+        'orders': _orders,
+        'payoutsAndEarnings': _payoutsEarnings,
+        'accountAndVerification': _accountVerification,
+        'announcements': _announcements,
+      });
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,17 +74,6 @@ class _NotificationSettingScreenState extends State<NotificationSettingScreen> {
                     Container(
                       width: 36,
                       height: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFFFF),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: const [
-                          BoxShadow(
-                            offset: Offset(0, 1),
-                            blurRadius: 2,
-                            color: Color(0x1A000000),
-                          ),
-                        ],
-                      ),
                       child: IconButton(
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
@@ -214,6 +238,7 @@ class _NotificationSettingScreenState extends State<NotificationSettingScreen> {
                             setState(() {
                               _orders = val;
                             });
+                            _syncPreferences();
                           },
                         ),
                         const Divider(
@@ -235,6 +260,7 @@ class _NotificationSettingScreenState extends State<NotificationSettingScreen> {
                             setState(() {
                               _payoutsEarnings = val;
                             });
+                            _syncPreferences();
                           },
                         ),
                         const Divider(
@@ -256,6 +282,7 @@ class _NotificationSettingScreenState extends State<NotificationSettingScreen> {
                             setState(() {
                               _accountVerification = val;
                             });
+                            _syncPreferences();
                           },
                         ),
                         const Divider(

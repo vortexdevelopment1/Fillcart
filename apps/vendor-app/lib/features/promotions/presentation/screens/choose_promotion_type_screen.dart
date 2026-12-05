@@ -68,11 +68,6 @@ class _ChoosePromotionTypeScreenState extends State<ChoosePromotionTypeScreen> {
                           child: Container(
                             width: 40,
                             height: 40,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE5E7EB)),
-                            ),
                             child: Center(
                               child: SvgPicture.asset(
                                 AppAssets.svgBackArrow,

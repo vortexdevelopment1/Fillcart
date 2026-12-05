@@ -1,3 +1,4 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -15,6 +16,40 @@ class PayoutSettlementScreen extends StatefulWidget {
 
 class _PayoutSettlementScreenState extends State<PayoutSettlementScreen> {
   SettlementStatus? _selectedStatus; // null means 'All'
+  List<SettlementRecord> _settlements = SettlementRecord.mockSettlements;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettlements();
+  }
+
+  Future<void> _loadSettlements() async {
+    try {
+      final res = await VendorApiService.instance.listSettlements(limit: 50);
+      if (!mounted) return;
+      final list = res['settlements'] as List<dynamic>? ?? const [];
+      if (list.isEmpty) return;
+      setState(() {
+        _settlements = list.whereType<Map<String, dynamic>>().map((s) {
+          final st = switch ((s['status'] ?? '').toString()) {
+            'PROCESSING' => SettlementStatus.processing,
+            'FAILED' => SettlementStatus.failed,
+            _ => SettlementStatus.settled,
+          };
+          return SettlementRecord(
+            id: (s['settlementCode'] ?? s['id'] ?? '').toString(),
+            period: (s['period'] ?? '').toString(),
+            amount: (s['amount'] as num?)?.toDouble() ?? 0,
+            status: st,
+            bankAccount: (s['bankAccount'] ?? '').toString(),
+            bankName: (s['bankName'] ?? '').toString(),
+            transferDate: (s['transferDate'] ?? '').toString(),
+          );
+        }).toList();
+      });
+    } catch (_) {}
+  }
 
   static const Color brandLime = Color(0xFFD4FA62);
   static const Color textBlack = Color(0xFF111827);
@@ -23,11 +58,9 @@ class _PayoutSettlementScreenState extends State<PayoutSettlementScreen> {
 
   List<SettlementRecord> get _filteredRecords {
     if (_selectedStatus == null) {
-      return SettlementRecord.mockSettlements;
+      return _settlements;
     }
-    return SettlementRecord.mockSettlements
-        .where((s) => s.status == _selectedStatus)
-        .toList();
+    return _settlements.where((s) => s.status == _selectedStatus).toList();
   }
 
   @override
@@ -47,17 +80,6 @@ class _PayoutSettlementScreenState extends State<PayoutSettlementScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),

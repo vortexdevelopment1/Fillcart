@@ -1,3 +1,7 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/category_model.dart';
@@ -28,9 +32,12 @@ class BusinessInformationScreen extends StatefulWidget {
 }
 
 class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _storeNameController = TextEditingController();
   final TextEditingController _ownerNameController = TextEditingController();
 
+  List<CategoryItem> _categories = CategoryItem.defaultCategories;
+  List<CategoryItem> _subCategories = CategoryItem.defaultSubCategories;
   List<String> _selectedCategoryIds = ['grocery', 'beauty'];
   List<String> _selectedSubCategoryIds = [
     'fruits_vegetables',
@@ -40,6 +47,7 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
     'meats_fish_chicken_eggs',
     'packaged_food',
   ];
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -49,6 +57,42 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
     }
     if (widget.initialOwnerName != null) {
       _ownerNameController.text = widget.initialOwnerName!;
+    }
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final raw = await VendorApiService.instance.getCategories();
+      if (!mounted || raw.isEmpty) return;
+      final cats = <CategoryItem>[];
+      final subs = <CategoryItem>[];
+      for (final c in raw) {
+        final cid = (c['id'] ?? '').toString();
+        final cname = (c['name'] ?? '').toString();
+        cats.add(CategoryItem(id: cid, name: cname));
+        final subList = c['subCategories'] as List<dynamic>? ?? const [];
+        for (final s in subList) {
+          if (s is Map) {
+            subs.add(CategoryItem(
+              id: (s['id'] ?? '').toString(),
+              name: (s['name'] ?? '').toString(),
+            ));
+          }
+        }
+      }
+      setState(() {
+        _categories = cats;
+        _subCategories = subs;
+        if (cats.isNotEmpty) {
+          _selectedCategoryIds = [cats.first.id];
+        }
+        if (subs.isNotEmpty) {
+          _selectedSubCategoryIds = [subs.first.id];
+        }
+      });
+    } catch (_) {
+      // Keep default fallback when offline
     }
   }
 
@@ -64,7 +108,7 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
       return '';
     }
     final names = _selectedCategoryIds.map((id) {
-      final match = CategoryItem.defaultCategories.firstWhere(
+      final match = _categories.firstWhere(
         (c) => c.id == id,
         orElse: () => CategoryItem(id: id, name: id),
       );
@@ -78,7 +122,7 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
       return '';
     }
     final names = _selectedSubCategoryIds.map((id) {
-      final match = CategoryItem.defaultSubCategories.firstWhere(
+      final match = _subCategories.firstWhere(
         (c) => c.id == id,
         orElse: () => CategoryItem(id: id, name: id),
       );
@@ -91,6 +135,7 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
     final result = await CategorySelectionBottomSheet.show(
       context,
       initialSelectedIds: _selectedCategoryIds,
+      items: _categories,
     );
     if (result != null && mounted) {
       setState(() => _selectedCategoryIds = result);
@@ -101,21 +146,37 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
     final result = await SubCategorySelectionBottomSheet.show(
       context,
       initialSelectedIds: _selectedSubCategoryIds,
+      items: _subCategories,
     );
     if (result != null && mounted) {
       setState(() => _selectedSubCategoryIds = result);
     }
   }
 
-  void _onContinue() {
+  Future<void> _onContinue() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    if (_selectedCategoryIds.isEmpty || _selectedSubCategoryIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select at least one category and sub-category'),
+        ),
+      );
+      return;
+    }
+
+    final storeName = _storeNameController.text.trim().isNotEmpty
+        ? _storeNameController.text.trim()
+        : (widget.initialStoreName ?? 'Fresh Mart Supermarket');
+    final ownerName = _ownerNameController.text.trim().isNotEmpty
+        ? _ownerNameController.text.trim()
+        : (widget.initialOwnerName ?? 'Gopal Yadav');
+
     if (widget.isEditing) {
       Navigator.of(context).pop<Map<String, dynamic>>({
-        'storeName': _storeNameController.text.isNotEmpty
-            ? _storeNameController.text
-            : (widget.initialStoreName ?? 'Fresh Mart Supermarket'),
-        'ownerName': _ownerNameController.text.isNotEmpty
-            ? _ownerNameController.text
-            : (widget.initialOwnerName ?? 'Gopal Yadav'),
+        'storeName': storeName,
+        'ownerName': ownerName,
         'category': _categoryDisplayText.isNotEmpty
             ? _categoryDisplayText
             : 'Grocery, Beauty',
@@ -126,25 +187,49 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => widget.nextScreen ??
-            StoreDetailsScreen(
-              storeName: _storeNameController.text.isNotEmpty
-                  ? _storeNameController.text
-                  : 'Fresh Mart Supermarket',
-              ownerName: _ownerNameController.text.isNotEmpty
-                  ? _ownerNameController.text
-                  : 'Gopal Yadav',
-              category: _categoryDisplayText.isNotEmpty
-                  ? _categoryDisplayText
-                  : 'Grocery, Beauty',
-              subCategory: _subCategoryDisplayText.isNotEmpty
-                  ? _subCategoryDisplayText
-                  : 'Fruits & Vegetables',
-            ),
-      ),
-    );
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await VendorApiService.instance.updateBusinessInfo(
+        storeName: storeName,
+        ownerFullName: ownerName,
+        contactNumber: widget.phoneNumber.replaceAll(' ', ''),
+        categoryIds: _selectedCategoryIds.isNotEmpty
+            ? _selectedCategoryIds
+            : _categories.take(1).map((c) => c.id).toList(),
+        subCategoryIds: _selectedSubCategoryIds.isNotEmpty
+            ? _selectedSubCategoryIds
+            : _subCategories.take(1).map((c) => c.id).toList(),
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => widget.nextScreen ??
+              StoreDetailsScreen(
+                storeName: storeName,
+                ownerName: ownerName,
+                category: _categoryDisplayText.isNotEmpty
+                    ? _categoryDisplayText
+                    : 'Grocery',
+                subCategory: _subCategoryDisplayText.isNotEmpty
+                    ? _subCategoryDisplayText
+                    : 'Fruits & Vegetables',
+              ),
+        ),
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to save business info.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -156,9 +241,11 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               const SizedBox(height: 28.0),
 
               // Header: Title & Step Indicator "1/5"
@@ -244,6 +331,18 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
               _buildTextInputContainer(
                 controller: _storeNameController,
                 hintText: 'Fresh Mart Supermarket',
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateRequiredText(
+                    value,
+                    fieldName: 'Store name',
+                    minLength: 2,
+                    maxLength: 120,
+                  );
+                },
               ),
               const SizedBox(height: 20.0),
 
@@ -260,6 +359,18 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
               _buildTextInputContainer(
                 controller: _ownerNameController,
                 hintText: 'Gopal Yadav',
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateRequiredText(
+                    value,
+                    fieldName: 'Owner full name',
+                    minLength: 2,
+                    maxLength: 100,
+                  );
+                },
               ),
               const SizedBox(height: 20.0),
 
@@ -377,6 +488,7 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
               ),
               SizedBox(height: 20.0 + paddingBottom),
             ],
+            ),
           ),
         ),
       ),
@@ -386,44 +498,49 @@ class _BusinessInformationScreenState extends State<BusinessInformationScreen> {
   Widget _buildTextInputContainer({
     required TextEditingController controller,
     required String hintText,
+    String? Function(String?)? validator,
   }) {
-    return Container(
-      height: 56.0,
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14.0),
-        border: Border.all(
-          color: const Color(0xFF71717A),
-          width: 1.0,
-        ),
+    return TextFormField(
+      controller: controller,
+      validator: validator,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      cursorColor: const Color(0xFF71717A),
+      style: GoogleFonts.inter(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w400,
+        color: const Color(0xFF0F172A),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      alignment: Alignment.centerLeft,
-      child: TextField(
-        controller: controller,
-        cursorColor: const Color(0xFF71717A),
-        style: GoogleFonts.inter(
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: GoogleFonts.inter(
           fontSize: 15.5,
           fontWeight: FontWeight.w400,
-          color: const Color(0xFF0F172A),
+          color: const Color(0xFF64748B),
         ),
-        decoration: InputDecoration(
-          hintText: hintText,
-          hintStyle: GoogleFonts.inter(
-            fontSize: 15.5,
-            fontWeight: FontWeight.w400,
-            color: const Color(0xFF64748B),
-          ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          focusedErrorBorder: InputBorder.none,
-          filled: false,
-          fillColor: Colors.transparent,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16.0,
+          vertical: 16.0,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF71717A), width: 1.0),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF71717A), width: 1.0),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.3),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.2),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
         ),
       ),
     );

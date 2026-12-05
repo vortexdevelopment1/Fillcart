@@ -1,4 +1,5 @@
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:fillcart_vendor/features/analytics/revenue_analytics/presentation/screens/revenue_analytics_screen.dart';
 import 'package:fillcart_vendor/features/product_insights/presentation/screens/product_insights_screen.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,12 @@ class _SalesAnalyticsScreenState extends State<SalesAnalyticsScreen> {
   late int _selectedTab;
   String _selectedDateRange = 'Last 7 Days';
   String _selectedTrendMetric = 'Revenue';
+  double _totalSales = 86320;
+  double _growthRate = 12.4;
+  int _totalOrders = 168;
+  double _avgOrderValue = 552;
+  int _itemsSold = 342;
+  double _netRevenue = 82460;
 
   final List<String> _tabs = const ['Overview', 'Products', 'Orders'];
 
@@ -35,6 +42,35 @@ class _SalesAnalyticsScreenState extends State<SalesAnalyticsScreen> {
   void initState() {
     super.initState();
     _selectedTab = widget.initialTab;
+    _loadAnalytics();
+  }
+
+  String _mapDateRange(String label) => switch (label) {
+        'Today' => 'today',
+        'Yesterday' => 'yesterday',
+        'Last 30 Days' => 'last_30_days',
+        'This Month' => 'this_month',
+        'This Year' => 'this_year',
+        _ => 'last_7_days',
+      };
+
+  Future<void> _loadAnalytics() async {
+    final range = _mapDateRange(_selectedDateRange);
+    try {
+      final res = await VendorApiService.instance.getSalesOverview(
+        dateRange: range,
+        metric: _selectedTrendMetric.toLowerCase(),
+      );
+      if (!mounted || res.isEmpty) return;
+      setState(() {
+        _totalSales = (res['totalSales'] as num?)?.toDouble() ?? _totalSales;
+        _growthRate = (res['growthRate'] as num?)?.toDouble() ?? _growthRate;
+        _totalOrders = (res['totalOrders'] as num?)?.toInt() ?? _totalOrders;
+        _avgOrderValue = (res['avgOrderValue'] as num?)?.toDouble() ?? _avgOrderValue;
+        _itemsSold = (res['itemsSold'] as num?)?.toInt() ?? _itemsSold;
+        _netRevenue = (res['netRevenue'] as num?)?.toDouble() ?? _netRevenue;
+      });
+    } catch (_) {}
   }
 
   @override
@@ -58,11 +94,6 @@ class _SalesAnalyticsScreenState extends State<SalesAnalyticsScreen> {
                     child: Container(
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
-                      ),
                       child: Center(
                         child: SvgPicture.asset(
                           AppAssets.svgBackArrow,
@@ -235,6 +266,7 @@ class _SalesAnalyticsScreenState extends State<SalesAnalyticsScreen> {
                       _selectedDateRange = range;
                     });
                     Navigator.pop(context);
+                    _loadAnalytics();
                   },
                 ),
               ),
@@ -255,8 +287,8 @@ class _SalesAnalyticsScreenState extends State<SalesAnalyticsScreen> {
       children: [
         // Total Sales Hero Card
         SalesHeroCard(
-          amount: '₹86,320',
-          growthRate: '+ 12.4%',
+          amount: '₹${_totalSales.round()}',
+          growthRate: '${_growthRate >= 0 ? '+ ' : ''}${_growthRate.toStringAsFixed(1)}%',
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -268,49 +300,49 @@ class _SalesAnalyticsScreenState extends State<SalesAnalyticsScreen> {
         const SizedBox(height: 16),
 
         // 2x2 Grid of Metrics
-        const Row(
+        Row(
           children: [
             Expanded(
               child: AnalyticsMetricCard(
                 title: 'Total Orders',
-                value: '168',
+                value: '$_totalOrders',
                 badgeText: '+11%',
                 iconPath: 'assets/cardsicon/total-orders.png',
-                backgroundColor: Color(0xFFF4FDFF),
+                backgroundColor: const Color(0xFFF4FDFF),
                 isPositive: true,
               ),
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: AnalyticsMetricCard(
                 title: 'Avg. Order Value',
-                value: '₹552',
+                value: '₹${_avgOrderValue.round()}',
                 badgeText: '88.2%',
                 iconPath: 'assets/cardsicon/avg_orders.png',
-                backgroundColor: Color(0xFFF0EDFA),
+                backgroundColor: const Color(0xFFF0EDFA),
                 isPositive: true,
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        const Row(
+        Row(
           children: [
             Expanded(
               child: AnalyticsMetricCard(
                 title: 'Item Sold',
-                value: '342',
+                value: '$_itemsSold',
                 badgeText: '7.1%',
                 iconPath: 'assets/cardsicon/item_sold.png',
-                backgroundColor: Color(0xFFFEF4F4),
+                backgroundColor: const Color(0xFFFEF4F4),
                 isPositive: false,
               ),
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: AnalyticsMetricCard(
                 title: 'Net Revenue',
-                value: '₹82,460',
+                value: '₹${_netRevenue.round()}',
                 badgeText: '4.8%',
                 iconPath: 'assets/cardsicon/net_revenue.png',
                 backgroundColor: Color(0xFFF0F8F0),

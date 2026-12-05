@@ -1,3 +1,6 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -123,7 +126,36 @@ class _ReviewAndUpdateScreenState extends State<ReviewAndUpdateScreen> {
     }
   }
 
-  void _onConfirmUpdate() {
+  Future<void> _onConfirmUpdate() async {
+    final noteErr = VendorValidators.validateOptionalText(
+      _noteController.text,
+      fieldName: 'Note',
+      maxLength: 100,
+    );
+    if (noteErr != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(noteErr)));
+      return;
+    }
+    final uuidRegex = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    );
+    final liveItems = _items
+        .where((i) => uuidRegex.hasMatch(i.product.id))
+        .map((i) => {'productId': i.product.id, 'newQuantity': i.newQuantity})
+        .toList();
+    if (liveItems.isNotEmpty) {
+      try {
+        await VendorApiService.instance.bulkUpdateStock(
+          items: liveItems,
+          note: _noteController.text.trim(),
+        );
+      } on FCNetworkException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        return;
+      } catch (_) {}
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -159,18 +191,6 @@ class _ReviewAndUpdateScreenState extends State<ReviewAndUpdateScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    spreadRadius: 0,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),

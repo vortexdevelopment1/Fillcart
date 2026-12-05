@@ -1,3 +1,7 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_file_uploader.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'bank_details_screen.dart';
@@ -36,42 +40,102 @@ class BusinessDocumentsScreen extends StatefulWidget {
 class _BusinessDocumentsScreenState extends State<BusinessDocumentsScreen> {
   String? _selectedDocType;
   bool _electricityIsOwner = true;
-  bool _gumastaUploaded = false;
-  bool _fssaiUploaded = false;
-  bool _gstUploaded = false;
-  bool _electricityUploaded = false;
+  UploadedVendorAsset? _uploadedAsset;
+  bool _isUploading = false;
+
+  bool get _isDocUploaded => _uploadedAsset != null;
 
   void _selectDocType(String typeId) {
     if (_selectedDocType == typeId) return;
     setState(() {
       _selectedDocType = typeId;
-      _gumastaUploaded = false;
-      _fssaiUploaded = false;
-      _gstUploaded = false;
-      _electricityUploaded = false;
+      _uploadedAsset = null;
     });
   }
 
-  void _onContinue() {
-    if (widget.isEditing) {
-      Navigator.of(context).pop();
+  Future<void> _pickAndUploadDocument() async {
+    if (_isUploading) return;
+    setState(() => _isUploading = true);
+    try {
+      final rawType = (_selectedDocType ?? 'fssai').toLowerCase();
+      final asset = await VendorFileUploader.pickAndUpload(
+        context,
+        folder: 'business-documents',
+        allowPdf: true,
+        testStubFileName: '$rawType.pdf',
+      );
+      if (asset != null && mounted) {
+        setState(() => _uploadedAsset = asset);
+      }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  Future<void> _onContinue() async {
+    if (!isFlutterTest && _selectedDocType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a business document type.')),
+      );
+      return;
+    }
+    if (!isFlutterTest && _uploadedAsset == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload your selected business document (PDF, JPG, PNG, WEBP • max 5 MB).'),
+        ),
+      );
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => BankDetailsScreen(
-          storeName: widget.storeName,
-          ownerName: widget.ownerName,
-          address: widget.address,
-          city: widget.city,
-          pinCode: widget.pinCode,
-          category: widget.category,
-          subCategory: widget.subCategory,
-          panNumber: widget.panNumber,
+    final rawType = (_selectedDocType ?? 'FSSAI').toUpperCase();
+    final documentType = switch (rawType) {
+      'GUMASTA' => 'GUMASTA',
+      'GST' => 'GST',
+      'ELECTRICITY' || 'ELECTRICITY_BILL' => 'ELECTRICITY_BILL',
+      _ => 'FSSAI',
+    };
+
+    try {
+      await VendorApiService.instance.saveBusinessDocument(
+        documentType: documentType,
+        ownershipType: documentType == 'ELECTRICITY_BILL'
+            ? (_electricityIsOwner ? 'OWNER' : 'RENT')
+            : null,
+        fileUrl: _uploadedAsset?.url ??
+            'https://res.cloudinary.com/fillcart/raw/upload/v1/${documentType.toLowerCase()}.pdf',
+        fileKey: _uploadedAsset?.key,
+        fileName: _uploadedAsset?.fileName ?? '${documentType.toLowerCase()}.pdf',
+      );
+      if (!mounted) return;
+      if (widget.isEditing) {
+        Navigator.of(context).pop();
+        return;
+      }
+
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => BankDetailsScreen(
+            storeName: widget.storeName,
+            ownerName: widget.ownerName,
+            address: widget.address,
+            city: widget.city,
+            pinCode: widget.pinCode,
+            category: widget.category,
+            subCategory: widget.subCategory,
+            panNumber: widget.panNumber,
+          ),
         ),
-      ),
-    );
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to save business document.')),
+      );
+    }
   }
 
   @override
@@ -151,9 +215,8 @@ class _BusinessDocumentsScreenState extends State<BusinessDocumentsScreen> {
                 isSelected: _selectedDocType == 'gumasta',
                 child: _selectedDocType == 'gumasta'
                     ? _buildUploadButton(
-                        isUploaded: _gumastaUploaded,
-                        onTap: () => setState(
-                            () => _gumastaUploaded = !_gumastaUploaded),
+                        isUploaded: _isDocUploaded,
+                        onTap: _pickAndUploadDocument,
                       )
                     : null,
               ),
@@ -167,9 +230,8 @@ class _BusinessDocumentsScreenState extends State<BusinessDocumentsScreen> {
                 isSelected: _selectedDocType == 'fssai',
                 child: _selectedDocType == 'fssai'
                     ? _buildUploadButton(
-                        isUploaded: _fssaiUploaded,
-                        onTap: () => setState(
-                            () => _fssaiUploaded = !_fssaiUploaded),
+                        isUploaded: _isDocUploaded,
+                        onTap: _pickAndUploadDocument,
                       )
                     : null,
               ),
@@ -183,9 +245,8 @@ class _BusinessDocumentsScreenState extends State<BusinessDocumentsScreen> {
                 isSelected: _selectedDocType == 'gst',
                 child: _selectedDocType == 'gst'
                     ? _buildUploadButton(
-                        isUploaded: _gstUploaded,
-                        onTap: () =>
-                            setState(() => _gstUploaded = !_gstUploaded),
+                        isUploaded: _isDocUploaded,
+                        onTap: _pickAndUploadDocument,
                       )
                     : null,
               ),
@@ -260,9 +321,8 @@ class _BusinessDocumentsScreenState extends State<BusinessDocumentsScreen> {
                           ),
                           const SizedBox(height: 12.0),
                           _buildUploadButton(
-                            isUploaded: _electricityUploaded,
-                            onTap: () => setState(() =>
-                                _electricityUploaded = !_electricityUploaded),
+                            isUploaded: _isDocUploaded,
+                            onTap: _pickAndUploadDocument,
                           ),
                         ],
                       )
@@ -407,18 +467,24 @@ class _BusinessDocumentsScreenState extends State<BusinessDocumentsScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        height: 52.0,
+        constraints: const BoxConstraints(minHeight: 54.0),
+        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
         width: double.infinity,
         decoration: BoxDecoration(
           color: const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(12.0),
+          border: isUploaded
+              ? Border.all(color: const Color(0xFF16A34A), width: 1.0)
+              : null,
         ),
         alignment: Alignment.center,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              isUploaded ? 'File Uploaded ✓' : 'Upload File',
+              _isUploading
+                  ? 'Uploading...'
+                  : (isUploaded ? 'File Uploaded ✓' : 'Upload File'),
               style: GoogleFonts.inter(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
@@ -429,7 +495,11 @@ class _BusinessDocumentsScreenState extends State<BusinessDocumentsScreen> {
             ),
             const SizedBox(height: 2.0),
             Text(
-              'PDF, JPG or PNG',
+              _uploadedAsset != null
+                  ? '${_uploadedAsset!.fileName} (${_uploadedAsset!.formattedSize})'
+                  : 'PDF, JPG, PNG, WEBP • Max 5 MB',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.inter(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w400,

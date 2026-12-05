@@ -1,3 +1,4 @@
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -31,6 +32,7 @@ class _VendorOrdersScreenState extends State<VendorOrdersScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   VendorOrderFilter _filter = const VendorOrderFilter();
+  List<VendorOrder> _orders = VendorOrder.mockOrders;
 
   static const Color brandLime = Color(0xFFD9FB67);
   static const Color darkCharcoal = Color(0xFF0E1512);
@@ -45,6 +47,25 @@ class _VendorOrdersScreenState extends State<VendorOrdersScreen> {
         _searchQuery = _searchController.text.trim();
       });
     });
+    _loadOrders();
+  }
+
+  Future<void> _loadOrders() async {
+    try {
+      final res = await VendorApiService.instance.listOrders(limit: 50);
+      if (!mounted) return;
+      final list = res['orders'] as List<dynamic>? ?? const [];
+      if (list.isNotEmpty) {
+        setState(() {
+          _orders = list
+              .whereType<Map<String, dynamic>>()
+              .map(VendorOrder.fromJson)
+              .toList();
+        });
+      }
+    } catch (_) {
+      // Keep mock fallback in offline/test mode
+    }
   }
 
   @override
@@ -107,7 +128,7 @@ class _VendorOrdersScreenState extends State<VendorOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final allOrders = _filterOrders(VendorOrder.mockOrders);
+    final allOrders = _filterOrders(_orders);
     final isSearching = _searchQuery.isNotEmpty;
 
     final newOrders = allOrders
@@ -143,17 +164,6 @@ class _VendorOrdersScreenState extends State<VendorOrdersScreen> {
                   child: Container(
                     width: 36,
                     height: 36,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFFFF),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: const [
-                        BoxShadow(
-                          offset: Offset(0, 1),
-                          blurRadius: 2,
-                          color: Color(0x1A000000),
-                        ),
-                      ],
-                    ),
                     child: IconButton(
                       key: const Key('orders_back_button'),
                       padding: EdgeInsets.zero,

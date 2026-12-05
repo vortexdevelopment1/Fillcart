@@ -1,4 +1,7 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -30,14 +33,91 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  void _onSaveChanges() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profile changes saved successfully!'),
-        backgroundColor: Color(0xFF16A34A),
-      ),
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final res = await VendorApiService.instance.getProfile();
+      if (!mounted) return;
+      final p = res['profile'] as Map<String, dynamic>? ?? const {};
+      setState(() {
+        if ((p['ownerName'] ?? '').toString().isNotEmpty) {
+          _nameController.text = p['ownerName'].toString();
+        }
+        if ((p['storeName'] ?? '').toString().isNotEmpty) {
+          _storeNameController.text = p['storeName'].toString();
+        }
+        if ((p['phone'] ?? '').toString().isNotEmpty) {
+          _phoneController.text = p['phone'].toString();
+        }
+        if ((p['email'] ?? '').toString().isNotEmpty) {
+          _emailController.text = p['email'].toString();
+        }
+      });
+    } catch (_) {
+      // Keep default values when offline
+    }
+  }
+
+  Future<void> _onSaveChanges() async {
+    final ownerErr = VendorValidators.validateRequiredText(
+      _nameController.text,
+      fieldName: 'Owner name',
+      minLength: 2,
+      maxLength: 100,
     );
-    Navigator.of(context).pop();
+    final storeErr = VendorValidators.validateRequiredText(
+      _storeNameController.text,
+      fieldName: 'Store name',
+      minLength: 2,
+      maxLength: 120,
+    );
+    final phoneErr = VendorValidators.validatePhone10(
+      _phoneController.text,
+      required: false,
+    );
+    final emailErr = VendorValidators.validateEmail(
+      _emailController.text,
+      required: false,
+    );
+    final firstErr = ownerErr ?? storeErr ?? phoneErr ?? emailErr;
+    if (firstErr != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(firstErr)),
+      );
+      return;
+    }
+
+    final cleanPhone = _phoneController.text.replaceAll(' ', '').trim();
+    final cleanEmail = _emailController.text.trim();
+    try {
+      await VendorApiService.instance.updateProfile(
+        ownerName: _nameController.text.trim(),
+        storeName: _storeNameController.text.trim(),
+        phone: cleanPhone.isNotEmpty ? cleanPhone : null,
+        email: cleanEmail.isNotEmpty ? cleanEmail : null,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile changes saved successfully!'),
+          backgroundColor: Color(0xFF16A34A),
+        ),
+      );
+      Navigator.of(context).pop();
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to update profile.')),
+      );
+    }
   }
 
   @override
@@ -57,17 +137,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),

@@ -1,3 +1,6 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -16,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _phoneController = TextEditingController();
   final FocusNode _phoneFocusNode = FocusNode();
   bool _agreedToTerms = true;
+  bool _isSubmitting = false;
   String? _errorMessage;
 
   @override
@@ -37,11 +41,12 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _onSendOtp() {
+  Future<void> _onSendOtp() async {
     final rawNumber = _phoneController.text.trim();
-    if (rawNumber.length < 10) {
+    final phoneError = VendorValidators.validatePhone10(rawNumber);
+    if (phoneError != null) {
       setState(() {
-        _errorMessage = 'Please enter a valid 10-digit mobile number';
+        _errorMessage = phoneError;
       });
       return;
     }
@@ -53,15 +58,41 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    if (_isSubmitting) return;
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final phoneE164 = '+91$rawNumber';
     final formattedNumber = '+91 $rawNumber';
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => OtpVerificationScreen(
-          phoneNumber: formattedNumber,
+    try {
+      final res = await VendorApiService.instance.sendLoginOtp(
+        phoneE164: phoneE164,
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => OtpVerificationScreen(
+            phoneNumber: formattedNumber,
+            phoneE164: phoneE164,
+            challengeId: res['challengeId'] as String?,
+            initialCooldownSeconds: (res['cooldownSeconds'] as num?)?.toInt() ?? 60,
+          ),
         ),
-      ),
-    );
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorMessage = 'Unable to send OTP. Please try again.');
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
   }
 
   @override

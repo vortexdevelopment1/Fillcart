@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../models/order_flow_model.dart';
 import '../screens/order_cancelled_screen.dart';
 import '../screens/order_details_screen.dart';
 
@@ -11,6 +12,7 @@ class CustomerCancellationBottomSheet extends StatelessWidget {
     this.packedCount = 4,
     this.totalCount = 6,
     this.orderValue = '₹386',
+    this.order,
   });
 
   final String orderId;
@@ -18,6 +20,7 @@ class CustomerCancellationBottomSheet extends StatelessWidget {
   final int packedCount;
   final int totalCount;
   final String orderValue;
+  final OrderFlowData? order;
 
   /// Helper static method to show this bottom sheet anywhere.
   static Future<void> show(
@@ -27,6 +30,7 @@ class CustomerCancellationBottomSheet extends StatelessWidget {
     int packedCount = 4,
     int totalCount = 6,
     String orderValue = '₹386',
+    OrderFlowData? order,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -38,6 +42,7 @@ class CustomerCancellationBottomSheet extends StatelessWidget {
         packedCount: packedCount,
         totalCount: totalCount,
         orderValue: orderValue,
+        order: order,
       ),
     );
   }
@@ -68,7 +73,7 @@ class CustomerCancellationBottomSheet extends StatelessWidget {
 
             // Modal Header Title & Subtitle
             const Text(
-              'Order cancelled by customer',
+              'Order Cancelled by Customer',
               style: TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 18,
@@ -168,11 +173,32 @@ class CustomerCancellationBottomSheet extends StatelessWidget {
             // Tertiary Link: View order details
             GestureDetector(
               onTap: () {
+                const baseOrder = OrderFlowData.defaultOrder;
+                final resolvedOrder = order ??
+                    OrderFlowData(
+                      orderId: orderId,
+                      customerName: baseOrder.customerName,
+                      items: baseOrder.items,
+                      itemTotal: baseOrder.itemTotal,
+                      packingCharge: baseOrder.packingCharge,
+                      taxes: baseOrder.taxes,
+                      totalEarnings: baseOrder.totalEarnings,
+                      timeRemaining: baseOrder.timeRemaining,
+                      paymentMethod: baseOrder.paymentMethod,
+                      category: baseOrder.category,
+                      customerNote: baseOrder.customerNote,
+                      riderName: baseOrder.riderName,
+                      riderRating: baseOrder.riderRating,
+                      riderDeliveries: baseOrder.riderDeliveries,
+                      riderVehicle: baseOrder.riderVehicle,
+                      riderPlate: baseOrder.riderPlate,
+                      riderOtp: baseOrder.riderOtp,
+                    );
                 Navigator.pop(context);
                 Navigator.push<void>(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (_) => const OrderDetailsScreen(),
+                    builder: (_) => OrderDetailsScreen(order: resolvedOrder),
                   ),
                 );
               },

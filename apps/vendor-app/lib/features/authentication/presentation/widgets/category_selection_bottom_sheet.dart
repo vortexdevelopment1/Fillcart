@@ -6,17 +6,20 @@ import 'custom_checkbox.dart';
 /// Bottom sheet modal to select business categories (Image 4).
 class CategorySelectionBottomSheet extends StatefulWidget {
   final List<String> initialSelectedIds;
+  final List<CategoryItem>? items;
   final ValueChanged<List<String>> onApply;
 
   const CategorySelectionBottomSheet({
     super.key,
     required this.initialSelectedIds,
+    this.items,
     required this.onApply,
   });
 
   static Future<List<String>?> show(
     BuildContext context, {
     required List<String> initialSelectedIds,
+    List<CategoryItem>? items,
   }) {
     return showModalBottomSheet<List<String>>(
       context: context,
@@ -24,6 +27,7 @@ class CategorySelectionBottomSheet extends StatefulWidget {
       backgroundColor: Colors.transparent,
       builder: (ctx) => CategorySelectionBottomSheet(
         initialSelectedIds: initialSelectedIds,
+        items: items,
         onApply: (selected) => Navigator.of(ctx).pop(selected),
       ),
     );
@@ -104,10 +108,10 @@ class _CategorySelectionBottomSheetState
               child: Column(
                 children: [
                   for (int i = 0;
-                      i < CategoryItem.defaultCategories.length;
+                      i < (widget.items ?? CategoryItem.defaultCategories).length;
                       i++) ...[
-                    _buildCategoryRow(CategoryItem.defaultCategories[i]),
-                    if (i < CategoryItem.defaultCategories.length - 1)
+                    _buildCategoryRow((widget.items ?? CategoryItem.defaultCategories)[i]),
+                    if (i < (widget.items ?? CategoryItem.defaultCategories).length - 1)
                       const Divider(
                         height: 1.0,
                         thickness: 1.0,

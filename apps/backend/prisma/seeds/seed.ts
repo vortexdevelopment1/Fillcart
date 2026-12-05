@@ -1,6 +1,7 @@
 import { loadEnv, validateConfig } from "../../src/config/env.js";
 import { getPrismaClient } from "../../src/database/client/prisma.js";
 import { seedAuthBaseline } from "./auth-baseline.seed.js";
+import { seedVendorCategories } from "./vendor-categories.seed.js";
 
 /**
  * Fillcart Baseline Database Seeder.
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
 
   try {
     await seedAuthBaseline(prisma);
+    await seedVendorCategories(prisma);
   } finally {
     await prisma.$disconnect();
   }

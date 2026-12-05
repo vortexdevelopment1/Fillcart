@@ -52,6 +52,7 @@ class VendorOrderFilter {
 class VendorOrder {
   const VendorOrder({
     required this.orderId,
+    this.backendId,
     required this.customerName,
     required this.itemCount,
     required this.summaryItems,
@@ -75,6 +76,7 @@ class VendorOrder {
   });
 
   final String orderId;
+  final String? backendId;
   final String customerName;
   final int itemCount;
   final String summaryItems;
@@ -95,6 +97,47 @@ class VendorOrder {
   final double? commissionAmount;
   final double? earnedAmount;
   final List<OrderItem> items;
+
+  factory VendorOrder.fromJson(Map<String, dynamic> json) {
+    final rawStatus = (json['status'] ?? 'NEW_ORDER').toString();
+    final mappedStatus = switch (rawStatus) {
+      'PREPARING' => VendorOrderStatus.preparing,
+      'READY_FOR_PICKUP' => VendorOrderStatus.riderAtStore,
+      'COMPLETED' => VendorOrderStatus.completed,
+      'CANCELLED' => VendorOrderStatus.cancelled,
+      _ => VendorOrderStatus.newOrder,
+    };
+    final timeLeftSec = (json['timeLeftSeconds'] as num?)?.toInt();
+    final timeLeftLabel = timeLeftSec != null
+        ? '${(timeLeftSec ~/ 60).toString().padLeft(2, '0')}:${(timeLeftSec % 60).toString().padLeft(2, '0')}'
+        : null;
+
+    return VendorOrder(
+      backendId: json['id']?.toString(),
+      orderId: '#${(json['orderCode'] ?? json['id'] ?? '').toString().replaceFirst('#', '')}',
+      customerName: (json['customerName'] ?? 'Customer').toString(),
+      itemCount: (json['itemCount'] as num?)?.toInt() ?? 0,
+      summaryItems: (json['summaryItems'] ?? '').toString(),
+      totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0,
+      paymentMethod: (json['paymentMethod'] ?? 'PAID_ONLINE') == 'PAID_ONLINE'
+          ? 'Paid Online'
+          : 'Pay on Delivery',
+      category: (json['category'] ?? 'Grocery').toString(),
+      status: mappedStatus,
+      timeLeft: timeLeftLabel,
+      packedCount: (json['packedCount'] as num?)?.toInt(),
+      totalPacked: (json['totalPacked'] as num?)?.toInt(),
+      readyTime: json['readyBy']?.toString(),
+      riderName: json['riderName']?.toString(),
+      riderArrived: (json['riderArrived'] as bool?) ?? false,
+      orderDateTime: json['orderDateTime']?.toString(),
+      cancellationReason: json['cancellationReason']?.toString(),
+      cancellationStage: json['cancellationStage']?.toString(),
+      cancellationTime: json['cancelledAt']?.toString(),
+      commissionAmount: (json['commissionAmount'] as num?)?.toDouble(),
+      earnedAmount: (json['earnedAmount'] as num?)?.toDouble(),
+    );
+  }
 
   /// Default mock orders matching the provided UI screens.
   static List<VendorOrder> mockOrders = [

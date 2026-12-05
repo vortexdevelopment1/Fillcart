@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import '../widgets/promotion_step_indicator.dart';
 import 'review_publish_screen.dart';
 
@@ -111,11 +113,6 @@ class _DiscountOfferScreenState extends State<DiscountOfferScreen> {
                           child: Container(
                             width: 40,
                             height: 40,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE5E7EB)),
-                            ),
                             child: Center(
                               child: SvgPicture.asset(
                                 AppAssets.svgBackArrow,
@@ -313,7 +310,10 @@ class _DiscountOfferScreenState extends State<DiscountOfferScreen> {
                           Expanded(
                             child: TextField(
                               controller: _discountValueController,
-                              keyboardType: TextInputType.number,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                              ],
                               cursorColor: const Color(0xFF111827),
                               decoration: const InputDecoration(
                                 border: InputBorder.none,
@@ -500,6 +500,27 @@ class _DiscountOfferScreenState extends State<DiscountOfferScreen> {
                     ),
                   ),
                   onPressed: () {
+                    final offerNameErr = VendorValidators.validateRequiredText(
+                      _offerNameController.text,
+                      fieldName: 'Offer name',
+                      minLength: 2,
+                      maxLength: 120,
+                    );
+                    final discountErr = VendorValidators.validatePromotionDiscount(
+                      _discountValueController.text,
+                      isPercentage: _selectedDiscountType == 0,
+                    );
+                    final dateErr = _endDate.isBefore(_startDate)
+                        ? 'End date must be on or after start date'
+                        : null;
+                    final firstErr = offerNameErr ?? discountErr ?? dateErr;
+                    if (firstErr != null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(firstErr)),
+                      );
+                      return;
+                    }
+
                     final discountSymbol =
                         _selectedDiscountType == 0 ? '%' : '₹';
                     final discountVal =

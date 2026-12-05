@@ -1,4 +1,6 @@
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/features/authentication/presentation/screens/login_screen.dart';
 import 'package:fillcart_vendor/features/navigation/presentation/screens/main_vendor_screen.dart';
 import 'package:fillcart_vendor/features/profile/presentation/screens/bank_account_screen.dart';
 import 'package:fillcart_vendor/features/profile/presentation/screens/edit_profile_screen.dart';
@@ -53,12 +55,13 @@ class VendorProfileScreen extends StatelessWidget {
             ),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.of(ctx).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Logged out successfully.'),
-                ),
+              await VendorApiService.instance.logout();
+              if (!context.mounted) return;
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+                (_) => false,
               );
             },
             style: ElevatedButton.styleFrom(
@@ -99,17 +102,6 @@ class VendorProfileScreen extends StatelessWidget {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 key: const Key('profile_back_button'),
                 padding: EdgeInsets.zero,

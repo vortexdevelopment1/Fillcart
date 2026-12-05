@@ -1,3 +1,5 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import '../screens/order_packing_status_screen.dart';
 
@@ -325,7 +327,30 @@ class _PrepareTimeModalState extends State<PrepareTimeModal> {
                     borderRadius: BorderRadius.circular(26),
                   ),
                 ),
-                onPressed: () {
+                onPressed: () async {
+                  final isUuid = RegExp(
+                    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+                  ).hasMatch(widget.orderId);
+                  if (isUuid) {
+                    try {
+                      await VendorApiService.instance.acceptOrder(
+                        widget.orderId,
+                        prepTimeMinutes: _selectedMinutes,
+                      );
+                    } on FCNetworkException catch (e) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(e.message)));
+                      return;
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Failed to accept order.')),
+                      );
+                      return;
+                    }
+                  }
+                  if (!context.mounted) return;
                   Navigator.pop(context); // close bottom sheet
                   Navigator.push<void>(
                     context,

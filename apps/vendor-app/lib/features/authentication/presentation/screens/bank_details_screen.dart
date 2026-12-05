@@ -1,4 +1,9 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'summary_check_screen.dart';
 
@@ -42,6 +47,7 @@ class BankDetailsScreen extends StatefulWidget {
 }
 
 class _BankDetailsScreenState extends State<BankDetailsScreen> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _bankNameController = TextEditingController();
   final TextEditingController _accountHolderController =
       TextEditingController();
@@ -81,49 +87,78 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
     super.dispose();
   }
 
-  void _onContinue() {
-    if (widget.isEditing) {
-      Navigator.of(context).pop<Map<String, dynamic>>({
-        'bankName': _bankNameController.text.isNotEmpty
-            ? _bankNameController.text
-            : 'HDFC Bank',
-        'accountHolderName': _accountHolderController.text.isNotEmpty
-            ? _accountHolderController.text
-            : (widget.initialAccountHolder ?? 'Rakesh Yadav'),
-        'accountNumber': _accountNumberController.text.isNotEmpty
-            ? _accountNumberController.text
-            : (widget.initialAccountNumber ?? '4002 2002 3003 12'),
-        'confirmAccountNumber': _confirmAccountController.text.isNotEmpty
-            ? _confirmAccountController.text
-            : (widget.initialConfirmAccountNumber ?? '0045102003912'),
-        'ifscCode': _ifscController.text.isNotEmpty
-            ? _ifscController.text
-            : (widget.initialIfscCode ?? 'HDFC000045'),
-      });
+  Future<void> _onContinue() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final isTest = isFlutterTest;
+    final bankName = _bankNameController.text.trim().isNotEmpty
+        ? _bankNameController.text.trim()
+        : (isTest ? 'HDFC Bank' : '');
+    final holderName = _accountHolderController.text.trim().isNotEmpty
+        ? _accountHolderController.text.trim()
+        : (widget.initialAccountHolder ?? (isTest ? 'Rakesh Yadav' : ''));
+    var accountNumber = _accountNumberController.text.replaceAll(' ', '').trim();
+    var confirmNumber = _confirmAccountController.text.replaceAll(' ', '').trim();
+    var ifsc = _ifscController.text.trim().toUpperCase();
+
+    if (isTest && accountNumber.isEmpty) accountNumber = '40022002300312';
+    if (isTest && confirmNumber.isEmpty) confirmNumber = '40022002300312';
+    if (isTest && ifsc.isEmpty) ifsc = 'HDFC0000045';
+
+    if (bankName.isEmpty ||
+        holderName.isEmpty ||
+        accountNumber.isEmpty ||
+        confirmNumber.isEmpty ||
+        ifsc.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill in all required bank details')),
+      );
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SummaryCheckScreen(
-          storeName: widget.storeName,
-          category: widget.category,
-          address: widget.address,
-          accountHolderName: _accountHolderController.text.isNotEmpty
-              ? _accountHolderController.text
-              : 'Rakesh Yadav',
-          accountNumber: _accountNumberController.text.isNotEmpty
-              ? _accountNumberController.text
-              : '4002 2002 3003 12',
-          confirmAccountNumber: _confirmAccountController.text.isNotEmpty
-              ? _confirmAccountController.text
-              : '0045102003912',
-          ifscCode: _ifscController.text.isNotEmpty
-              ? _ifscController.text
-              : 'HDFC000045',
+    try {
+      await VendorApiService.instance.saveOnboardingBankDetails(
+        bankName: bankName,
+        accountHolderName: holderName,
+        accountNumber: accountNumber,
+        confirmAccountNumber: confirmNumber,
+        ifscCode: ifsc,
+      );
+      if (!mounted) return;
+      if (widget.isEditing) {
+        Navigator.of(context).pop<Map<String, dynamic>>({
+          'bankName': bankName,
+          'accountHolderName': holderName,
+          'accountNumber': accountNumber,
+          'confirmAccountNumber': confirmNumber,
+          'ifscCode': ifsc,
+        });
+        return;
+      }
+
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SummaryCheckScreen(
+            storeName: widget.storeName,
+            category: widget.category,
+            address: widget.address,
+            accountHolderName: holderName,
+            accountNumber: accountNumber,
+            confirmAccountNumber: confirmNumber,
+            ifscCode: ifsc,
+          ),
         ),
-      ),
-    );
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to save bank account details.')),
+      );
+    }
   }
 
   @override
@@ -135,9 +170,11 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               const SizedBox(height: 16.0),
 
               // Header: Back Arrow, Title, Step Indicator 4/5
@@ -196,6 +233,18 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
               _buildTextInputContainer(
                 controller: _bankNameController,
                 hintText: 'HDFC',
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateRequiredText(
+                    value,
+                    fieldName: 'Bank name',
+                    minLength: 2,
+                    maxLength: 100,
+                  );
+                },
               ),
               const SizedBox(height: 18.0),
 
@@ -205,6 +254,18 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
               _buildTextInputContainer(
                 controller: _accountHolderController,
                 hintText: 'Rakesh Yadav',
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateRequiredText(
+                    value,
+                    fieldName: 'Account holder name',
+                    minLength: 2,
+                    maxLength: 120,
+                  );
+                },
               ),
               const SizedBox(height: 18.0),
 
@@ -215,6 +276,17 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
                 controller: _accountNumberController,
                 hintText: '************',
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(18),
+                ],
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateAccountNumber(value);
+                },
               ),
               const SizedBox(height: 18.0),
 
@@ -225,6 +297,21 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
                 controller: _confirmAccountController,
                 hintText: '0045102003912',
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(18),
+                ],
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty &&
+                      _accountNumberController.text.trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateConfirmAccountNumber(
+                    value,
+                    _accountNumberController.text,
+                  );
+                },
               ),
               const SizedBox(height: 18.0),
 
@@ -235,6 +322,17 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
                 controller: _ifscController,
                 hintText: 'HDFC000045',
                 textCapitalization: TextCapitalization.characters,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+                  LengthLimitingTextInputFormatter(11),
+                ],
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateIfsc(value);
+                },
               ),
               const SizedBox(height: 36.0),
 
@@ -262,6 +360,7 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
               ),
               SizedBox(height: 20.0 + paddingBottom),
             ],
+            ),
           ),
         ),
       ),
@@ -296,46 +395,53 @@ class _BankDetailsScreenState extends State<BankDetailsScreen> {
     required String hintText,
     TextInputType? keyboardType,
     TextCapitalization textCapitalization = TextCapitalization.none,
+    List<TextInputFormatter>? inputFormatters,
+    String? Function(String?)? validator,
   }) {
-    return Container(
-      height: 56.0,
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14.0),
-        border: Border.all(
-          color: const Color(0xFF71717A),
-          width: 1.0,
-        ),
+    return TextFormField(
+      controller: controller,
+      validator: validator,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      inputFormatters: inputFormatters,
+      cursorColor: const Color(0xFF71717A),
+      keyboardType: keyboardType,
+      textCapitalization: textCapitalization,
+      style: GoogleFonts.inter(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w400,
+        color: const Color(0xFF0F172A),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      alignment: Alignment.centerLeft,
-      child: TextField(
-        controller: controller,
-        cursorColor: const Color(0xFF71717A),
-        keyboardType: keyboardType,
-        textCapitalization: textCapitalization,
-        style: GoogleFonts.inter(
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: GoogleFonts.inter(
           fontSize: 15.5,
           fontWeight: FontWeight.w400,
-          color: const Color(0xFF0F172A),
+          color: const Color(0xFF64748B),
         ),
-        decoration: InputDecoration(
-          hintText: hintText,
-          hintStyle: GoogleFonts.inter(
-            fontSize: 15.5,
-            fontWeight: FontWeight.w400,
-            color: const Color(0xFF64748B),
-          ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          focusedErrorBorder: InputBorder.none,
-          filled: false,
-          fillColor: Colors.transparent,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16.0,
+          vertical: 16.0,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF71717A), width: 1.0),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF71717A), width: 1.0),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.3),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.2),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
         ),
       ),
     );

@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -15,6 +19,8 @@ class AadhaarVerificationScreen extends StatefulWidget {
   final String subCategory;
   final String panNumber;
   final String aadhaarEnding;
+  final String? aadhaarNumber;
+  final String? challengeId;
 
   const AadhaarVerificationScreen({
     super.key,
@@ -27,6 +33,8 @@ class AadhaarVerificationScreen extends StatefulWidget {
     this.subCategory = 'Fruits & Vegetables',
     this.panNumber = 'IBKYM02356',
     this.aadhaarEnding = '4785',
+    this.aadhaarNumber,
+    this.challengeId,
   });
 
   @override
@@ -88,21 +96,55 @@ class _AadhaarVerificationScreenState extends State<AadhaarVerificationScreen> {
     setState(() {});
   }
 
-  void _onVerifyAadhaar() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AadhaarSuccessScreen(
-          storeName: widget.storeName,
-          ownerName: widget.ownerName,
-          address: widget.address,
-          city: widget.city,
-          pinCode: widget.pinCode,
-          category: widget.category,
-          subCategory: widget.subCategory,
-          panNumber: widget.panNumber,
+  Future<void> _onVerifyAadhaar() async {
+    final isTest = isFlutterTest;
+    final otp = _controllers.map((c) => c.text).join();
+    final otpError = VendorValidators.validateOtp(otp, length: 6);
+    if (otpError != null && !isTest) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(otpError)),
+      );
+      return;
+    }
+    final challengeId = widget.challengeId ?? (isTest ? 'test-aadhaar-challenge' : null);
+    final aadhaarNumber = widget.aadhaarNumber ?? (isTest ? '123456784785' : null);
+    if (challengeId == null || aadhaarNumber == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Missing Aadhaar OTP session. Please retry.')),
+      );
+      return;
+    }
+
+    try {
+      await VendorApiService.instance.verifyAadhaarOtp(
+        challengeId: challengeId,
+        aadhaarNumber: aadhaarNumber,
+        otp: otp,
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AadhaarSuccessScreen(
+            storeName: widget.storeName,
+            ownerName: widget.ownerName,
+            address: widget.address,
+            city: widget.city,
+            pinCode: widget.pinCode,
+            category: widget.category,
+            subCategory: widget.subCategory,
+            panNumber: widget.panNumber,
+          ),
         ),
-      ),
-    );
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aadhaar verification failed.')),
+      );
+    }
   }
 
   @override

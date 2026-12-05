@@ -1,3 +1,5 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -41,12 +43,22 @@ class _OrderPackingStatusScreenState extends State<OrderPackingStatusScreen> {
   int get _pendingCount => _totalCount - _packedCount;
   double get _progress => _totalCount == 0 ? 0.0 : _packedCount / _totalCount;
 
-  void _toggleItem(int index) {
+  Future<void> _toggleItem(int index) async {
+    final nextPacked = !_items[index].isPacked;
     setState(() {
-      _items[index] = _items[index].copyWith(
-        isPacked: !_items[index].isPacked,
-      );
+      _items[index] = _items[index].copyWith(isPacked: nextPacked);
     });
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(widget.orderId);
+    if (isUuid) {
+      try {
+        await VendorApiService.instance.updateOrderPacking(
+          widget.orderId,
+          selectAll: _items.every((i) => i.isPacked),
+        );
+      } catch (_) {}
+    }
   }
 
   void _selectAll() {
@@ -73,17 +85,6 @@ class _OrderPackingStatusScreenState extends State<OrderPackingStatusScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -391,7 +392,27 @@ class _OrderPackingStatusScreenState extends State<OrderPackingStatusScreen> {
                       borderRadius: BorderRadius.circular(27),
                     ),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
+                    final isUuid = RegExp(
+                      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+                    ).hasMatch(widget.orderId);
+                    if (isUuid) {
+                      try {
+                        await VendorApiService.instance.markOrderReady(widget.orderId);
+                      } on FCNetworkException catch (e) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(e.message)));
+                        return;
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Failed to mark order ready.')),
+                        );
+                        return;
+                      }
+                    }
+                    if (!context.mounted) return;
                     Navigator.push<void>(
                       context,
                       MaterialPageRoute<void>(

@@ -1,5 +1,12 @@
 import 'dart:async';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/token_storage.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/features/authentication/presentation/screens/business_information_screen.dart';
+import 'package:fillcart_vendor/features/authentication/presentation/screens/verification_fixes_screen.dart';
+import 'package:fillcart_vendor/features/authentication/presentation/screens/verification_in_progress_screen.dart';
+import 'package:fillcart_vendor/features/navigation/presentation/screens/main_vendor_screen.dart';
 import 'package:fillcart_vendor/features/onboarding/onboarding.dart';
 import 'package:flutter/material.dart';
 
@@ -43,7 +50,7 @@ class _SplashScreenState extends State<SplashScreen> {
     _timer = Timer(widget.duration, _onTimerElapsed);
   }
 
-  void _onTimerElapsed() {
+  Future<void> _onTimerElapsed() async {
     if (!mounted) return;
 
     if (widget.onFinish != null) {
@@ -51,10 +58,38 @@ class _SplashScreenState extends State<SplashScreen> {
       return;
     }
 
+    if (widget.nextScreen != null) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => widget.nextScreen!),
+      );
+      return;
+    }
+
+    Widget destination = const OnboardingScreen();
+    if (!isFlutterTest) {
+      try {
+        final token = await VendorTokenStorage.instance.getAccessToken();
+        if (token != null && token.isNotEmpty) {
+          final statusRes = await VendorApiService.instance.getOnboardingStatus();
+          final status = statusRes['onboardingStatus'] as String?;
+          if (status == 'APPROVED') {
+            destination = const MainVendorScreen();
+          } else if (status == 'PENDING_REVIEW') {
+            destination = const VerificationInProgressScreen();
+          } else if (status == 'REJECTED') {
+            destination = const VerificationFixesScreen();
+          } else {
+            destination = const BusinessInformationScreen();
+          }
+        }
+      } catch (_) {
+        destination = const OnboardingScreen();
+      }
+    }
+
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => widget.nextScreen ?? const OnboardingScreen(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => destination),
     );
   }
 

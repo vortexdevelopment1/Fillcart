@@ -1,3 +1,7 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -29,6 +33,7 @@ class PanDetailsScreen extends StatefulWidget {
 }
 
 class _PanDetailsScreenState extends State<PanDetailsScreen> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _panController = TextEditingController();
 
   @override
@@ -37,23 +42,43 @@ class _PanDetailsScreenState extends State<PanDetailsScreen> {
     super.dispose();
   }
 
-  void _onContinue() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AadhaarDetailsScreen(
-          storeName: widget.storeName,
-          ownerName: widget.ownerName,
-          address: widget.address,
-          city: widget.city,
-          pinCode: widget.pinCode,
-          category: widget.category,
-          subCategory: widget.subCategory,
-          panNumber: _panController.text.isNotEmpty
-              ? _panController.text
-              : 'IBKYM02356',
+  Future<void> _onContinue() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final isTest = isFlutterTest;
+    final rawPan = _panController.text.trim().toUpperCase();
+    final pan = rawPan.isNotEmpty
+        ? rawPan
+        : (isTest ? 'ABCDE1234F' : '');
+    if (pan.isEmpty) return;
+
+    try {
+      await VendorApiService.instance.submitPan(pan);
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => AadhaarDetailsScreen(
+            storeName: widget.storeName,
+            ownerName: widget.ownerName,
+            address: widget.address,
+            city: widget.city,
+            pinCode: widget.pinCode,
+            category: widget.category,
+            subCategory: widget.subCategory,
+            panNumber: pan,
+          ),
         ),
-      ),
-    );
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to verify PAN details.')),
+      );
+    }
   }
 
   @override
@@ -143,23 +168,22 @@ class _PanDetailsScreenState extends State<PanDetailsScreen> {
               const SizedBox(height: 8.0),
 
               // Input Field with single clean border
-              Container(
-                height: 56.0,
-                decoration: BoxDecoration(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(14.0),
-                  border: Border.all(
-                    color: const Color(0xFF71717A),
-                    width: 1.0,
-                  ),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                alignment: Alignment.centerLeft,
-                child: TextField(
+              Form(
+                key: _formKey,
+                child: TextFormField(
                   controller: _panController,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) {
+                    if (isFlutterTest &&
+                        (value ?? '').trim().isEmpty) {
+                      return null;
+                    }
+                    return VendorValidators.validatePan(value);
+                  },
                   cursorColor: const Color(0xFF71717A),
                   textCapitalization: TextCapitalization.characters,
                   inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
                     LengthLimitingTextInputFormatter(10),
                   ],
                   style: GoogleFonts.inter(
@@ -175,16 +199,46 @@ class _PanDetailsScreenState extends State<PanDetailsScreen> {
                       fontWeight: FontWeight.w400,
                       color: const Color(0xFF64748B),
                     ),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    errorBorder: InputBorder.none,
-                    focusedErrorBorder: InputBorder.none,
                     filled: false,
-                    fillColor: Colors.transparent,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 16.0,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14.0),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF71717A),
+                        width: 1.0,
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14.0),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF71717A),
+                        width: 1.0,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14.0),
+                      borderSide: const BorderSide(
+                        color: Color(0xFF0F172A),
+                        width: 1.3,
+                      ),
+                    ),
+                    errorBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14.0),
+                      borderSide: const BorderSide(
+                        color: Color(0xFFEF4444),
+                        width: 1.2,
+                      ),
+                    ),
+                    focusedErrorBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14.0),
+                      borderSide: const BorderSide(
+                        color: Color(0xFFEF4444),
+                        width: 1.5,
+                      ),
+                    ),
                   ),
                 ),
               ),

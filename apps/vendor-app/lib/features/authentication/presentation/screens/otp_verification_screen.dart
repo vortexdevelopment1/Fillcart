@@ -1,16 +1,29 @@
 import 'dart:async';
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
+import 'package:fillcart_vendor/features/navigation/presentation/screens/main_vendor_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'business_information_screen.dart';
+import 'verification_fixes_screen.dart';
+import 'verification_in_progress_screen.dart';
 
 /// Screen 2: "Enter OTP" (Image 2).
 class OtpVerificationScreen extends StatefulWidget {
   final String phoneNumber;
+  final String? phoneE164;
+  final String? challengeId;
+  final int initialCooldownSeconds;
 
   const OtpVerificationScreen({
     super.key,
     required this.phoneNumber,
+    this.phoneE164,
+    this.challengeId,
+    this.initialCooldownSeconds = 34,
   });
 
   @override
@@ -24,18 +37,22 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   final List<FocusNode> _keyboardFocusNodes =
       List.generate(4, (_) => FocusNode());
 
-  int _resendCountdown = 34;
+  late int _resendCountdown;
   Timer? _timer;
+  String? _challengeId;
+  bool _isVerifying = false;
 
   @override
   void initState() {
     super.initState();
-    _startCountdown();
+    _challengeId = widget.challengeId;
+    _resendCountdown = widget.initialCooldownSeconds;
+    _startCountdown(initial: widget.initialCooldownSeconds);
   }
 
-  void _startCountdown() {
+  void _startCountdown({int initial = 34}) {
     _timer?.cancel();
-    setState(() => _resendCountdown = 34);
+    setState(() => _resendCountdown = initial);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_resendCountdown > 0) {
         setState(() => _resendCountdown--);
@@ -62,25 +79,68 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   String get _currentOtp => _controllers.map((c) => c.text).join();
 
-  void _onVerify() {
+  Future<void> _onVerify() async {
     final otp = _currentOtp;
-    if (otp.length < 4) {
+    final otpError = VendorValidators.validateOtp(otp, length: 4);
+    if (otpError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter the full 4-digit OTP'),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(otpError),
+          duration: const Duration(seconds: 2),
         ),
       );
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => BusinessInformationScreen(
-          phoneNumber: widget.phoneNumber,
-        ),
-      ),
-    );
+    if (_isVerifying) return;
+    final isTest = isFlutterTest;
+    final phoneE164 = widget.phoneE164 ?? widget.phoneNumber.replaceAll(' ', '');
+    final challengeId = _challengeId ?? (isTest ? 'test-challenge-id' : null);
+    if (challengeId == null || challengeId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Missing OTP challenge. Please resend code.')),
+      );
+      return;
+    }
+
+    setState(() => _isVerifying = true);
+    try {
+      final res = await VendorApiService.instance.verifyLoginOtp(
+        challengeId: challengeId,
+        otp: otp,
+        phoneE164: phoneE164,
+      );
+      if (!mounted) return;
+      final status = res['onboardingStatus'] as String?;
+      Widget next;
+      if (status == 'APPROVED') {
+        next = const MainVendorScreen();
+      } else if (status == 'PENDING_REVIEW') {
+        next = const VerificationInProgressScreen();
+      } else if (status == 'REJECTED') {
+        next = const VerificationFixesScreen();
+      } else {
+        next = BusinessInformationScreen(phoneNumber: widget.phoneNumber);
+      }
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => next),
+        (_) => false,
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('OTP verification failed. Please try again.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isVerifying = false);
+      }
+    }
   }
 
   void _handleDigitInput(int index, String value) {

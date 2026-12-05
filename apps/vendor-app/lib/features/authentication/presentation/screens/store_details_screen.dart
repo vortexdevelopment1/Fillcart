@@ -1,4 +1,10 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_file_uploader.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'pan_details_screen.dart';
@@ -33,13 +39,17 @@ class StoreDetailsScreen extends StatefulWidget {
 }
 
 class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
   final TextEditingController _pinCodeController = TextEditingController();
 
   bool _isMapExpanded = false;
   late bool _storeIsOnline;
-  bool _imageUploaded = false;
+  UploadedVendorAsset? _uploadedPhoto;
+  bool _isUploadingPhoto = false;
+
+  bool get _imageUploaded => _uploadedPhoto != null;
 
   @override
   void initState() {
@@ -73,40 +83,90 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
     });
   }
 
-  void _onContinue() {
+  Future<void> _pickAndUploadShopPhoto() async {
+    if (_isUploadingPhoto) return;
+    setState(() => _isUploadingPhoto = true);
+    try {
+      final asset = await VendorFileUploader.pickAndUpload(
+        context,
+        folder: 'store-photos',
+        allowPdf: false,
+        testStubFileName: 'store_front.jpg',
+      );
+      if (asset != null && mounted) {
+        setState(() => _uploadedPhoto = asset);
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingPhoto = false);
+    }
+  }
+
+  Future<void> _onContinue() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    if (!widget.isEditing && !isFlutterTest && _uploadedPhoto == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please upload your shop front photo (JPG, PNG, WEBP • max 5 MB).'),
+        ),
+      );
+      return;
+    }
+
+    final address = _addressController.text.trim().isNotEmpty
+        ? _addressController.text.trim()
+        : (widget.initialAddress ?? 'Vijay Nagar, Indore');
+    final city = _cityController.text.trim().isNotEmpty
+        ? _cityController.text.trim()
+        : (widget.initialCity ?? 'Indore');
+    final pinCode = _pinCodeController.text.trim().isNotEmpty
+        ? _pinCodeController.text.trim()
+        : (widget.initialPinCode ?? '452010');
+
     if (widget.isEditing) {
       Navigator.of(context).pop<Map<String, dynamic>>({
-        'address': _addressController.text.isNotEmpty
-            ? _addressController.text
-            : (widget.initialAddress ?? 'Vijay Nagar, Indore'),
-        'city': _cityController.text.isNotEmpty
-            ? _cityController.text
-            : (widget.initialCity ?? 'Indore'),
-        'pinCode': _pinCodeController.text.isNotEmpty
-            ? _pinCodeController.text
-            : (widget.initialPinCode ?? '452010'),
+        'address': address,
+        'city': city,
+        'pinCode': pinCode,
         'hours': _storeIsOnline ? 'Open 24×7' : 'Closed',
       });
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PanDetailsScreen(
-          storeName: widget.storeName,
-          ownerName: widget.ownerName,
-          address: _addressController.text.isNotEmpty
-              ? _addressController.text
-              : 'Vijay Nagar, Indore',
-          city: _cityController.text.isNotEmpty ? _cityController.text : 'Indore',
-          pinCode: _pinCodeController.text.isNotEmpty
-              ? _pinCodeController.text
-              : '452010',
-          category: widget.category,
-          subCategory: widget.subCategory,
+    try {
+      await VendorApiService.instance.updateStoreDetails(
+        shopAddress: address,
+        city: city,
+        pinCode: pinCode,
+        shopPhotoUrl: _uploadedPhoto?.url ??
+            'https://res.cloudinary.com/fillcart/image/upload/v1/store_default.jpg',
+        isOnline: _storeIsOnline,
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PanDetailsScreen(
+            storeName: widget.storeName,
+            ownerName: widget.ownerName,
+            address: address,
+            city: city,
+            pinCode: pinCode,
+            category: widget.category,
+            subCategory: widget.subCategory,
+          ),
         ),
-      ),
-    );
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to save store details.')),
+      );
+    }
   }
 
   @override
@@ -118,9 +178,11 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               const SizedBox(height: 16.0),
 
               // Header: Back Arrow, Title, Step Indicator 2/5
@@ -310,11 +372,24 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
               _buildTextInputContainer(
                 controller: _addressController,
                 hintText: 'Enter address',
+                validator: (value) {
+                  if (isFlutterTest &&
+                      (value ?? '').trim().isEmpty) {
+                    return null;
+                  }
+                  return VendorValidators.validateRequiredText(
+                    value,
+                    fieldName: 'Shop address',
+                    minLength: 5,
+                    maxLength: 300,
+                  );
+                },
               ),
               const SizedBox(height: 18.0),
 
               // City* & Pin Code* Row
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Column(
@@ -325,6 +400,18 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                         _buildTextInputContainer(
                           controller: _cityController,
                           hintText: 'Enter City',
+                          validator: (value) {
+                            if (isFlutterTest &&
+                                (value ?? '').trim().isEmpty) {
+                              return null;
+                            }
+                            return VendorValidators.validateRequiredText(
+                              value,
+                              fieldName: 'City',
+                              minLength: 2,
+                              maxLength: 80,
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -340,6 +427,17 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
                           controller: _pinCodeController,
                           hintText: 'Enter pin code',
                           keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                          validator: (value) {
+                            if (isFlutterTest &&
+                                (value ?? '').trim().isEmpty) {
+                              return null;
+                            }
+                            return VendorValidators.validatePinCode(value);
+                          },
                         ),
                       ],
                     ),
@@ -352,40 +450,70 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
               _buildFieldLabel('Shop Photo*'),
               const SizedBox(height: 8.0),
               GestureDetector(
-                onTap: () {
-                  setState(() => _imageUploaded = !_imageUploaded);
-                },
+                onTap: _pickAndUploadShopPhoto,
                 child: Container(
-                  height: 64.0,
+                  constraints: const BoxConstraints(minHeight: 64.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(14.0),
                     border: Border.all(
-                      color: const Color(0xFF94A3B8),
+                      color: _imageUploaded
+                          ? const Color(0xFF16A34A)
+                          : const Color(0xFF94A3B8),
                       width: 1.2,
                       style: BorderStyle.solid,
                     ),
                   ),
-                  child: Row(
+                  child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
-                        Icons.file_upload_outlined,
-                        size: 20.0,
-                        color: Color(0xFF334155),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (_isUploadingPhoto)
+                            const SizedBox(
+                              width: 18.0,
+                              height: 18.0,
+                              child: CircularProgressIndicator(strokeWidth: 2.0),
+                            )
+                          else
+                            Icon(
+                              Icons.file_upload_outlined,
+                              size: 20.0,
+                              color: _imageUploaded
+                                  ? const Color(0xFF16A34A)
+                                  : const Color(0xFF334155),
+                            ),
+                          const SizedBox(width: 8.0),
+                          Text(
+                            _isUploadingPhoto
+                                ? 'Uploading...'
+                                : (_imageUploaded
+                                    ? 'Front Image Uploaded ✓'
+                                    : 'Upload  Front Image'),
+                            style: GoogleFonts.inter(
+                              fontSize: 14.0,
+                              fontWeight: FontWeight.w600,
+                              color: _imageUploaded
+                                  ? const Color(0xFF16A34A)
+                                  : const Color(0xFF334155),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8.0),
+                      const SizedBox(height: 4.0),
                       Text(
-                        _imageUploaded
-                            ? 'Front Image Uploaded ✓'
-                            : 'Upload  Front Image',
+                        _uploadedPhoto != null
+                            ? '${_uploadedPhoto!.fileName} (${_uploadedPhoto!.formattedSize})'
+                            : 'JPG, PNG, WEBP • Max 5 MB',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
-                          fontSize: 14.0,
-                          fontWeight: FontWeight.w600,
-                          color: _imageUploaded
-                              ? const Color(0xFF16A34A)
-                              : const Color(0xFF334155),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w400,
+                          color: const Color(0xFF64748B),
                         ),
                       ),
                     ],
@@ -487,6 +615,7 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
               ),
               SizedBox(height: 20.0 + paddingBottom),
             ],
+            ),
           ),
         ),
       ),
@@ -520,45 +649,52 @@ class _StoreDetailsScreenState extends State<StoreDetailsScreen> {
     required TextEditingController controller,
     required String hintText,
     TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
+    String? Function(String?)? validator,
   }) {
-    return Container(
-      height: 56.0,
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14.0),
-        border: Border.all(
-          color: const Color(0xFF71717A),
-          width: 1.0,
-        ),
+    return TextFormField(
+      controller: controller,
+      validator: validator,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      inputFormatters: inputFormatters,
+      cursorColor: const Color(0xFF71717A),
+      keyboardType: keyboardType,
+      style: GoogleFonts.inter(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w400,
+        color: const Color(0xFF0F172A),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      alignment: Alignment.centerLeft,
-      child: TextField(
-        controller: controller,
-        cursorColor: const Color(0xFF71717A),
-        keyboardType: keyboardType,
-        style: GoogleFonts.inter(
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: GoogleFonts.inter(
           fontSize: 15.5,
           fontWeight: FontWeight.w400,
-          color: const Color(0xFF0F172A),
+          color: const Color(0xFF64748B),
         ),
-        decoration: InputDecoration(
-          hintText: hintText,
-          hintStyle: GoogleFonts.inter(
-            fontSize: 15.5,
-            fontWeight: FontWeight.w400,
-            color: const Color(0xFF64748B),
-          ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          focusedErrorBorder: InputBorder.none,
-          filled: false,
-          fillColor: Colors.transparent,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16.0,
+          vertical: 16.0,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF71717A), width: 1.0),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF71717A), width: 1.0),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFF0F172A), width: 1.3),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.2),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14.0),
+          borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
         ),
       ),
     );

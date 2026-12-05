@@ -1,3 +1,6 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -35,7 +38,59 @@ class _RejectOrderScreenState extends State<RejectOrderScreen> {
     super.dispose();
   }
 
-  void _onRejectOrder() {
+  Future<void> _onRejectOrder() async {
+    final note = _noteController.text.trim();
+    if (_selectedReason == 'Other') {
+      final noteErr = VendorValidators.validateRequiredText(
+        note,
+        fieldName: 'Rejection reason note',
+        minLength: 2,
+        maxLength: 500,
+      );
+      if (noteErr != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(noteErr)),
+        );
+        return;
+      }
+    } else {
+      final optErr = VendorValidators.validateOptionalText(
+        note,
+        fieldName: 'Rejection note',
+        maxLength: 500,
+      );
+      if (optErr != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(optErr)),
+        );
+        return;
+      }
+    }
+
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(widget.orderId);
+    if (isUuid) {
+      try {
+        await VendorApiService.instance.rejectOrder(
+          widget.orderId,
+          reason: _selectedReason,
+          note: _noteController.text.trim(),
+        );
+      } on FCNetworkException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+        return;
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to reject order.')),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
     // Navigate to Order Cancelled / Rejected confirmation screen
     Navigator.pushReplacement<void, void>(
       context,
@@ -63,52 +118,32 @@ class _RejectOrderScreenState extends State<RejectOrderScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        toolbarHeight: 52,
+        toolbarHeight: 56,
         leadingWidth: 52,
-        centerTitle: true,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 16),
-          child: Center(
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: SvgPicture.asset(
-                  AppAssets.svgBackArrow,
-                  width: 20,
-                  height: 20,
-                  colorFilter: const ColorFilter.mode(
-                    Color(0xFF111827),
-                    BlendMode.srcIn,
-                  ),
-                ),
-                onPressed: () => Navigator.maybePop(context),
-              ),
+        centerTitle: false,
+        titleSpacing: 4,
+        leading: IconButton(
+          padding: const EdgeInsets.only(left: 8),
+          icon: SvgPicture.asset(
+            AppAssets.svgBackArrow,
+            width: 22,
+            height: 22,
+            colorFilter: const ColorFilter.mode(
+              Color(0xFF111827),
+              BlendMode.srcIn,
             ),
           ),
+          onPressed: () => Navigator.maybePop(context),
         ),
         title: const Text(
-          'Reject Order',
+          'Reject Orders',
           style: TextStyle(
             fontFamily: 'Inter',
             fontSize: 20,
             fontWeight: FontWeight.w600,
             color: Color(0xFF111827),
             height: 28 / 20,
-            letterSpacing: 0,
+            letterSpacing: -0.2,
           ),
         ),
       ),
@@ -241,23 +276,26 @@ class _RejectOrderScreenState extends State<RejectOrderScreen> {
 
                     // Note text area
                     Container(
-                      height: 96,
+                      height: 104,
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: const Color(0xFFE5E7EB),
+                          color: const Color(0xFFD1D5DB),
                           width: 1,
                         ),
                       ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
+                        horizontal: 16,
+                        vertical: 14,
                       ),
                       child: TextField(
                         controller: _noteController,
                         maxLines: null,
                         expands: true,
+                        maxLength: 500,
+                        textAlignVertical: TextAlignVertical.top,
+                        cursorColor: const Color(0xFF111827),
                         style: const TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 14,
@@ -270,9 +308,17 @@ class _RejectOrderScreenState extends State<RejectOrderScreen> {
                             fontFamily: 'Inter',
                             fontSize: 14,
                             fontWeight: FontWeight.w400,
-                            color: Color(0xFF9CA3AF),
+                            color: Color(0xFF6B7280),
                           ),
+                          counterText: '',
+                          filled: false,
+                          fillColor: Colors.transparent,
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
                           isDense: true,
                           contentPadding: EdgeInsets.zero,
                         ),

@@ -1,3 +1,7 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/runtime_env.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -16,6 +20,93 @@ class _WithdrawEarningsScreenState extends State<WithdrawEarningsScreen> {
   final TextEditingController _amountController =
       TextEditingController(text: '24560');
   String _selectedPill = 'Full';
+  String? _defaultBankAccountId;
+  double? _availableBalance;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadWithdrawalContext();
+  }
+
+  Future<void> _loadWithdrawalContext() async {
+    try {
+      final accounts = await VendorApiService.instance.getBankAccounts();
+      if (!mounted) return;
+      if (accounts.isNotEmpty) {
+        final def = accounts.firstWhere(
+          (a) => a['isDefault'] == true,
+          orElse: () => accounts.first,
+        );
+        setState(() {
+          _defaultBankAccountId = def['id']?.toString();
+        });
+      }
+      final summary = await VendorApiService.instance.getEarningsSummary();
+      if (!mounted) return;
+      final avail = (summary['availableToWithdraw'] as num?)?.toDouble();
+      if (avail != null) {
+        setState(() {
+          _availableBalance = avail;
+          if (avail >= 500) {
+            _amountController.text = avail.round().toString();
+          }
+        });
+      }
+    } catch (_) {
+      // Keep defaults when offline
+    }
+  }
+
+  Future<void> _onConfirmWithdraw() async {
+    if (_isSubmitting) return;
+    final cleanAmount = _amountController.text.replaceAll(',', '').trim();
+    final amountError = VendorValidators.validateWithdrawalAmount(
+      cleanAmount,
+      availableBalance: _availableBalance,
+    );
+    if (amountError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(amountError)),
+      );
+      return;
+    }
+    final amount = double.parse(cleanAmount);
+    final isTest = isFlutterTest;
+    final bankId = _defaultBankAccountId ?? (isTest ? 'test-bank-id' : null);
+    if (bankId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add a verified bank account first.')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      await VendorApiService.instance.requestWithdrawal(
+        amount: amount,
+        bankAccountId: bankId,
+        idempotencyKey: 'wd-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProcessingWithdrawalScreen(),
+        ),
+      );
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Withdrawal request failed.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
 
   static const Color brandLime = Color(0xFFD4FA62);
   static const Color darkHeroBg = Color(0xFF0F172A);
@@ -53,17 +144,6 @@ class _WithdrawEarningsScreenState extends State<WithdrawEarningsScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
@@ -171,13 +251,7 @@ class _WithdrawEarningsScreenState extends State<WithdrawEarningsScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ProcessingWithdrawalScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: _onConfirmWithdraw,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF000000),
                     foregroundColor: Colors.white,

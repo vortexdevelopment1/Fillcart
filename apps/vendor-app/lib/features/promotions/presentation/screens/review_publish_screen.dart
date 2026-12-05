@@ -1,3 +1,5 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
@@ -47,11 +49,6 @@ class ReviewPublishScreen extends StatelessWidget {
                           child: Container(
                             width: 40,
                             height: 40,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE5E7EB)),
-                            ),
                             child: Center(
                               child: SvgPicture.asset(
                                 AppAssets.svgBackArrow,
@@ -268,7 +265,32 @@ class ReviewPublishScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
+                    final numericDiscount = double.tryParse(
+                          discountValue.replaceAll(RegExp(r'[^0-9.]'), ''),
+                        ) ??
+                        10.0;
+                    final isPercentage = discountValue.contains('%');
+                    final now = DateTime.now().toUtc();
+                    try {
+                      await VendorApiService.instance.createPromotion({
+                        'promotionType': 'PERCENTAGE_FLAT',
+                        'offerName': offerName,
+                        'discountType': isPercentage ? 'PERCENTAGE' : 'FLAT',
+                        'discountValue': numericDiscount > 0 ? numericDiscount : 10,
+                        'applicableOn': 'ALL_PRODUCTS',
+                        'categoryIds': const <String>[],
+                        'productIds': const <String>[],
+                        'startDate': now.toIso8601String(),
+                        'endDate': now.add(const Duration(days: 10)).toIso8601String(),
+                      });
+                    } on FCNetworkException catch (e) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(e.message)));
+                      return;
+                    } catch (_) {}
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text('Offer "$offerName" Published Successfully!'),

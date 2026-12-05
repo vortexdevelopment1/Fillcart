@@ -1,4 +1,7 @@
+import 'package:fillcart_shared/fillcart_shared.dart';
 import 'package:fillcart_vendor/core/constants/app_assets.dart';
+import 'package:fillcart_vendor/core/network/vendor_api_service.dart';
+import 'package:fillcart_vendor/core/utils/vendor_validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -33,14 +36,82 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
     super.dispose();
   }
 
-  void _onUpdateBankAccount() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Bank account details updated successfully!'),
-        backgroundColor: Color(0xFF16A34A),
-      ),
+  @override
+  void initState() {
+    super.initState();
+    _loadBankAccount();
+  }
+
+  Future<void> _loadBankAccount() async {
+    try {
+      final accounts = await VendorApiService.instance.getBankAccounts();
+      if (!mounted || accounts.isEmpty) return;
+      final def = accounts.firstWhere(
+        (a) => a['isDefault'] == true,
+        orElse: () => accounts.first,
+      );
+      setState(() {
+        _bankNameController.text = (def['bankName'] ?? '').toString();
+        _accountHolderController.text = (def['accountHolderName'] ?? '').toString();
+        _accountNumberController.text = (def['maskedAccountNumber'] ?? '************').toString();
+        _ifscController.text = (def['ifscCode'] ?? '').toString();
+      });
+    } catch (_) {
+      // Keep default values when offline
+    }
+  }
+
+  Future<void> _onUpdateBankAccount() async {
+    final bankErr = VendorValidators.validateRequiredText(
+      _bankNameController.text,
+      fieldName: 'Bank name',
+      minLength: 2,
+      maxLength: 100,
     );
-    Navigator.of(context).pop();
+    final holderErr = VendorValidators.validateRequiredText(
+      _accountHolderController.text,
+      fieldName: 'Account holder name',
+      minLength: 2,
+      maxLength: 120,
+    );
+    final acc = _accountNumberController.text.replaceAll(' ', '').trim();
+    final confirm = _confirmAccountController.text.replaceAll(' ', '').trim();
+    final accErr = VendorValidators.validateAccountNumber(acc);
+    final confirmErr = VendorValidators.validateConfirmAccountNumber(confirm, acc);
+    final ifscErr = VendorValidators.validateIfsc(_ifscController.text);
+
+    final firstErr = bankErr ?? holderErr ?? accErr ?? confirmErr ?? ifscErr;
+    if (firstErr != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(firstErr)),
+      );
+      return;
+    }
+    try {
+      await VendorApiService.instance.upsertBankAccount(
+        bankName: _bankNameController.text.trim(),
+        accountHolderName: _accountHolderController.text.trim(),
+        accountNumber: acc,
+        confirmAccountNumber: confirm,
+        ifscCode: _ifscController.text.trim().toUpperCase(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bank account details updated successfully!'),
+          backgroundColor: Color(0xFF16A34A),
+        ),
+      );
+      Navigator.of(context).pop();
+    } on FCNetworkException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to update bank account.')),
+      );
+    }
   }
 
   @override
@@ -60,17 +131,6 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
             child: Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFFFF),
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: const [
-                  BoxShadow(
-                    offset: Offset(0, 1),
-                    blurRadius: 2,
-                    color: Color(0x1A000000),
-                  ),
-                ],
-              ),
               child: IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
